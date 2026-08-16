@@ -20,6 +20,26 @@ export class PcbSvgVisibility {
     }
 
     /**
+     * Checks whether a copper-bearing pad belongs only to the opposite side.
+     * @param {{ side?: string, layers?: unknown }} pad Renderable pad.
+     * @param {'front' | 'back'} side Active side.
+     * @returns {boolean}
+     */
+    static isOppositeSideCopperPad(pad, side) {
+        if (PcbSvgVisibility.isVisibleOnSide(pad, side)) return false
+
+        const oppositeSide = side === 'front' ? 'back' : 'front'
+        if (!PcbSvgVisibility.isVisibleOnSide(pad, oppositeSide)) return false
+
+        const layers = Array.isArray(pad?.layers)
+            ? pad.layers
+            : String(pad?.layers || '').split(/[\s,]+/u)
+        return layers
+            .map((layer) => String(layer || '').trim())
+            .some((layer) => layer === '*.Cu' || layer.endsWith('.Cu'))
+    }
+
+    /**
      * Checks side visibility.
      * @param {{ side: string }} item Renderable item.
      * @param {'front' | 'back'} side Active side.

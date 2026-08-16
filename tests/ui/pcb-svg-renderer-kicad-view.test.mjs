@@ -127,7 +127,47 @@ function createTwoLayerCopperBoard() {
         ],
         texts: [],
         footprints: [],
-        pads: []
+        pads: [
+            {
+                number: 'front-pad',
+                type: 'smd',
+                shape: 'rect',
+                x: 2,
+                y: 2,
+                width: 1,
+                height: 1,
+                rotation: 0,
+                drill: 0,
+                layers: ['F.Cu', 'F.Paste', 'F.Mask'],
+                side: 'front'
+            },
+            {
+                number: 'back-pad',
+                type: 'smd',
+                shape: 'rect',
+                x: 4,
+                y: 4,
+                width: 1,
+                height: 1,
+                rotation: 0,
+                drill: 0,
+                layers: ['B.Cu', 'B.Paste', 'B.Mask'],
+                side: 'back'
+            },
+            {
+                number: 'through-pad',
+                type: 'thru_hole',
+                shape: 'circle',
+                x: 6,
+                y: 6,
+                width: 1.8,
+                height: 1.8,
+                rotation: 0,
+                drill: 1,
+                layers: ['*.Cu', '*.Mask'],
+                side: 'both'
+            }
+        ]
     }
 }
 
@@ -199,6 +239,28 @@ test('PcbSvgRenderer can include opposite-side copper without mirroring it', () 
     assert.doesNotMatch(frontOnly, /data-layer="B\.Cu"/)
     assert.match(layered, /data-layer="F\.Cu"/)
     assert.match(layered, /data-layer="B\.Cu"[^>]+x1="1" y1="4" x2="4" y2="4"/)
+})
+
+test('PcbSvgRenderer includes opposite-side copper pads only when requested', () => {
+    const strictBack = PcbSvgRenderer.render(createTwoLayerCopperBoard(), {
+        side: 'back'
+    })
+    const contextualBack = PcbSvgRenderer.render(createTwoLayerCopperBoard(), {
+        side: 'back',
+        includeOppositeCopper: true
+    })
+
+    assert.doesNotMatch(strictBack, /data-pad-number="front-pad"/)
+    assert.match(strictBack, /data-pad-number="back-pad"/)
+    assert.match(strictBack, /data-pad-number="through-pad"/)
+    assert.match(contextualBack, /data-pad-number="front-pad"/)
+    assert.match(contextualBack, /data-pad-number="back-pad"/)
+    assert.equal(
+        contextualBack.match(
+            /<circle class="pcb-pad"(?=[^>]*data-pad-number="through-pad")[^>]*>/gu
+        )?.length,
+        1
+    )
 })
 
 test('PcbSvgRenderer lets routed copper widths scale with board geometry', () => {

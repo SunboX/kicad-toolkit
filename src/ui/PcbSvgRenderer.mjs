@@ -42,9 +42,13 @@ export class PcbSvgRenderer {
         const includeOppositeCopper = options.includeOppositeCopper === true
         const layerStyles = defaultLayerStyles()
         const viewBounds = Geometry.expandBounds(renderBoardModel.bounds, 4)
-        const visiblePads = renderBoardModel.pads.filter((pad) =>
-            PcbSvgVisibility.isVisibleOnSide(pad, side)
-        )
+        const visiblePads = renderBoardModel.pads.filter((pad) => {
+            return (
+                PcbSvgVisibility.isVisibleOnSide(pad, side) ||
+                (includeOppositeCopper &&
+                    PcbSvgVisibility.isOppositeSideCopperPad(pad, side))
+            )
+        })
         const visibleDrawings = renderBoardModel.drawings.filter((drawing) => {
             return (
                 (PcbSvgVisibility.isVisibleOnSide(drawing, side) &&
