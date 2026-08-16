@@ -85,6 +85,11 @@ pads together with the routed copper while preserving strict side views and
 single-rendered through-hole pads. See the
 [1.3.3 release notes](docs/release-notes-v1.3.3.md).
 
+Version 1.3.4 preserves KiCad's board-oriented pad aperture angles inside
+rotated footprints. Rectangular, oval, rounded, chamfered, and custom pad
+geometry now retains the authored orientation on both board views. See the
+[1.3.4 release notes](docs/release-notes-v1.3.4.md).
+
 No KiCad feature was removed. The complete browser-safe 1.0.29 API remains at
 `kicad-toolkit/extensions`; Node-only and native netlist-query helpers have
 explicit extension subpaths. See the [migration guide](docs/migration.md).
@@ -244,6 +249,7 @@ import 'kicad-toolkit/styles/renderers.css'
 - [1.3.1 release notes](docs/release-notes-v1.3.1.md)
 - [1.3.2 release notes](docs/release-notes-v1.3.2.md)
 - [1.3.3 release notes](docs/release-notes-v1.3.3.md)
+- [1.3.4 release notes](docs/release-notes-v1.3.4.md)
 - [Model Format](docs/model-format.md)
 - [Native Extension API](docs/native-api.md)
 - [Native Capability Inventory](docs/native-capabilities.md)
