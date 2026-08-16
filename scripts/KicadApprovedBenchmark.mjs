@@ -43,7 +43,7 @@ const CASES = Object.freeze({
         medianMilliseconds: 6.92325,
         maximumSampleMilliseconds: 7.87425,
         cloneBytes: 361508,
-        result: Object.freeze({ layerCount: 4, svgBytes: 361194 })
+        result: Object.freeze({ layerCount: 4, svgBytes: 361118 })
     }),
     'query.interaction.repeated': Object.freeze({
         medianMilliseconds: 12.517584,

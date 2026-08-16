@@ -96,15 +96,19 @@ function median(samples) {
 /**
  * Validates one immutable case measurement.
  * @param {Record<string, any>} row Case row.
+ * @param {Record<string, any>} definition Case definition.
+ * @param {boolean} [validateCurrentResult] Whether to check current output anchors.
  * @returns {boolean} Whether the measurement reconciles.
  */
-function validMeasurement(row, definition) {
+function validMeasurement(row, definition, validateCurrentResult = true) {
     const samples = Array.isArray(row.samples) ? row.samples : []
     let approved = true
-    try {
-        KicadApprovedBenchmark.assertCase(row)
-    } catch {
-        approved = false
+    if (validateCurrentResult) {
+        try {
+            KicadApprovedBenchmark.assertCase(row)
+        } catch {
+            approved = false
+        }
     }
     return (
         Number.isInteger(row.sampleCount) &&
@@ -166,7 +170,7 @@ export function validateExistingReport(report, identity) {
             'worker.clone'
         ]) ||
         !(report.cases || []).every((row, index) =>
-            validMeasurement(row, definitions[index])
+            validMeasurement(row, definitions[index], false)
         ) ||
         !approvedArtifact ||
         checksum !== reportChecksum(body)

@@ -16,6 +16,7 @@ import {
     reportChecksum,
     validateExistingReport
 } from '../../scripts/run-benchmarks.mjs'
+import { KicadApprovedBenchmark } from '../../scripts/KicadApprovedBenchmark.mjs'
 import {
     KicadFeatureParity,
     KicadToolkitCapabilities
@@ -638,6 +639,7 @@ test('candidate benchmark runs current HEAD and enforces baseline comparison', a
 test('benchmark timing gates require equivalent measurement hardware', async () => {
     const baseline = await readJson('benchmarks/baseline-v1.0.29.json')
     const current = structuredClone(baseline)
+    applyCurrentBenchmarkResults(current)
     current.gitRef = '1'.repeat(40)
     current.sourceTree = '2'.repeat(40)
     current.environment = {
@@ -682,6 +684,7 @@ test('benchmark timing gates require equivalent measurement hardware', async () 
 test('benchmark comparison rejects a resealed copy of baseline measurements', async () => {
     const baseline = await readJson('benchmarks/baseline-v1.0.29.json')
     const current = structuredClone(baseline)
+    applyCurrentBenchmarkResults(current)
     current.gitRef = '1'.repeat(40)
     current.sourceTree = '2'.repeat(40)
     const { reportChecksum: ignored, ...body } = current
@@ -693,6 +696,22 @@ test('benchmark comparison rejects a resealed copy of baseline measurements', as
         /reuses historical measurements/u
     )
 })
+
+/**
+ * Replaces immutable historical results with the current deterministic anchors.
+ * @param {Record<string, any>} report Candidate benchmark report.
+ * @returns {void}
+ */
+function applyCurrentBenchmarkResults(report) {
+    report.cases = report.cases.map((row) => {
+        const result = KicadApprovedBenchmark.expectedResult(row.id)
+        return {
+            ...row,
+            result,
+            resultChecksum: resultChecksum(result)
+        }
+    })
+}
 
 /**
  * Returns the SHA-256 checksum of the immutable benchmark case definitions.

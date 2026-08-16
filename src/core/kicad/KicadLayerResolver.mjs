@@ -205,9 +205,13 @@ export class KicadLayerResolver {
      * @returns {{ layers: string[], preserveLocalRotation: boolean }}
      */
     static resolvePadLayers(layers, transform) {
+        // KiCad stores pad aperture angles in board orientation even though pad
+        // positions remain footprint-local. Keep the transform argument for the
+        // public API, but both footprint sides retain the authored angle.
+        void transform
         return {
             layers,
-            preserveLocalRotation: transform.side === 'back'
+            preserveLocalRotation: true
         }
     }
 }
