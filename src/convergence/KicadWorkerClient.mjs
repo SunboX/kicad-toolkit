@@ -48,16 +48,9 @@ export class KicadWorkerClient {
     /** @returns {ParserWorkerClient} Shared worker client. */
     static #client() {
         if (!client) {
-            client = new ParserWorkerClient({
-                createWorker: () =>
-                    Reflect.construct(globalThis.Worker, [
-                        new URL(
-                            '../workers/parser.worker.mjs',
-                            import.meta.url
-                        ),
-                        { type: 'module' }
-                    ])
-            })
+            client = ParserWorkerClient.fromWorkerUrl(
+                new URL('../workers/parser.worker.mjs', import.meta.url)
+            )
         }
         return client
     }

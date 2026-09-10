@@ -1,6 +1,6 @@
 {
     "name": "kicad-toolkit",
-    "version": "1.3.4",
+    "version": "1.3.5",
     "description": "KiCad parsing into CircuitJSON with shared ECAD toolkit services",
     "keywords": [
         "kicad",
@@ -126,7 +126,7 @@
         "benchmark": "node --expose-gc scripts/run-benchmarks.mjs"
     },
     "dependencies": {
-        "circuitjson-toolkit": "^1.4.1",
+        "circuitjson-toolkit": "^1.4.3",
         "fflate": "^0.8.2"
     },
     "devDependencies": {
