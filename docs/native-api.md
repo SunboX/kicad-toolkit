@@ -643,3 +643,13 @@ import {
 
 The library intentionally does not create Three.js objects, canvases, controls,
 or event listeners.
+
+## Loaded queries and retained native models
+
+`LoadedDesignNetlistService` also accepts canonical document envelopes whose
+explicit `extensions.kicad.native` field retains the normalized source model.
+The library resolves that model before design discovery, component/net queries,
+and traversal, preserving session ids and active selection. Callers do not need
+to unwrap documents or add legacy properties to the canonical envelope.
+Canonical documents without a retained native model should use the shared
+`QueryService` from `kicad-toolkit/query` instead of this native query API.
