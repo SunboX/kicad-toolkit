@@ -114,3 +114,13 @@ directly; no ECAD Forge path or payload adapter is required.
 The complete augmented-array and renderer-model reference remains in
 [Native Model Format](native-model-format.md). Machine-readable schemas remain
 under [`docs/schemas/kicad_toolkit/`](schemas/kicad_toolkit/).
+
+## Loaded net-name queries
+
+The `LoadedDesignNetlistService` extension lists and searches declared names in
+`schematic.nets` and `pcb.nets`, including named nets without component pins.
+Names are trimmed, deduplicated, and sorted. Retained native document envelopes
+use the same lookup. Missing net names still produce a missing-data error.
+
+Net listing does not create schematic connectivity: `hasConnectivity`, component
+pin queries, and extended-net traversal continue to use the schematic pin graph.
