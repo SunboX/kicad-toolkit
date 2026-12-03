@@ -239,6 +239,27 @@ export class CircuitJsonPcbCadComponentBuilder {
                     )
             }
         }
+        if (assetNames.size > 0 && !assetNames.has(joined)) {
+            const enclosing =
+                CircuitJsonPcbCadComponentBuilder.#enclosingDirectoryMatch(
+                    baseName,
+                    relative,
+                    assetNames
+                )
+            if (enclosing) {
+                return {
+                    path: enclosing,
+                    diagnostic: {
+                        severity: 'info',
+                        code: 'kicad.pcb.3d-model.resolved-from-enclosing-directory',
+                        message:
+                            'KiCad 3D model was resolved from an enclosing project directory.',
+                        source: String(sourceFileName || ''),
+                        details: { resolvedPath: enclosing }
+                    }
+                }
+            }
+        }
         const diagnostic =
             assetNames.size > 0 && !assetNames.has(joined)
                 ? CircuitJsonPcbCadComponentBuilder.#unresolvedDiagnostic(
@@ -249,6 +270,33 @@ export class CircuitJsonPcbCadComponentBuilder {
                   )
                 : null
         return { path: joined, diagnostic }
+    }
+
+    /**
+     * Finds the nearest enclosing directory of the resolution base that holds
+     * the same relative model path. Boards opened from a copied or archived
+     * sub-folder (for example a KiCad backup archive inside the project) keep
+     * their project-relative references, while the referenced models stay in
+     * the enclosing project directory.
+     * @param {string} baseDirectory Directory the reference was resolved against.
+     * @param {string} relative Reference path relative to that directory.
+     * @param {Set<string>} assetNames Available canonical asset paths.
+     * @returns {string} Matching asset path or an empty string.
+     */
+    static #enclosingDirectoryMatch(baseDirectory, relative, assetNames) {
+        const segments = String(baseDirectory || '')
+            .split('/')
+            .filter(Boolean)
+        // Walk strictly upward; the base directory itself was already tried.
+        for (let length = segments.length - 1; length >= 0; length -= 1) {
+            const candidate = CircuitJsonPcbCadComponentBuilder.#normalizedPath(
+                [...segments.slice(0, length), relative]
+                    .filter(Boolean)
+                    .join('/')
+            )
+            if (candidate && assetNames.has(candidate)) return candidate
+        }
+        return ''
     }
 
     /**

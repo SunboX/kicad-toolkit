@@ -256,3 +256,58 @@ test('CAD placements use parsed top and bottom board surface heights', () => {
         assert.equal(cadComponent.layer, layer === 'B.Cu' ? 'bottom' : 'top')
     }
 })
+
+test('KIPRJMOD falls back to the nearest enclosing directory holding the model', () => {
+    const board = ENCODER.encode(boardSource('${KIPRJMOD}/parts/body.step'))
+    const model = Uint8Array.from([0x53, 0x54, 0x45, 0x50, 9])
+    const archivedCopy = zipSync({
+        'demo.kicad_pro': ENCODER.encode('{}'),
+        'main.kicad_pcb': board
+    })
+    const project = ProjectLoader.load([
+        { name: 'root/demo.kicad_pro', data: ENCODER.encode('{}') },
+        { name: 'root/parts/body.step', data: model },
+        { name: 'root/snapshots/copy-01.zip', data: archivedCopy }
+    ])
+    const archived = project.documents.find((document) =>
+        document.model?.some((element) => element.type === 'cad_component')
+    )
+    const cadComponent = archived?.model.find(
+        (element) => element.type === 'cad_component'
+    )
+
+    assert.ok(cadComponent)
+    assert.equal(cadComponent.model_step_url, 'root/parts/body.step')
+    assert.equal(
+        archived.diagnostics.some(
+            (diagnostic) =>
+                diagnostic.code === 'kicad.pcb.3d-model.unresolved-reference'
+        ),
+        false
+    )
+    assert.equal(
+        archived.diagnostics.some(
+            (diagnostic) =>
+                diagnostic.code ===
+                'kicad.pcb.3d-model.resolved-from-enclosing-directory'
+        ),
+        true
+    )
+})
+
+test('KIPRJMOD keeps reporting models missing from every enclosing directory', () => {
+    const board = ENCODER.encode(boardSource('${KIPRJMOD}/parts/absent.step'))
+    const project = ProjectLoader.load([
+        { name: 'root/demo.kicad_pro', data: ENCODER.encode('{}') },
+        { name: 'root/boards/main.kicad_pcb', data: board },
+        { name: 'root/parts/body.step', data: Uint8Array.from([1]) }
+    ])
+
+    assert.equal(
+        project.documents[0].diagnostics.some(
+            (diagnostic) =>
+                diagnostic.code === 'kicad.pcb.3d-model.unresolved-reference'
+        ),
+        true
+    )
+})

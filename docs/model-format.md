@@ -101,7 +101,12 @@ The canonical `pcb_board.thickness` comes from KiCad's `(general (thickness
 directory, including the prefix introduced by a ZIP entry. The board directory
 is used only when no owning project entry exists. Direct relative references
 are resolved against the board directory, while already exact project asset
-paths remain unchanged. Unknown variables and unsafe or unmatched references
+paths remain unchanged. When the resolved path is not a loaded
+asset but the same relative path exists below an enclosing directory of the
+resolution base (for example a board opened from a KiCad backup archive kept
+inside its project), the nearest enclosing match is used and reported with the
+informational `kicad.pcb.3d-model.resolved-from-enclosing-directory`
+diagnostic. Unknown variables and unsafe or unmatched references
 are retained verbatim and produce diagnostics instead of being guessed. Hidden
 native model nodes do not create render placements and are retained through an
 informational diagnostic (and through `kicad.native-model` when that extension

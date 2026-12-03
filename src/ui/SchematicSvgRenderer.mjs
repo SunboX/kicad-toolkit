@@ -26,6 +26,9 @@ import {
 
 const displayScale = 10
 const worksheetFrameInset = 2
+// KiCad stroke-font emphasis: bold pen is size / 5, italic tilt is 1 / 8.
+const kicadBoldPenRatio = 1 / 5
+const kicadItalicTilt = 1 / 8
 const worksheetTitleBlockLeft = 110
 const worksheetTitleBlockRight = 2
 const worksheetTitleBlockTop = 34
@@ -532,7 +535,8 @@ function renderTitleBlock(titleBlock, width, height, margin, options = {}) {
             x: fromRight(109),
             y: fromBottom(20),
             value: company,
-            color: labelColor
+            color: labelColor,
+            bold: true
         }),
         renderTitleText({
             className: 'sheet-title-label',
@@ -554,7 +558,9 @@ function renderTitleBlock(titleBlock, width, height, margin, options = {}) {
             y: fromBottom(10.7),
             value: `Title: ${title}`,
             color: wireColor,
-            size: 20
+            size: 20,
+            bold: true,
+            italic: true
         }),
         renderTitleText({
             className: 'sheet-title-label',
@@ -575,7 +581,8 @@ function renderTitleBlock(titleBlock, width, height, margin, options = {}) {
             x: fromRight(24),
             y: fromBottom(6.9),
             value: `Rev: ${revision}`,
-            color: wireColor
+            color: wireColor,
+            bold: true
         }),
         renderTitleText({
             className: 'sheet-title-label',
@@ -591,34 +598,17 @@ function renderTitleBlock(titleBlock, width, height, margin, options = {}) {
             value: `Id: ${idValue}`,
             color: labelColor
         }),
-        renderTitleText({
-            className: 'sheet-title-label sheet-title-comment',
-            x: fromRight(109),
-            y: fromBottom(23),
-            value: commentValues['0'] || '',
-            color: labelColor
-        }),
-        renderTitleText({
-            className: 'sheet-title-label sheet-title-comment',
-            x: fromRight(109),
-            y: fromBottom(26),
-            value: commentValues['1'] || '',
-            color: labelColor
-        }),
-        renderTitleText({
-            className: 'sheet-title-label sheet-title-comment',
-            x: fromRight(109),
-            y: fromBottom(29),
-            value: commentValues['2'] || '',
-            color: labelColor
-        }),
-        renderTitleText({
-            className: 'sheet-title-label sheet-title-comment',
-            x: fromRight(109),
-            y: fromBottom(32),
-            value: commentValues['3'] || '',
-            color: labelColor
-        }),
+        // KiCad numbers title-block comments from 1; the default worksheet
+        // stacks Comment1 directly above the company row, upwards to Comment4.
+        ...[1, 2, 3, 4].map((commentNumber) =>
+            renderTitleText({
+                className: 'sheet-title-label sheet-title-comment',
+                x: fromRight(109),
+                y: fromBottom(20 + commentNumber * 3),
+                value: commentValues[String(commentNumber)] || '',
+                color: labelColor
+            })
+        ),
         '</g>'
     ].join('')
 }
@@ -637,7 +627,7 @@ function renderWorksheetLine(x1, y1, x2, y2) {
 
 /**
  * Renders one title-block text element.
- * @param {{ className: string, x: number, y: number, value: string, color: string, size?: number, hAlign?: string, vAlign?: string, thickness?: number }} options Text options.
+ * @param {{ className: string, x: number, y: number, value: string, color: string, size?: number, hAlign?: string, vAlign?: string, thickness?: number, bold?: boolean, italic?: boolean }} options Text options.
  * @returns {string}
  */
 function renderTitleText(options) {
@@ -651,13 +641,15 @@ function renderTitleText(options) {
 }
 
 /**
- * Renders one worksheet text element with KiCad's stroke font.
- * @param {{ className: string, x: number, y: number, value: string, color: string, size: number, hAlign: string, vAlign: string, thickness: number }} options Text options.
+ * Renders one worksheet text element with KiCad's stroke font. Bold text uses
+ * KiCad's bold pen width (one fifth of the glyph size).
+ * @param {{ className: string, x: number, y: number, value: string, color: string, size: number, hAlign: string, vAlign: string, thickness: number, bold?: boolean, italic?: boolean }} options Text options.
  * @returns {string}
  */
 function renderWorksheetText(options) {
     if (!String(options.value || '').trim()) return ''
     return renderStrokeText({
+        italic: options.italic === true,
         className: options.className,
         x: options.x,
         y: options.y,
@@ -668,7 +660,10 @@ function renderWorksheetText(options) {
         hAlign: options.hAlign,
         vAlign: options.vAlign,
         rotation: 0,
-        thickness: options.thickness
+        thickness:
+            options.bold === true
+                ? options.size * kicadBoldPenRatio
+                : options.thickness
     })
 }
 
@@ -770,8 +765,13 @@ function renderStrokeTextLine(text, line, index, lineCount, lineSpacing) {
     })
     const x = textLineX(text, layout.width)
     const y = textLineY(text, index, lineCount, lineSpacing)
+    // KiCad slants italic stroke glyphs around the baseline by a fixed tilt.
+    const tilt = text.italic === true ? kicadItalicTilt : 0
     const strokes = layout.strokes.map((stroke) =>
-        stroke.map((point) => ({ x: point.x + x, y: point.y + y }))
+        stroke.map((point) => ({
+            x: point.x + x - point.y * tilt,
+            y: point.y + y
+        }))
     )
     const attrs = [
         'class="schematic-text-line"',

@@ -1099,12 +1099,13 @@ test('SchematicSvgRenderer centers worksheet title-block stroke text', () => {
         'Sheet: /'
     )
 
-    assert.match(titleGroup, /stroke-width="1\.5"/)
+    // The title uses KiCad's bold worksheet pen (size / 5).
+    assert.match(titleGroup, /stroke-width="4"/)
     assert.match(sheetGroup, /stroke-width="1\.5"/)
     assert.match(
         titleGroup,
         new RegExp(
-            `data-y="${formatSvgNumber(centeredWorksheetBaseline(2763, 20, 1.5))}"`
+            `data-y="${formatSvgNumber(centeredWorksheetBaseline(2763, 20, 4))}"`
         )
     )
     assert.match(
