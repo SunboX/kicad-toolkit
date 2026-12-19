@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { groupSchematicBomRows } from './KicadBomUtils.mjs'
+import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicDanglingEndpointMarker } from './KicadSchematicDanglingEndpointMarker.mjs'
 import { symbolPropertyTextRotation } from './KicadSchematicFieldRotation.mjs'
 import { KicadSchematicGraphicParser } from './KicadSchematicGraphicParser.mjs'
@@ -745,7 +746,7 @@ function parseProperties(node) {
                       ? 'start'
                       : 'middle',
             vAlign: font.vAlign,
-            visible: !hasHiddenEffect(property)
+            visible: !KicadHideFlag.isTextHidden(property)
         })
     }
     return properties
@@ -791,23 +792,6 @@ function parseTextFont(node) {
 function firstJustify(justify, options) {
     return (
         justify.slice(1).find((token) => options.includes(String(token))) || ''
-    )
-}
-
-/**
- * Checks hidden text effects.
- * @param {Array} node Node.
- * @returns {boolean}
- */
-function hasHiddenEffect(node) {
-    const effects = child(node, 'effects')
-    return (
-        hasScalar(node, 'hide') ||
-        hasScalar(effects, 'hide') ||
-        children(node).some(
-            (entry) => entry[0] === 'effects' && hasChild(entry, 'hide')
-        ) ||
-        hasChild(node, 'hide')
     )
 }
 
@@ -867,16 +851,6 @@ function child(node, name) {
  */
 function hasChild(node, name) {
     return Boolean(child(node, name))
-}
-
-/**
- * Checks whether a node contains a scalar token.
- * @param {Array | undefined} node Node.
- * @param {string} name Token name.
- * @returns {boolean}
- */
-function hasScalar(node, name) {
-    return (node || []).slice(1).some((value) => String(value) === name)
 }
 
 /**

@@ -244,6 +244,8 @@ Schematic root graphics, symbol graphics, wires, text boxes, and table cells
 preserve authored KiCad style fields when present. Optional `strokeStyle`,
 `strokeColor`, and `fillColor` values carry the source stroke type and CSS-ready
 RGBA colors; renderers fall back to theme colors when these fields are absent.
+KiCad stores a stroke without a color of its own as `(color 0 0 0 0)`, so that
+value leaves `strokeColor` absent and never means a transparent stroke.
 Schematic text boxes and table cells preserve frame geometry, margins, fill,
 font, text, and UUID metadata for deterministic SVG rendering.
 
@@ -267,11 +269,19 @@ Standalone symbol library files emit a `symbol-library` root with
 `schematicLibrary.symbols`. Each symbol preserves its KiCad library name,
 item name, direct properties, pins, nested unit/body symbol records, simple
 graphics grouped by primitive type, and the raw symbol S-expression node.
+`pinNamesHidden` and `pinNumbersHidden` tell which pin texts the symbol hides.
+Each of its `propertyRows` states whether it is `hidden` and carries its
+`fontSize`, `hAlign`, and `vAlign`.
 Circuit JSON output for standalone symbol libraries includes source components,
 source ports, schematic symbol previews, schematic component placements,
 schematic ports, symbol body graphics, schematic arcs, visible property text,
 and port side/distance metadata so consumers can inspect the library entry
-without first placing it in a sheet.
+without first placing it in a sheet. The symbols of one library lie side by
+side: the first one keeps its library coordinates, the others are moved along
+the KiCad pin grid. Coordinates stay y-up as in the library. Every port faces
+away from its symbol, and `display_pin_label` carries the text KiCad shows at
+the pin: its name, its number when the name is hidden or missing, or nothing.
+Hidden pins keep their ports without a drawn pin.
 
 Library table files emit a `library-table` root with `fileType:
 "fp_lib_table"` or `"sym_lib_table"`. Rows expose KiCad nickname, plugin type,

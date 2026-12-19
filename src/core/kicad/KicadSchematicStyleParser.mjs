@@ -35,17 +35,18 @@ export class KicadSchematicStyleParser {
     }
 
     /**
-     * Parses a primitive stroke color as a CSS rgba value.
+     * Parses a primitive stroke color as a CSS rgba value. KiCad stores four
+     * zeros for strokes without a color of their own. They take the default
+     * color of their layer and are not transparent.
      * @param {Array | undefined} node Primitive node.
      * @returns {string | undefined}
      */
     static strokeColor(node) {
-        return colorValue(
-            SExpressionTree.child(
-                SExpressionTree.child(node, 'stroke'),
-                'color'
-            )
+        const color = SExpressionTree.child(
+            SExpressionTree.child(node, 'stroke'),
+            'color'
         )
+        return isUnspecifiedColor(color) ? undefined : colorValue(color)
     }
 
     /**
@@ -109,6 +110,18 @@ export class KicadSchematicStyleParser {
 function optionalText(node) {
     const value = String(node?.[1] ?? '').trim()
     return value || undefined
+}
+
+/**
+ * Checks for the value KiCad stores when no color was chosen.
+ * @param {Array | undefined} node Color node.
+ * @returns {boolean}
+ */
+function isUnspecifiedColor(node) {
+    return (
+        Array.isArray(node) &&
+        [1, 2, 3, 4].every((channel) => Number(node[channel]) === 0)
+    )
 }
 
 /**

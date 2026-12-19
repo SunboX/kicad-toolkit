@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from './Geometry.mjs'
+import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 
 const defaultInkColor = '#1f2430'
@@ -60,8 +61,8 @@ export class KicadSchematicSymbolParser {
      * @returns {object[]}
      */
     static parsePins(symbol, ownerIndex, transform, selection) {
-        const hidePinNumbers = pinNumbersHidden(symbol)
-        const hidePinNames = pinNamesHidden(symbol)
+        const hidePinNumbers = KicadHideFlag.pinNumbersHidden(symbol)
+        const hidePinNames = KicadHideFlag.pinNamesHidden(symbol)
         const nameOffset = pinNameOffset(symbol)
         return collectSymbolPinNodes(symbol, selection).map((node, index) => {
             const at = parseAt(child(node, 'at'))
@@ -70,7 +71,7 @@ export class KicadSchematicSymbolParser {
             const name = textValue(child(node, 'name')) || ''
             const nameFont = parsePinTextFont(child(node, 'name'))
             const numberFont = parsePinTextFont(child(node, 'number'))
-            const visible = !pinHidden(node)
+            const visible = !KicadHideFlag.isSet(node)
             const connection = transformPoint({ x: at.x, y: at.y }, transform)
             const length = numberValue(child(node, 'length')?.[1], 2.54)
             const innerLocal = pointFromPinConnection(at, length)
@@ -112,41 +113,12 @@ export class KicadSchematicSymbolParser {
 }
 
 /**
- * Checks whether a library symbol hides pin numbers.
- * @param {Array | undefined} symbol Library symbol node.
- * @returns {boolean}
- */
-function pinNumbersHidden(symbol) {
-    const pinNumbers = child(symbol, 'pin_numbers')
-    return hasScalar(pinNumbers, 'hide') || hasChild(pinNumbers, 'hide')
-}
-
-/**
- * Checks whether a library symbol hides pin names.
- * @param {Array | undefined} symbol Library symbol node.
- * @returns {boolean}
- */
-function pinNamesHidden(symbol) {
-    const pinNames = child(symbol, 'pin_names')
-    return hasScalar(pinNames, 'hide') || hasChild(pinNames, 'hide')
-}
-
-/**
  * Reads the library symbol pin-name offset.
  * @param {Array | undefined} symbol Library symbol node.
  * @returns {number}
  */
 function pinNameOffset(symbol) {
     return numberValue(child(child(symbol, 'pin_names'), 'offset')?.[1], 0.5)
-}
-
-/**
- * Checks whether a pin is hidden in the KiCad library symbol.
- * @param {Array | undefined} node Pin node.
- * @returns {boolean}
- */
-function pinHidden(node) {
-    return hasScalar(node, 'hide') || hasChild(node, 'hide')
 }
 
 /**
@@ -162,10 +134,7 @@ function parsePinTextFont(node) {
     const width = numberValue(sizeNode[1], 1.27)
     const height = numberValue(sizeNode[2], width)
     const size = Math.max(width, height)
-    return {
-        size,
-        visible: size > 0 && !hasScalar(node, 'hide') && !hasChild(node, 'hide')
-    }
+    return { size, visible: size > 0 && !KicadHideFlag.isTextHidden(node) }
 }
 
 /**
@@ -567,26 +536,6 @@ function children(node, name) {
  */
 function child(node, name) {
     return children(node, name)[0]
-}
-
-/**
- * Checks for a direct child node.
- * @param {Array | undefined} node Parent node.
- * @param {string} name Child node name.
- * @returns {boolean}
- */
-function hasChild(node, name) {
-    return children(node, name).length > 0
-}
-
-/**
- * Checks whether a node contains a scalar token.
- * @param {Array | undefined} node Node.
- * @param {string} name Token name.
- * @returns {boolean}
- */
-function hasScalar(node, name) {
-    return (node || []).slice(1).some((value) => String(value) === name)
 }
 
 /**

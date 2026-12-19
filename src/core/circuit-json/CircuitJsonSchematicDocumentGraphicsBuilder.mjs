@@ -6,6 +6,7 @@ import { CircuitJsonSchematicImageBuilder } from './CircuitJsonSchematicImageBui
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 const DEFAULT_INK = '#1f2430'
+const DEFAULT_STROKE_WIDTH = 0.15
 
 /** Projects KiCad text boxes, tables, sheets, and images to CircuitJSON. */
 export class CircuitJsonSchematicDocumentGraphicsBuilder {
@@ -315,10 +316,12 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
      */
     static #stroke(primitive) {
         return {
-            stroke_width: Primitives.number(
-                primitive.lineWidth ?? primitive.width,
-                0.15
-            ),
+            // KiCad stores width zero for strokes of the default width.
+            stroke_width:
+                Primitives.number(
+                    primitive.lineWidth ?? primitive.width,
+                    DEFAULT_STROKE_WIDTH
+                ) || DEFAULT_STROKE_WIDTH,
             is_dashed:
                 Boolean(primitive.dashed) ||
                 !['', 'default', 'solid'].includes(

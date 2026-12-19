@@ -500,8 +500,12 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
             port.pin_number ?? sourcePort?.pin_number,
             index + 1
         )
+        const label = Utils.text(port.display_pin_label)
+        // A label that repeats the number stands for a hidden or missing name.
         const name = Utils.text(
-            port.display_pin_label || port.name || sourcePort?.name,
+            (label !== String(number) && label) ||
+                port.name ||
+                sourcePort?.name,
             number
         )
 

@@ -4,6 +4,7 @@
 
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewBuilder } from './CircuitJsonSchematicSymbolPreviewBuilder.mjs'
+import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
 import { CircuitJsonSourceComponentFtype } from './CircuitJsonSourceComponentFtype.mjs'
 import { CircuitJsonSourceComponentMetadata } from './CircuitJsonSourceComponentMetadata.mjs'
 
@@ -21,9 +22,13 @@ export class CircuitJsonSchematicLibraryBuilder {
      * @returns {void}
      */
     static append(circuitJson, model, idScope) {
-        for (const [symbolIndex, symbol] of Primitives.array(
-            model.schematicLibrary?.symbols
-        ).entries()) {
+        const symbols = Primitives.array(model.schematicLibrary?.symbols)
+        const offsets = CircuitJsonSchematicSymbolPreviewLayout.offsets(
+            symbols.map((symbol) =>
+                CircuitJsonSchematicSymbolPreviewBuilder.extent(symbol)
+            )
+        )
+        for (const [symbolIndex, symbol] of symbols.entries()) {
             const sourceComponentId = Primitives.id(idScope, [
                 'library_symbol',
                 symbol.name || symbol.itemName || symbolIndex
@@ -57,7 +62,8 @@ export class CircuitJsonSchematicLibraryBuilder {
                     source_port_id: sourcePortId,
                     source_component_id: sourceComponentId,
                     name: Primitives.string(
-                        pin.name || pin.number,
+                        CircuitJsonSchematicSymbolPreviewBuilder.pinName(pin) ||
+                            pin.number,
                         String(pinIndex + 1)
                     ),
                     pin_number:
@@ -72,7 +78,8 @@ export class CircuitJsonSchematicLibraryBuilder {
                 symbol,
                 symbolIndex,
                 sourceComponentId,
-                sourcePortIdsByPinNumber
+                sourcePortIdsByPinNumber,
+                offsets[symbolIndex]
             )
         }
     }

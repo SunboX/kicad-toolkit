@@ -10,6 +10,7 @@ import { CircuitJsonSchematicTraceBuilder } from './CircuitJsonSchematicTraceBui
 const Elements = CircuitJsonModelAdapterElements
 const Primitives = CircuitJsonModelAdapterPrimitives
 const DEFAULT_INK = '#1f2430'
+const DEFAULT_STROKE_WIDTH = 0.15
 const BEZIER_SEGMENTS = 24
 const ELLIPSE_SEGMENTS = 48
 
@@ -454,10 +455,12 @@ export class CircuitJsonSchematicGraphicsBuilder {
      */
     static #stroke(primitive, includeColor = true) {
         return {
-            stroke_width: Primitives.number(
-                primitive.lineWidth ?? primitive.width,
-                0.15
-            ),
+            // KiCad stores width zero for strokes of the default width.
+            stroke_width:
+                Primitives.number(
+                    primitive.lineWidth ?? primitive.width,
+                    DEFAULT_STROKE_WIDTH
+                ) || DEFAULT_STROKE_WIDTH,
             is_dashed:
                 Boolean(primitive.dashed) ||
                 !['', 'default', 'solid'].includes(

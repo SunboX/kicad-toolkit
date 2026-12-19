@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
@@ -111,6 +112,8 @@ function parseSymbol(node) {
         properties,
         propertyRows: propertyNodes.map(parseProperty),
         pinCount: pins.length,
+        pinNamesHidden: KicadHideFlag.pinNamesHidden(node),
+        pinNumbersHidden: KicadHideFlag.pinNumbersHidden(node),
         propertyCount: propertyNodes.length,
         graphicCount,
         pins,
@@ -126,12 +129,26 @@ function parseSymbol(node) {
  * @returns {object}
  */
 function parseProperty(node) {
+    const effects = SExpressionTree.child(node, 'effects')
+    const font = SExpressionTree.child(effects, 'font')
+    const justify = (SExpressionTree.child(effects, 'justify') || []).map(
+        String
+    )
+
     return {
         name: SExpressionTree.textValue(node),
         value: String(node?.[2] ?? ''),
         at: parseAt(SExpressionTree.child(node, 'at')),
-        hidden:
-            hasScalar(node, 'hide') || SExpressionTree.hasChild(node, 'hide')
+        hidden: KicadHideFlag.isTextHidden(node),
+        fontSize: SExpressionTree.numberValue(
+            SExpressionTree.child(font, 'size'),
+            1.27
+        ),
+        hAlign:
+            ['left', 'right'].find((side) => justify.includes(side)) ||
+            'center',
+        vAlign:
+            ['top', 'bottom'].find((side) => justify.includes(side)) || 'center'
     }
 }
 
@@ -176,8 +193,7 @@ function parsePin(node) {
             0
         ),
         orientation: orientationFromRotation(at.rotation),
-        hidden:
-            hasScalar(node, 'hide') || SExpressionTree.hasChild(node, 'hide')
+        hidden: KicadHideFlag.isSet(node)
     }
 }
 
@@ -358,16 +374,6 @@ function orientationFromRotation(rotation) {
     if (normalized === 180) return 'left'
     if (normalized === 270) return 'bottom'
     return 'right'
-}
-
-/**
- * Checks whether a node contains a scalar token.
- * @param {Array | undefined} node Node.
- * @param {string} name Token name.
- * @returns {boolean}
- */
-function hasScalar(node, name) {
-    return (node || []).slice(1).some((value) => String(value) === name)
 }
 
 /**

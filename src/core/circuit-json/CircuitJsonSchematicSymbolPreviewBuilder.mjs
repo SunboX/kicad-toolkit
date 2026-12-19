@@ -3,8 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
+const PROPERTY_FONT_SIZE = 1.27
+const CHARACTER_WIDTH = 0.65
 
 /**
  * Builds schematic preview elements for standalone symbol-library entries.
@@ -18,6 +21,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @param {number} symbolIndex Symbol index.
      * @param {string} sourceComponentId Source component id.
      * @param {Map<string, string>} sourcePortIdsByPinNumber Source port ids by pin number.
+     * @param {{ x: number, y: number }} [offset] Place of the symbol on the preview sheet.
      * @returns {void}
      */
     static append(
@@ -26,8 +30,10 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
         symbol,
         symbolIndex,
         sourceComponentId,
-        sourcePortIdsByPinNumber
+        sourcePortIdsByPinNumber,
+        offset = { x: 0, y: 0 }
     ) {
+        const rows = []
         const schematicSymbolId = Primitives.id(idScope, [
             'schematic_symbol',
             symbol.name || symbol.itemName || symbolIndex
@@ -42,12 +48,12 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             CircuitJsonSchematicSymbolPreviewBuilder.#bodyBounds(symbol) ||
             bounds
 
-        circuitJson.push({
+        rows.push({
             type: 'schematic_symbol',
             schematic_symbol_id: schematicSymbolId,
             name: Primitives.string(symbol.name || symbol.itemName, 'SYMBOL')
         })
-        circuitJson.push({
+        rows.push({
             type: 'schematic_component',
             schematic_component_id: schematicComponentId,
             source_component_id: sourceComponentId,
@@ -64,7 +70,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
         })
 
         CircuitJsonSchematicSymbolPreviewBuilder.#appendPorts(
-            circuitJson,
+            rows,
             idScope,
             symbol,
             schematicComponentId,
@@ -72,19 +78,107 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             bodyBounds
         )
         CircuitJsonSchematicSymbolPreviewBuilder.#appendGraphics(
-            circuitJson,
+            rows,
             idScope,
             symbol,
             schematicComponentId,
             schematicSymbolId
         )
         CircuitJsonSchematicSymbolPreviewBuilder.#appendProperties(
-            circuitJson,
+            rows,
             idScope,
             symbol,
             schematicComponentId,
             schematicSymbolId
         )
+        for (const row of rows) {
+            circuitJson.push(
+                CircuitJsonSchematicSymbolPreviewLayout.move(row, offset)
+            )
+        }
+    }
+
+    /**
+     * Returns the area one symbol occupies with its pins and visible texts.
+     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
+     * @returns {{ minX: number, maxX: number, minY: number, maxY: number }}
+     */
+    static extent(symbol) {
+        const points = [
+            ...CircuitJsonSchematicSymbolPreviewBuilder.#points(symbol),
+            ...Primitives.array(symbol.propertyRows)
+                .filter((property) => !property.hidden && property.value)
+                .flatMap((property) =>
+                    CircuitJsonSchematicSymbolPreviewBuilder.#textCorners(
+                        property
+                    )
+                )
+        ]
+        return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
+            points.length ? points : [{ x: 0, y: 0 }]
+        )
+    }
+
+    /**
+     * Returns the corners of the area one property text occupies. Every
+     * vertical alignment fits within it.
+     * @param {Record<string, any>} property Parsed symbol property.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static #textCorners(property) {
+        const { x, y } = Primitives.point(property.at?.x, property.at?.y)
+        const height = Primitives.number(property.fontSize, PROPERTY_FONT_SIZE)
+        const length = String(property.value).length * height * CHARACTER_WIDTH
+        const start =
+            { left: 0, right: -length }[property.hAlign] ?? -length / 2
+        const angle =
+            (Primitives.number(property.at?.rotation, 0) * Math.PI) / 180
+        const cosine = Math.cos(angle)
+        const sine = Math.sin(angle)
+        return [start, start + length].flatMap((along) =>
+            [-height, height].map((across) => ({
+                x: x + along * cosine - across * sine,
+                y: y + along * sine + across * cosine
+            }))
+        )
+    }
+
+    /**
+     * Returns the CircuitJSON anchor of one property text.
+     * @param {Record<string, any>} property Parsed symbol property.
+     * @returns {string}
+     */
+    static #textAnchor(property) {
+        const vertical = property.vAlign || 'center'
+        const horizontal = property.hAlign || 'center'
+        return vertical === 'center' && horizontal === 'center'
+            ? 'center'
+            : vertical + '_' + horizontal
+    }
+
+    /**
+     * Returns the name of a pin. KiCad stores a tilde for pins without one.
+     * @param {Record<string, unknown>} pin Parsed symbol pin.
+     * @returns {string}
+     */
+    static pinName(pin) {
+        const name = String(pin.name || '').trim()
+        return name === '~' ? '' : name
+    }
+
+    /**
+     * Returns the text KiCad shows at a pin: its name, or else its number.
+     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
+     * @param {Record<string, unknown>} pin Parsed symbol pin.
+     * @param {string} pinNumber Pin number.
+     * @returns {string}
+     */
+    static #pinLabel(symbol, pin, pinNumber) {
+        if (pin.hidden) return ''
+        const name = symbol.pinNamesHidden
+            ? ''
+            : CircuitJsonSchematicSymbolPreviewBuilder.pinName(pin)
+        return name || (symbol.pinNumbersHidden ? '' : pinNumber)
     }
 
     /**
@@ -130,13 +224,19 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 source_port_id: sourcePortId,
                 center: outer,
                 facing_direction:
-                    Primitives.facingDirection(pin) ||
                     CircuitJsonSchematicSymbolPreviewBuilder.#facingDirection(
                         pin.orientation
                     ),
                 side_of_component: placement.side,
-                distance_from_component_edge: placement.distance
+                distance_from_component_edge: placement.distance,
+                display_pin_label:
+                    CircuitJsonSchematicSymbolPreviewBuilder.#pinLabel(
+                        symbol,
+                        pin,
+                        pinNumber
+                    )
             })
+            if (pin.hidden) continue
             circuitJson.push({
                 type: 'schematic_line',
                 schematic_line_id: Primitives.id(idScope, [
@@ -373,8 +473,13 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 text: Primitives.string(property.value, ''),
                 position: Primitives.point(property.at?.x, property.at?.y),
                 rotation: Primitives.number(property.at?.rotation, 0),
-                anchor: 'center',
-                font_size: 1.27
+                anchor: CircuitJsonSchematicSymbolPreviewBuilder.#textAnchor(
+                    property
+                ),
+                font_size: Primitives.number(
+                    property.fontSize,
+                    PROPERTY_FONT_SIZE
+                )
             })
         }
     }
@@ -385,12 +490,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @returns {{ center: { x: number, y: number }, width: number, height: number }}
      */
     static #bounds(symbol) {
-        const points = [
-            ...Primitives.array(symbol.pins).map((pin) =>
-                Primitives.point(pin.at?.x, pin.at?.y)
-            ),
-            ...CircuitJsonSchematicSymbolPreviewBuilder.#graphicPoints(symbol)
-        ]
+        const points = CircuitJsonSchematicSymbolPreviewBuilder.#points(symbol)
         if (points.length === 0) {
             return { center: { x: 0, y: 0 }, width: 1, height: 1 }
         }
@@ -398,6 +498,20 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
         return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
             points
         )
+    }
+
+    /**
+     * Returns the pin ends and graphic points of one symbol.
+     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static #points(symbol) {
+        return [
+            ...Primitives.array(symbol.pins).map((pin) =>
+                Primitives.point(pin.at?.x, pin.at?.y)
+            ),
+            ...CircuitJsonSchematicSymbolPreviewBuilder.#graphicPoints(symbol)
+        ]
     }
 
     /**
@@ -485,7 +599,8 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
     }
 
     /**
-     * Returns the inner point of a pin stub.
+     * Returns the inner point of a pin stub. A pin is oriented from its
+     * connection point towards the symbol body.
      * @param {Record<string, unknown>} pin Parsed symbol pin.
      * @returns {{ x: number, y: number }}
      */
@@ -494,10 +609,10 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
         const length = Primitives.number(pin.length, 0) || 0
         const orientation = String(pin.orientation || 'right')
 
-        if (orientation === 'left') return { x: outer.x + length, y: outer.y }
+        if (orientation === 'left') return { x: outer.x - length, y: outer.y }
         if (orientation === 'top') return { x: outer.x, y: outer.y + length }
         if (orientation === 'bottom') return { x: outer.x, y: outer.y - length }
-        return { x: outer.x - length, y: outer.y }
+        return { x: outer.x + length, y: outer.y }
     }
 
     /**
@@ -568,15 +683,16 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
     }
 
     /**
-     * Returns a Circuit JSON facing direction.
+     * Returns a Circuit JSON facing direction. A port faces away from the
+     * symbol body, while a KiCad pin is oriented towards it.
      * @param {unknown} orientation Parsed orientation.
      * @returns {'up' | 'down' | 'left' | 'right'}
      */
     static #facingDirection(orientation) {
         const normalized = String(orientation || '').toLowerCase()
-        if (normalized === 'top') return 'up'
-        if (normalized === 'bottom') return 'down'
-        if (normalized === 'left') return 'left'
-        return 'right'
+        if (normalized === 'top') return 'down'
+        if (normalized === 'bottom') return 'up'
+        if (normalized === 'left') return 'right'
+        return 'left'
     }
 }
