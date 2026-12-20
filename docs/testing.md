@@ -44,6 +44,12 @@ The tests cover:
   pins marked as not connected, nets with several names, crossing wires, and
   the same nets in Circuit JSON with one port for every pin and one trace for
   every net
+- Placed symbols of a made-up sheet: a part in two units with one schematic
+  component for every unit and one source component for the part, ports that
+  name their unit and the length of their pin, hidden pins and pins without
+  length, the outline width of hierarchical sheets, their name and file in
+  every spelling, also in the pages of a project, and the KiCad export of a
+  part in several units
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

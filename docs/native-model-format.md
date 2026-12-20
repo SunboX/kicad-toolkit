@@ -53,6 +53,14 @@ net that it sits on, which can carry the name of another label.
 A power symbol stands for a net and not for a part. Its value is a
 `schematic_net_label`, its graphics stay on the sheet, and it adds no
 `source_component`, no `schematic_component`, and no ports.
+Every other placed symbol is a `schematic_component` of its own, also every
+unit of a part in several units, and the units of one part share the
+`source_component` of the part. The first placed symbol of a part keeps the
+plain id, and later ones add their KiCad uuid to it. A `schematic_port` names
+the `schematic_component_id` of the unit that draws its pin. Its `center` is
+the end of the pin at the body. A drawn pin states `pin_length`, and its line
+runs that far in the `facing_direction` to the point where KiCad connects
+wires. Hidden pins and pins without length state no `pin_length`.
 `source_project_metadata` includes serialized `conversion_stats` with summary
 and element-count data, a conformance summary for generated references after
 conversion, and includes parser `diagnostics` when warnings or recovery notes
@@ -124,7 +132,12 @@ sheet units until the SVG renderer maps them into SVG space.
 The canonical projection distinguishes actual `schematic_sheet` page rows
 from hierarchical `schematic_sheet_symbol` child boxes, preserves each child
 file as `source_file_name`, and links child ports through
-`schematic_sheet_symbol_id`. Embedded image bytes move to
+`schematic_sheet_symbol_id`. Hierarchical sheets take their name and file
+from the fields `Sheetname` and `Sheetfile`, or `Sheet name` and `Sheet file`
+in files of older KiCad versions, in any letter case as KiCad reads them.
+Native sheet symbols carry the width of their outline as `lineWidth` beside
+the `width` and `height` of their box, and `schematic_sheet_symbol` states
+that outline width as `stroke_width`. Embedded image bytes move to
 `document.assets` as `schematic-image` ToolkitAssets and are referenced by
 canonical `schematic_image.asset_id`.
 Parsed schematic renderer models attach renderer-sensitive geometry findings

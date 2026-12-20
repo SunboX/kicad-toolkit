@@ -17,6 +17,7 @@ import { CircuitJsonPcbTraceRouteBuilder } from './CircuitJsonPcbTraceRouteBuild
 import { CircuitJsonProjectMetadataBuilder } from './CircuitJsonProjectMetadataBuilder.mjs'
 import { CircuitJsonSchematicLibraryBuilder } from './CircuitJsonSchematicLibraryBuilder.mjs'
 import { CircuitJsonSchematicGraphicsBuilder } from './CircuitJsonSchematicGraphicsBuilder.mjs'
+import { CircuitJsonSchematicPartIdentity } from './CircuitJsonSchematicPartIdentity.mjs'
 import { CircuitJsonSchematicTraceBuilder } from './CircuitJsonSchematicTraceBuilder.mjs'
 import { CircuitJsonSourceComponentFtype } from './CircuitJsonSourceComponentFtype.mjs'
 import { CircuitJsonSourceComponentMetadata } from './CircuitJsonSourceComponentMetadata.mjs'
@@ -166,6 +167,8 @@ export class CircuitJsonModelAdapter {
     /**
      * Appends schematic elements. A power symbol stands for a net and not for
      * a part, so it appears as the net label of its value and as graphics.
+     * Every placed symbol is a schematic component of its own, and the units
+     * of one part share the source component of the part.
      * @param {object[]} circuitJson
      * @param {Record<string, unknown>} model
      * @param {string} idScope
@@ -180,18 +183,16 @@ export class CircuitJsonModelAdapter {
         const netIds = new Map()
         const labelNetIds = new Map()
 
-        for (const [componentIndex, component] of Primitives.array(
-            schematic.components
-        ).entries()) {
-            if (Primitives.isPowerSymbol(component)) continue
-            const sourceComponentId = Primitives.id(idScope, [
-                'source_component',
-                component.designator || component.name || componentIndex
-            ])
-            const schematicComponentId = Primitives.id(idScope, [
-                'schematic_component',
-                component.designator || component.name || componentIndex
-            ])
+        for (const {
+            component,
+            componentIndex,
+            sourceComponentId,
+            schematicComponentId,
+            isFirstOfPart
+        } of CircuitJsonSchematicPartIdentity.of(
+            schematic.components,
+            idScope
+        )) {
             componentIds.set(component, sourceComponentId)
             CircuitJsonModelAdapter.#indexSchematicComponent(
                 componentIds,
@@ -205,13 +206,15 @@ export class CircuitJsonModelAdapter {
                 componentIndex,
                 schematicComponentId
             )
-            circuitJson.push(
-                CircuitJsonModelAdapter.#sourceComponent(
-                    sourceComponentId,
-                    component,
-                    componentIndex
+            if (isFirstOfPart) {
+                circuitJson.push(
+                    CircuitJsonModelAdapter.#sourceComponent(
+                        sourceComponentId,
+                        component,
+                        componentIndex
+                    )
                 )
-            )
+            }
             circuitJson.push({
                 type: 'schematic_component',
                 schematic_component_id: schematicComponentId,
@@ -261,7 +264,14 @@ export class CircuitJsonModelAdapter {
                 ]),
                 source_port_id: sourcePortId,
                 center: Primitives.point(pin.x, pin.y),
-                facing_direction: Primitives.facingDirection(pin) || 'right'
+                facing_direction: Primitives.facingDirection(pin) || 'right',
+                ...CircuitJsonSchematicPartIdentity.pinDrawing(
+                    pin,
+                    CircuitJsonModelAdapter.#drawnComponentId(
+                        pin,
+                        schematicComponentIds
+                    )
+                )
             })
         }
 
@@ -879,6 +889,20 @@ export class CircuitJsonModelAdapter {
             [...componentIds.values()][0] ||
             Primitives.id(idScope, ['source_component', 'unassigned'])
         )
+    }
+
+    /**
+     * Returns the placed symbol that draws one pin. A pin names its owner the
+     * way the graphics of a symbol do, so it belongs to the symbol that draws
+     * them. A pin without a known owner names none.
+     * @param {Record<string, unknown>} pin
+     * @param {Map<unknown, string>} schematicComponentIds Schematic component ids by lookup key.
+     * @returns {string | undefined}
+     */
+    static #drawnComponentId(pin, schematicComponentIds) {
+        return [pin.ownerIndex, pin.componentIndex, pin.ownerId]
+            .map((key) => schematicComponentIds.get(String(key ?? '').trim()))
+            .find(Boolean)
     }
 
     /**

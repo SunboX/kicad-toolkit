@@ -310,18 +310,18 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
     }
 
     /**
-     * Builds canonical stroke fields.
-     * @param {Record<string, any>} primitive Native primitive.
+     * Builds canonical stroke fields. The `width` of a text box or a sheet is
+     * the width of its box, so only `lineWidth` states how wide its outline
+     * is drawn.
+     * @param {Record<string, any>} primitive Native text box or sheet.
      * @returns {object} Stroke fields.
      */
     static #stroke(primitive) {
         return {
             // KiCad stores width zero for strokes of the default width.
             stroke_width:
-                Primitives.number(
-                    primitive.lineWidth ?? primitive.width,
-                    DEFAULT_STROKE_WIDTH
-                ) || DEFAULT_STROKE_WIDTH,
+                Primitives.number(primitive.lineWidth, DEFAULT_STROKE_WIDTH) ||
+                DEFAULT_STROKE_WIDTH,
             is_dashed:
                 Boolean(primitive.dashed) ||
                 !['', 'default', 'solid'].includes(

@@ -15,6 +15,10 @@ import { SExpressionParser } from './SExpressionParser.mjs'
 
 const defaultInkColor = '#1f2430'
 const defaultAccentColor = '#0f6b7a'
+// KiCad writes the name and the file of a hierarchical sheet as `Sheetname`
+// and `Sheetfile`. Files of older versions write `Sheet name` and `Sheet file`.
+const SHEET_NAME_FIELDS = ['Sheetname', 'Sheet name']
+const SHEET_FILE_FIELDS = ['Sheetfile', 'Sheet file']
 
 /**
  * Parses KiCad schematic S-expressions into ECAD Forge schematic models.
@@ -458,15 +462,16 @@ function parseHierarchicalSheet(node, index) {
     const at = parseAt(child(node, 'at'))
     const size = child(node, 'size') || ['size', 20, 12]
     const properties = parseProperties(node)
-    const sheetFile = properties.get('Sheet file')?.value || ''
+    const sheetFile = sheetField(properties, SHEET_FILE_FIELDS)?.value || ''
     const sheetName =
-        properties.get('Sheet name')?.value || `Sheet ${index + 1}`
+        sheetField(properties, SHEET_NAME_FIELDS)?.value || `Sheet ${index + 1}`
     const ownerIndex = textValue(child(node, 'uuid')) || `sheet:${index}`
     const symbol = {
         x: at.x,
         y: at.y,
         width: numberValue(size[1], 20),
         height: numberValue(size[2], 12),
+        lineWidth: KicadSchematicStyleParser.strokeWidth(node, 0.15),
         name: sheetName,
         fileName: sheetFile,
         ownerIndex,
@@ -490,6 +495,21 @@ function parseHierarchicalSheet(node, index) {
         }
     })
     return { symbol, entries }
+}
+
+/**
+ * Finds one field of a hierarchical sheet. KiCad compares the names of these
+ * fields without regard to letter case.
+ * @param {Map<string, object>} properties Sheet properties.
+ * @param {string[]} names Names of the field.
+ * @returns {object | undefined}
+ */
+function sheetField(properties, names) {
+    const wanted = new Set(names.map((name) => name.toLowerCase()))
+    for (const [name, property] of properties) {
+        if (wanted.has(name.toLowerCase())) return property
+    }
+    return undefined
 }
 
 /**

@@ -117,6 +117,41 @@ test('KicadProjectLoader loads a full KiCad project from a zip archive', async (
     assert.ok(result.project.nets.some((net) => net.name === 'ROOT_TO_CHILD'))
 })
 
+test('KicadProjectLoader follows sheets whose fields are named as in current KiCad files', async () => {
+    const entries = projectEntries().map((entry) =>
+        entry.name.endsWith('/demo.kicad_sch')
+            ? {
+                  ...entry,
+                  bytes: strToU8(
+                      rootSchematicSource()
+                          .replace('"Sheet name"', '"Sheetname"')
+                          .replace('"Sheet file"', '"Sheetfile"')
+                  )
+              }
+            : entry
+    )
+    const result = await KicadProjectLoader.loadEntries(entries)
+
+    assert.equal(result.diagnostics.length, 0)
+    assert.deepEqual(
+        result.project.pages
+            .filter((page) => page.kind === 'schematic')
+            .map((page) => [page.fileName, page.title, page.path, page.page]),
+        [
+            ['demo/demo.kicad_sch', 'Root', '/', '1'],
+            ['demo/child.kicad_sch', 'Child', '/sheet-uuid', '1.1']
+        ]
+    )
+    assert.ok(
+        result.project.nets.some(
+            (net) =>
+                net.name === 'ROOT_TO_CHILD' &&
+                net.sheetNames.includes('demo.kicad_sch') &&
+                net.sheetNames.includes('child.kicad_sch')
+        )
+    )
+})
+
 test('KicadProjectLoader reports missing schematic sheets as diagnostics', async () => {
     const entries = projectEntries().filter((entry) => {
         return !entry.name.endsWith('child.kicad_sch')

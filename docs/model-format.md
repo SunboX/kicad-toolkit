@@ -45,10 +45,15 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 - arcs retain canonical center/radius/angle/direction geometry;
 - polygons, rule areas, text boxes, tables, and standalone text retain their
   representable geometry and style;
-- hierarchical child boxes use `schematic_sheet_symbol`, retain
-  `source_file_name`, and own their ports through
-  `schematic_sheet_symbol_id`. They are not emitted as selectable
-  `schematic_sheet` pages;
+- hierarchical child boxes use `schematic_sheet_symbol`, retain their name,
+  `source_file_name`, and the width of their outline as `stroke_width`, and
+  own their ports through `schematic_sheet_symbol_id`. They are not emitted
+  as selectable `schematic_sheet` pages;
+- every placed symbol, also every unit of a part in several units, is a
+  `schematic_component` of its own and owns the graphics that it draws. The
+  units of one part share one `source_component`. A `schematic_port` names the
+  unit that draws its pin and stands at the body; a drawn pin states its
+  `pin_length`, the length of its line in its `facing_direction`;
 - power symbols keep their graphics and name their net through a
   `schematic_net_label`. They are no components, so they add no
   `source_component`, no `schematic_component`, and no ports.

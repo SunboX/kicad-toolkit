@@ -78,16 +78,20 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
     }
 
     /**
-     * Builds component-scoped artwork for generated symbol bodies.
+     * Builds component-scoped artwork for generated symbol bodies. The symbol
+     * of a part carries the artwork of all of its units.
      * @param {object} context Export context.
      * @param {object} row Component row.
      * @returns {Array[]}
      */
     static componentArtworkNodes(context, row) {
-        const componentId = Utils.text(
-            row.schematicComponent?.schematic_component_id
+        const componentIds = new Set(
+            row.schematicComponentIds || [
+                Utils.text(row.schematicComponent?.schematic_component_id)
+            ]
         )
-        if (!componentId) return []
+        componentIds.delete('')
+        if (!componentIds.size) return []
 
         const center =
             CircuitJsonKicadProjectSchematicSymbolBuilder.#symbolCenter(
@@ -98,7 +102,7 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
             .filter((element) =>
                 CircuitJsonKicadProjectSchematicSymbolBuilder.#isComponentArtworkForRow(
                     element,
-                    componentId
+                    componentIds
                 )
             )
             .map((element) =>
@@ -251,13 +255,13 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
     /**
      * Returns true when a graphic is an overlay for a generated component body.
      * @param {object} element Candidate element.
-     * @param {string} componentId Schematic component id.
+     * @param {Set<string>} componentIds Schematic component ids of the part.
      * @returns {boolean}
      */
-    static #isComponentArtworkForRow(element, componentId) {
+    static #isComponentArtworkForRow(element, componentIds) {
         return (
             GRAPHIC_TYPES.has(element?.type) &&
-            Utils.text(element.schematic_component_id) === componentId &&
+            componentIds.has(Utils.text(element.schematic_component_id)) &&
             !Utils.text(element.schematic_symbol_id)
         )
     }

@@ -373,11 +373,11 @@ export class CircuitJsonKicadProjectContext {
                 (component) =>
                     Utils.text(component.source_component_id) === sourceId
             ) || null
-        const schematicComponent =
-            schematicComponents.find(
-                (component) =>
-                    Utils.text(component.source_component_id) === sourceId
-            ) || null
+        const drawnComponents = schematicComponents.filter(
+            (component) =>
+                Utils.text(component.source_component_id) === sourceId
+        )
+        const schematicComponent = drawnComponents[0] || null
         const schematicSymbol = SchematicSymbolBuilder.symbolFor(
             elements,
             schematicComponent
@@ -397,6 +397,16 @@ export class CircuitJsonKicadProjectContext {
             sourceComponent,
             pcbComponent,
             schematicComponent,
+            // Every unit of a part is drawn as a component of its own.
+            schematicComponentIds: [
+                ...new Set(
+                    drawnComponents
+                        .map((component) =>
+                            Utils.text(component.schematic_component_id)
+                        )
+                        .filter(Boolean)
+                )
+            ],
             schematicSymbol,
             reference:
                 CircuitJsonKicadProjectContext.reference(sourceComponent),
