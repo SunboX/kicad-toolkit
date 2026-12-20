@@ -46,7 +46,8 @@ export class QueryNetlistBuilder {
     }
 
     /**
-     * Builds component metadata from schematic, PCB, and BOM records.
+     * Builds component metadata from schematic, PCB, and BOM records. Power
+     * symbols stand for a net and are no components.
      * @param {object} documentModel Document model.
      * @returns {object}
      */
@@ -55,7 +56,7 @@ export class QueryNetlistBuilder {
 
         for (const component of documentModel?.schematic?.components || []) {
             const refdes = String(component?.designator || '').trim()
-            if (!refdes) continue
+            if (!refdes || component.symbolKind === 'power') continue
             components[refdes] = {
                 ...components[refdes],
                 value: component.value || components[refdes]?.value,

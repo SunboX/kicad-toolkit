@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Groups schematic component metadata into BOM rows.
+ * Groups schematic component metadata into BOM rows. Power symbols stand for a
+ * net and not for a part.
  * @param {object[]} components Components.
  * @returns {object[]}
  */
 export function groupSchematicBomRows(components) {
     const rows = new Map()
     for (const component of components.filter(
-        (entry) => !entry.excludeFromBom
+        (entry) => !entry.excludeFromBom && entry.symbolKind !== 'power'
     )) {
         const key = [component.value, component.pattern, component.source].join(
             '\u0000'

@@ -112,7 +112,8 @@ export class ProjectDesignBundleBuilder {
     }
 
     /**
-     * Builds component entries joined by designator.
+     * Builds component entries joined by designator. Power symbols stand for a
+     * net and are no components.
      * @param {object[]} schematicModels Parsed schematic models.
      * @param {object[]} pcbModels Parsed PCB models.
      * @returns {object[]}
@@ -122,6 +123,7 @@ export class ProjectDesignBundleBuilder {
 
         for (const model of schematicModels) {
             for (const component of model.schematic?.components || []) {
+                if (component.symbolKind === 'power') continue
                 const entry = componentEntry(
                     componentsByDesignator,
                     component.designator

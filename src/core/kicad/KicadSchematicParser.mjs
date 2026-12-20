@@ -96,7 +96,9 @@ export class KicadSchematicParser {
             KicadSchematicNetBuilder.build({
                 lines,
                 texts,
+                components,
                 pins,
+                crosses,
                 junctions,
                 sheetEntries
             })
@@ -575,7 +577,8 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         y: at.y,
         mirror,
         rotation: at.rotation,
-        powerSymbol
+        powerSymbol,
+        powerFlag: powerSymbol && isPowerFlag(pins)
     })
     const component = {
         ownerIndex: uuid,
@@ -590,6 +593,7 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         unit,
         convert,
         mirror,
+        symbolKind: powerSymbol ? 'power' : '',
         excludeFromBom: hasChild(node, 'exclude_from_bom')
     }
 
@@ -651,6 +655,19 @@ function isPowerSymbol(librarySymbol, libId) {
 }
 
 /**
+ * Checks whether a power symbol only tells that its net is powered. Such a
+ * flag has no power input pin, and its value does not name the net.
+ * @param {object[]} pins Pins of the power symbol.
+ * @returns {boolean}
+ */
+function isPowerFlag(pins) {
+    return (
+        pins.length > 0 &&
+        !pins.some((pin) => pin.electricalType === 'power_in')
+    )
+}
+
+/**
  * Checks whether a symbol family displays circular connector pin endpoints.
  * @param {string} libId Symbol library id.
  * @returns {boolean}
@@ -663,7 +680,7 @@ function hasConnectorPinEndpointMarkers(libId) {
  * Parses visible symbol property text.
  * @param {Map<string, object>} properties Symbol properties.
  * @param {string} ownerIndex Symbol owner id.
- * @param {{ x?: number, y?: number, mirror?: string, rotation?: number, powerSymbol?: boolean }} transform Symbol placement transform.
+ * @param {{ x?: number, y?: number, mirror?: string, rotation?: number, powerSymbol?: boolean, powerFlag?: boolean }} transform Symbol placement transform.
  * @returns {object[]}
  */
 function parseSymbolPropertyTexts(properties, ownerIndex, transform = {}) {
@@ -691,7 +708,8 @@ function parseSymbolPropertyTexts(properties, ownerIndex, transform = {}) {
                 hAlign: property.font.hAlign,
                 vAlign: property.font.vAlign
             },
-            symbolKind: transform.powerSymbol ? 'power' : ''
+            symbolKind: transform.powerSymbol ? 'power' : '',
+            ...(transform.powerFlag ? { powerFlag: true } : {})
         }))
 }
 

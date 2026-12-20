@@ -6,6 +6,7 @@ import { CircuitJsonModelSchema } from './CircuitJsonModelSchema.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelProjectionContext } from './CircuitJsonModelProjectionContext.mjs'
+import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonGeneratedAssetContext } from './CircuitJsonGeneratedAssetContext.mjs'
 import { CircuitJsonPcbArtworkBuilder } from './CircuitJsonPcbArtworkBuilder.mjs'
 import { CircuitJsonPcbCopperPourBuilder } from './CircuitJsonPcbCopperPourBuilder.mjs'
@@ -163,7 +164,8 @@ export class CircuitJsonModelAdapter {
     }
 
     /**
-     * Appends schematic elements.
+     * Appends schematic elements. A power symbol stands for a net and not for
+     * a part, so it appears as the net label of its value and as graphics.
      * @param {object[]} circuitJson
      * @param {Record<string, unknown>} model
      * @param {string} idScope
@@ -176,10 +178,12 @@ export class CircuitJsonModelAdapter {
         const portIds = new Map()
         const portIdsByKey = new Map()
         const netIds = new Map()
+        const labelNetIds = new Map()
 
         for (const [componentIndex, component] of Primitives.array(
             schematic.components
         ).entries()) {
+            if (Primitives.isPowerSymbol(component)) continue
             const sourceComponentId = Primitives.id(idScope, [
                 'source_component',
                 component.designator || component.name || componentIndex
@@ -221,22 +225,17 @@ export class CircuitJsonModelAdapter {
             })
         }
 
-        for (const [pinIndex, pin] of Primitives.array(
-            schematic.pins
-        ).entries()) {
-            const sourceComponentId =
-                CircuitJsonModelAdapter.#sourceComponentIdForPin(
-                    pin,
-                    componentIds,
-                    idScope,
-                    circuitJson
-                )
-            const sourcePortId = Primitives.sourcePortId(
-                idScope,
-                pin,
-                pinIndex,
-                sourceComponentId
-            )
+        for (const {
+            pin,
+            pinIndex,
+            sourceComponentId,
+            sourcePortId
+        } of CircuitJsonModelAdapter.#schematicPorts(
+            circuitJson,
+            schematic,
+            componentIds,
+            idScope
+        )) {
             portIds.set(pin, sourcePortId)
             for (const key of CircuitJsonSchematicTraceBuilder.pinKeys(pin)) {
                 portIdsByKey.set(key, sourcePortId)
@@ -276,6 +275,9 @@ export class CircuitJsonModelAdapter {
             )
             netIds.set(net.name, sourceNetId)
             netIds.set(netName, sourceNetId)
+            for (const label of Primitives.array(net.labels)) {
+                labelNetIds.set(label, sourceNetId)
+            }
             Elements.appendMissingSourceNet(circuitJson, sourceNetId, netName)
         }
 
@@ -296,6 +298,7 @@ export class CircuitJsonModelAdapter {
             {
                 componentIds: schematicComponentIds,
                 consumedSegments: consumedSchematicSegments,
+                labelNetIds,
                 netIds,
                 rendererModel: model
             }
@@ -772,6 +775,52 @@ export class CircuitJsonModelAdapter {
                 })
             }
         }
+    }
+
+    /**
+     * Lists the pins of the parts on a sheet with the part and the port id of
+     * each. Pins of one part that share a name are told apart by their number.
+     * @param {object[]} circuitJson
+     * @param {Record<string, unknown>} schematic
+     * @param {Map<object, string>} componentIds
+     * @param {string} idScope
+     * @returns {{ pin: Record<string, unknown>, pinIndex: number, sourceComponentId: string, sourcePortId: string }[]}
+     */
+    static #schematicPorts(circuitJson, schematic, componentIds, idScope) {
+        const ports = [...Primitives.array(schematic.pins).entries()]
+            .filter(([, pin]) => !Primitives.isPowerSymbol(pin))
+            .map(([pinIndex, pin]) => ({
+                pin,
+                pinIndex,
+                sourceComponentId:
+                    CircuitJsonModelAdapter.#sourceComponentIdForPin(
+                        pin,
+                        componentIds,
+                        idScope,
+                        circuitJson
+                    )
+            }))
+        const sourcePortIds = CircuitJsonDistinctIds.assign(
+            ports.map(({ pin, pinIndex, sourceComponentId }) => [
+                Primitives.sourcePortId(
+                    idScope,
+                    pin,
+                    pinIndex,
+                    sourceComponentId
+                ),
+                Primitives.id(idScope, [
+                    'source_port',
+                    sourceComponentId,
+                    pin.name,
+                    pin.pinNumber || pin.designator || pinIndex
+                ])
+            ])
+        )
+
+        return ports.map((port, index) => ({
+            ...port,
+            sourcePortId: sourcePortIds[index]
+        }))
     }
 
     /**

@@ -21,7 +21,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable document id scope.
-     * @param {{ componentIds?: Map<unknown, string>, consumedSegments?: Set<string>, netIds?: Map<string, string>, rendererModel?: Record<string, any> }} [context] Projection context.
+     * @param {{ componentIds?: Map<unknown, string>, consumedSegments?: Set<string>, labelNetIds?: Map<object, string>, netIds?: Map<string, string>, rendererModel?: Record<string, any> }} [context] Projection context.
      * @returns {{ assets: object[], diagnostics: object[] }} Image result.
      */
     static append(circuitJson, schematic, idScope, context = {}) {
@@ -35,7 +35,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
             circuitJson,
             schematic,
             idScope,
-            context.componentIds
+            context
         )
         CircuitJsonSchematicGraphicsBuilder.#appendRectangles(
             circuitJson,
@@ -148,14 +148,15 @@ export class CircuitJsonSchematicGraphicsBuilder {
     }
 
     /**
-     * Appends standalone texts and net labels.
+     * Appends standalone texts and net labels. A label belongs to the net that
+     * it was found on, also where that net takes its name from another label.
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Record<string, any>} context Projection context.
      * @returns {void}
      */
-    static #appendTexts(circuitJson, schematic, idScope, componentIds) {
+    static #appendTexts(circuitJson, schematic, idScope, context) {
         for (const [textIndex, text] of Primitives.array(
             schematic.texts
         ).entries()) {
@@ -165,10 +166,9 @@ export class CircuitJsonSchematicGraphicsBuilder {
             )
             const position = Primitives.point(text.x, text.y)
             if (Primitives.isNetLabel(text)) {
-                const sourceNetId = Primitives.sourceNetId(
-                    idScope,
-                    textValue || textIndex
-                )
+                const sourceNetId =
+                    context.labelNetIds?.get(text) ||
+                    Primitives.sourceNetId(idScope, textValue || textIndex)
                 Elements.appendMissingSourceNet(
                     circuitJson,
                     sourceNetId,
@@ -204,7 +204,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 color: CircuitJsonSchematicGraphicsBuilder.#ink(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     text,
-                    componentIds
+                    context.componentIds
                 )
             })
         }

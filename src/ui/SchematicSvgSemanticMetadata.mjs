@@ -104,11 +104,7 @@ function buildMetadata(context) {
  */
 function netMetadata(context) {
     return (context.schematic?.nets || []).map((net) => {
-        const primitives = [
-            ...(net.segments || []),
-            ...(net.labels || []),
-            ...(net.pins || [])
-        ]
+        const primitives = netPrimitives(net)
         const pins = (net.pins || [])
             .map((pin) => {
                 const component = componentForPrimitive(pin, context)
@@ -259,15 +255,25 @@ function componentsByOwner(components) {
 function netByPrimitive(nets) {
     const map = new Map()
     for (const net of nets || []) {
-        for (const primitive of [
-            ...(net.segments || []),
-            ...(net.labels || []),
-            ...(net.pins || [])
-        ]) {
+        for (const primitive of netPrimitives(net)) {
             if (primitive) map.set(primitive, net)
         }
     }
     return map
+}
+
+/**
+ * Lists everything that is drawn for one net.
+ * @param {object} net Net row.
+ * @returns {object[]}
+ */
+function netPrimitives(net) {
+    return [
+        ...(net.segments || []),
+        ...(net.labels || []),
+        ...(net.pins || []),
+        ...(net.powerPorts || [])
+    ]
 }
 
 /**

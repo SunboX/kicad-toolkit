@@ -188,7 +188,7 @@ test('KiCad board text keeps default vertical centering with left mirror rotatio
 
 /**
  * Verifies named schematic nets without drawn wire segments still get source
- * and schematic trace records linked to their source ports.
+ * and schematic trace records linked to the source ports of their parts.
  */
 test('CircuitJsonModelAdapter emits traces for segmentless named schematic nets', () => {
     const powerPin = {
@@ -199,6 +199,14 @@ test('CircuitJsonModelAdapter emits traces for segmentless named schematic nets'
         y: 12,
         orientation: 'down',
         symbolKind: 'power'
+    }
+    const partPin = {
+        ownerDesignator: 'U1',
+        pinNumber: '4',
+        name: 'SUPPLY',
+        x: 10,
+        y: 12,
+        orientation: 'up'
     }
     const rendererModel = {
         sourceFormat: 'kicad',
@@ -216,16 +224,19 @@ test('CircuitJsonModelAdapter emits traces for segmentless named schematic nets'
                     y: 10,
                     width: 2,
                     height: 2,
-                    source: 'power:VCC'
-                }
+                    source: 'power:VCC',
+                    symbolKind: 'power'
+                },
+                { designator: 'U1', value: 'Part', x: 10, y: 20 }
             ],
-            pins: [powerPin],
+            pins: [powerPin, partPin],
             nets: [
                 {
                     name: 'VCC',
                     segments: [],
                     labels: [{ text: 'VCC', x: 10, y: 12 }],
-                    powerPorts: [powerPin]
+                    powerPorts: [powerPin],
+                    pins: [partPin]
                 }
             ],
             lines: [],
@@ -244,19 +255,24 @@ test('CircuitJsonModelAdapter emits traces for segmentless named schematic nets'
     const sourceNet = findElement(circuitJson, 'source_net', (element) => {
         return element.name === 'VCC'
     })
-    const sourcePort = findElement(circuitJson, 'source_port', (element) => {
-        return element.pin_number === 1
+    const sourcePorts = circuitJson.filter((element) => {
+        return element.type === 'source_port'
     })
     const sourceTrace = findElement(circuitJson, 'source_trace')
     const schematicTrace = findElement(circuitJson, 'schematic_trace')
     const netLabel = findElement(circuitJson, 'schematic_net_label')
     const report = CircuitJsonConformanceChecker.check(circuitJson)
 
+    assert.deepEqual(
+        sourcePorts.map((port) => port.pin_number),
+        [4]
+    )
+
     assert.deepEqual(sourceTrace.connected_source_net_ids, [
         sourceNet.source_net_id
     ])
     assert.deepEqual(sourceTrace.connected_source_port_ids, [
-        sourcePort.source_port_id
+        sourcePorts[0].source_port_id
     ])
     assert.equal(schematicTrace.source_trace_id, sourceTrace.source_trace_id)
     assert.deepEqual(schematicTrace.edges, [])
@@ -297,9 +313,7 @@ test('KicadParser emits Circuit JSON connectivity for segmentless power symbols'
             )
         `)
     )
-    const sourcePort = findElement(circuitJson, 'source_port', (element) => {
-        return element.pin_number === 1
-    })
+    const sourceNet = findElement(circuitJson, 'source_net')
     const sourceTrace = findElement(circuitJson, 'source_trace')
     const schematicTrace = findElement(circuitJson, 'schematic_trace')
     const netLabel = findElement(
@@ -311,10 +325,12 @@ test('KicadParser emits Circuit JSON connectivity for segmentless power symbols'
     )
     const report = CircuitJsonConformanceChecker.check(circuitJson)
 
-    assert.deepEqual(sourceTrace.connected_source_port_ids, [
-        sourcePort.source_port_id
+    assert.deepEqual(sourceTrace.connected_source_net_ids, [
+        sourceNet.source_net_id
     ])
+    assert.deepEqual(sourceTrace.connected_source_port_ids, [])
     assert.deepEqual(schematicTrace.edges, [])
     assert.equal(netLabel.text, 'VCC')
+    assert.equal(netLabel.source_net_id, sourceNet.source_net_id)
     assert.equal(report.valid, true)
 })

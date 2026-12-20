@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
@@ -31,10 +32,22 @@ export class CircuitJsonSchematicTraceBuilder {
         sourcePortIdsByKey
     ) {
         const consumedSegmentKeys = new Set()
+        const nets = Primitives.array(schematic.nets)
+        const netNames = nets.map((net, netIndex) =>
+            Primitives.string(net.name, `NET_${netIndex + 1}`)
+        )
+        const [sourceTraceIds, schematicTraceIds] = [
+            ['source_trace', 'schematic_net'],
+            ['schematic_trace', 'net']
+        ].map((idParts) =>
+            CircuitJsonDistinctIds.assign(
+                netNames.map((netName) => [
+                    Primitives.id(idScope, [...idParts, netName])
+                ])
+            )
+        )
 
-        for (const [netIndex, net] of Primitives.array(
-            schematic.nets
-        ).entries()) {
+        for (const [netIndex, net] of nets.entries()) {
             const segments = Primitives.array(net.segments)
             const edges = segments.map((segment) => ({
                 from: Primitives.point(segment.x1, segment.y1),
@@ -61,18 +74,13 @@ export class CircuitJsonSchematicTraceBuilder {
                 )
             }
 
-            const netName = Primitives.string(net.name, `NET_${netIndex + 1}`)
             const sourceNetId = CircuitJsonSchematicTraceBuilder.#sourceNetId(
                 circuitJson,
                 idScope,
                 sourceNetIds,
-                netName
+                netNames[netIndex]
             )
-            const sourceTraceId = Primitives.id(idScope, [
-                'source_trace',
-                'schematic_net',
-                netName || netIndex
-            ])
+            const sourceTraceId = sourceTraceIds[netIndex]
 
             circuitJson.push({
                 type: 'source_trace',
@@ -82,11 +90,7 @@ export class CircuitJsonSchematicTraceBuilder {
             })
             circuitJson.push({
                 type: 'schematic_trace',
-                schematic_trace_id: Primitives.id(idScope, [
-                    'schematic_trace',
-                    'net',
-                    netName || netIndex
-                ]),
+                schematic_trace_id: schematicTraceIds[netIndex],
                 source_trace_id: sourceTraceId,
                 junctions: Primitives.array(net.junctions).map((junction) =>
                     Primitives.point(junction.x, junction.y)

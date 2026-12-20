@@ -730,18 +730,30 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
-     * Returns true when a schematic text represents a net label.
+     * Returns true for the symbol, the pins, and the texts of a power symbol.
+     * @param {Record<string, unknown>} primitive
+     * @returns {boolean}
+     */
+    static isPowerSymbol(primitive) {
+        return (
+            String(primitive.symbolKind || '')
+                .toLowerCase()
+                .trim() === 'power'
+        )
+    }
+
+    /**
+     * Returns true when a schematic text represents a net label. The value of
+     * a power flag only tells that a net is powered.
      * @param {Record<string, unknown>} text
      * @returns {boolean}
      */
     static isNetLabel(text) {
+        if (text.powerFlag === true) return false
         const labelKind = String(text.labelKind || '')
             .toLowerCase()
             .trim()
         const propertyName = String(text.propertyName || '')
-            .toLowerCase()
-            .trim()
-        const symbolKind = String(text.symbolKind || '')
             .toLowerCase()
             .trim()
         const role = [text.role, text.kind, text.labelKind, text.recordType]
@@ -753,7 +765,8 @@ export class CircuitJsonModelAdapterPrimitives {
             role.includes('net') ||
             role.includes('label') ||
             role.includes('power') ||
-            (symbolKind === 'power' && propertyName === 'value') ||
+            (CircuitJsonModelAdapterPrimitives.isPowerSymbol(text) &&
+                propertyName === 'value') ||
             ['global', 'hierarchical', 'local'].includes(labelKind)
         )
     }

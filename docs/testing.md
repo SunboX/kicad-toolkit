@@ -39,6 +39,11 @@ The tests cover:
   readiness summaries
 - Schematic symbol recovery, embedded library graphics, labels, hierarchical
   sheets, metadata item families, simple net recovery, and BOM rows
+- Schematic nets of made-up sheets: power symbols on wires and on pins, hidden
+  values, power flags, hidden power input pins, pins that meet without a wire,
+  pins marked as not connected, nets with several names, crossing wires, and
+  the same nets in Circuit JSON with one port for every pin and one trace for
+  every net
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

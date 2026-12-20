@@ -46,6 +46,13 @@ ungrouped wire segments still fall back to individual trace elements.
 Segmentless named schematic labels, including power-symbol value labels, still
 emit linked `source_trace` and `schematic_trace` records so label-only
 connectivity remains visible to Circuit JSON consumers.
+Every pin of a part has a `source_port` of its own, also where several pins of
+the part share a name, and every net has a `source_trace` of its own, also
+where two names differ in punctuation only. A `schematic_net_label` names the
+net that it sits on, which can carry the name of another label.
+A power symbol stands for a net and not for a part. Its value is a
+`schematic_net_label`, its graphics stay on the sheet, and it adds no
+`source_component`, no `schematic_component`, and no ports.
 `source_project_metadata` includes serialized `conversion_stats` with summary
 and element-count data, a conformance summary for generated references after
 conversion, and includes parser `diagnostics` when warnings or recovery notes
@@ -125,7 +132,31 @@ at `schematic.geometryReadiness`.
 
 Component entries include designator, source library id, value, footprint,
 unit/convert selection, placement transform, mirror/orientation metadata,
-fields, properties, and BOM exclusion metadata when present.
+fields, properties, and BOM exclusion metadata when present. `symbolKind` is
+`power` for symbols that the source marks as power symbols and empty for
+parts. Power symbols take no place in the BOM and in the component lists of
+the netlist query and the project bundle.
+
+### Schematic nets
+
+`schematic.nets` lists what the wires, labels, and pins of one sheet connect:
+
+- Wires, labels, and pins at the same place belong together. So do a wire and
+  everything that lies on it, while crossing wires need a junction.
+- Pins at the same place connect without a wire, unless one of them is marked
+  as not connected or has the type `no_connect`.
+- Labels of one name connect all over the sheet, whatever their kind. A power
+  symbol connects to the net of its value, and a hidden power input pin of a
+  part to the net of its pin name. A power flag names no net.
+- A net with several names takes the one KiCad prefers: global labels come
+  first, then power symbols, local labels, and hierarchical labels. Names of
+  the same kind go by the alphabet. A net without a name gets a generated one
+  such as `UnknownNet3`.
+
+Each row carries `name`, the wire `segments`, the `labels`, the `junctions`,
+and the `sheetEntries` of the net. `pins` holds the pins of parts only, so its
+length is the number of connected pins. The pins of power symbols are in
+`powerPorts`.
 
 ## PCB Fields
 

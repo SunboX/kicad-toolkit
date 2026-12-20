@@ -48,7 +48,10 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 - hierarchical child boxes use `schematic_sheet_symbol`, retain
   `source_file_name`, and own their ports through
   `schematic_sheet_symbol_id`. They are not emitted as selectable
-  `schematic_sheet` pages.
+  `schematic_sheet` pages;
+- power symbols keep their graphics and name their net through a
+  `schematic_net_label`. They are no components, so they add no
+  `source_component`, no `schematic_component`, and no ports.
 
 Embedded schematic images emit a `schematic_image` row with `asset_id`,
 `center`, `size`, `rotation`, source metadata, aspect-ratio policy,

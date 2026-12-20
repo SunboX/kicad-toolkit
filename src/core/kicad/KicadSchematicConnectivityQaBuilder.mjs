@@ -128,7 +128,9 @@ function unconnectedPinFindings(pins, nets, noConnects) {
         .filter((pin) => !noConnects.some((cross) => samePoint(pin, cross)))
         .filter((pin) => {
             return !nets.some((net) =>
-                (net.pins || []).some((netPin) => samePin(pin, netPin))
+                [...(net.pins || []), ...(net.powerPorts || [])].some(
+                    (netPin) => samePin(pin, netPin)
+                )
             )
         })
         .map((pin) => ({
