@@ -274,6 +274,8 @@ function renderTexts(texts, semanticContext) {
                 sizeY: resolveTextHeight(text),
                 hAlign: resolveTextHAlign(text),
                 vAlign: resolveTextVAlign(text),
+                thickness: text.thickness,
+                italic: text.italic,
                 rotation: resolveRenderedTextRotation(text),
                 semanticAttributes:
                     SchematicSvgSemanticMetadata.primitiveAttributes(

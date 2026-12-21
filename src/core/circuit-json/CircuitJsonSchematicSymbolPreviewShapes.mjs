@@ -14,7 +14,8 @@ const LINE_WIDTH = 0.15
 const ARC_SEGMENT_DEGREES = 5
 
 /**
- * Draws the shapes of one library symbol the way KiCad paints them.
+ * Draws the shapes of one unit of a library symbol the way KiCad paints them.
+ * The rows are named after the position of a shape in the whole symbol.
  */
 export class CircuitJsonSchematicSymbolPreviewShapes {
     /**
@@ -32,7 +33,7 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
      * body color or in a color of their own, areas in line color, and the lines
      * above them. Rectangles and circles carry area and line in one row.
      * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, any>} symbol Parsed symbol-library entry.
+     * @param {Record<string, any>} symbol Drawing of one unit.
      * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Component and symbol the rows belong to.
      * @returns {object[]}
      */
@@ -55,16 +56,16 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
         const inLineColor = ({ shape }) => shape.fill?.type === 'outline'
 
         return [
-            ...Primitives.array(symbol.graphics?.rectangles).map(
-                (shape, index) =>
-                    row('schematic_rect', '', [index], {
+            ...CircuitJsonSchematicSymbolPreviewShapes.#boxes(symbol).map(
+                ({ family, shape }) =>
+                    row('schematic_rect', family, [shape.index], {
                         ...CircuitJsonSchematicSymbolPreviewShapes.#box(shape),
                         ...CircuitJsonSchematicSymbolPreviewShapes.#line(shape),
                         ...CircuitJsonSchematicSymbolPreviewShapes.#fill(shape)
                     })
             ),
-            ...Primitives.array(symbol.graphics?.circles).map((shape, index) =>
-                row('schematic_circle', '', [index], {
+            ...Primitives.array(symbol.graphics?.circles).map((shape) =>
+                row('schematic_circle', '', [shape.index], {
                     center: Layout.point(shape.center),
                     radius: Primitives.number(shape.radius, 0),
                     ...CircuitJsonSchematicSymbolPreviewShapes.#line(shape),
@@ -74,8 +75,8 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
             ...[
                 ...areas.filter((entry) => !inLineColor(entry)),
                 ...areas.filter(inLineColor)
-            ].map(({ family, index, area, fill }) =>
-                row('schematic_path', family + '_area', [index], {
+            ].map(({ family, shape, area, fill }) =>
+                row('schematic_path', family + '_area', [shape.index], {
                     points: area,
                     stroke_width: 0,
                     ...fill
@@ -89,13 +90,16 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
 
     /**
      * Returns points around everything the shapes of a symbol cover.
-     * @param {Record<string, any>} symbol Parsed symbol-library entry.
+     * @param {Record<string, any>} symbol Drawing of one unit.
      * @returns {{ x: number, y: number }[]}
      */
     static points(symbol) {
         return [
-            ...Primitives.array(symbol.graphics?.rectangles).flatMap(
-                (shape) => [Layout.point(shape.start), Layout.point(shape.end)]
+            ...CircuitJsonSchematicSymbolPreviewShapes.#boxes(symbol).flatMap(
+                ({ shape }) => [
+                    Layout.point(shape.start),
+                    Layout.point(shape.end)
+                ]
             ),
             ...Primitives.array(symbol.graphics?.circles).flatMap((shape) => {
                 const { x, y } = Layout.point(shape.center)
@@ -116,15 +120,30 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
     }
 
     /**
+     * Returns the rectangles and the frames of the text boxes.
+     * @param {Record<string, any>} symbol Drawing of one unit.
+     * @returns {{ family: string, shape: Record<string, any> }[]}
+     */
+    static #boxes(symbol) {
+        const entries = (family, shapes) =>
+            Primitives.array(shapes).map((shape) => ({ family, shape }))
+        return [
+            ...entries('', symbol.graphics?.rectangles),
+            ...entries('text_box', symbol.textBoxes).filter(
+                ({ shape }) => !shape.hidden
+            )
+        ]
+    }
+
+    /**
      * Returns the shapes whose line may stay open: polylines, arcs, and curves.
-     * @param {Record<string, any>} symbol Parsed symbol-library entry.
-     * @returns {{ family: string, index: number, shape: Record<string, any>, fill: { is_filled: boolean, fill_color?: string }, corners: { x: number, y: number }[], line: { x: number, y: number }[], area: { x: number, y: number }[] }[]}
+     * @param {Record<string, any>} symbol Drawing of one unit.
+     * @returns {{ family: string, shape: Record<string, any>, fill: { is_filled: boolean, fill_color?: string }, corners: { x: number, y: number }[], line: { x: number, y: number }[], area: { x: number, y: number }[] }[]}
      */
     static #openShapes(symbol) {
         const entries = (family, shapes, outline) =>
-            Primitives.array(shapes).map((shape, index) => ({
+            Primitives.array(shapes).map((shape) => ({
                 family,
-                index,
                 shape,
                 fill: CircuitJsonSchematicSymbolPreviewShapes.#fill(shape),
                 ...outline(shape)
@@ -178,7 +197,8 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
      * @param {Record<string, any>} entry Open shape.
      * @returns {object[]}
      */
-    static #lineRows(row, { family, index, shape, fill, corners, line }) {
+    static #lineRows(row, { family, shape, fill, corners, line }) {
+        const { index } = shape
         const { stroke_width, color } =
             CircuitJsonSchematicSymbolPreviewShapes.#line(shape)
         // A line row without a width would be drawn with the default width.

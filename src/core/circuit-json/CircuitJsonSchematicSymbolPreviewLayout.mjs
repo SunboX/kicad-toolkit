@@ -7,10 +7,13 @@ import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrim
 const Primitives = CircuitJsonModelAdapterPrimitives
 const GRID = 1.27
 const GAP = 5.08
+// Width of a sheet and of a row of units compared with the height.
 const SHEET_RATIO = 1.5
+const UNIT_ROW_RATIO = 10
 
 /**
- * Places the symbols of one library side by side on their preview sheet.
+ * Places the symbols of one library side by side on their preview sheet, and
+ * the units of one symbol side by side in a row.
  */
 export class CircuitJsonSchematicSymbolPreviewLayout {
     /**
@@ -43,12 +46,55 @@ export class CircuitJsonSchematicSymbolPreviewLayout {
      * @returns {{ x: number, y: number }[]}
      */
     static offsets(boxes) {
+        return CircuitJsonSchematicSymbolPreviewLayout.#rows(boxes, SHEET_RATIO)
+    }
+
+    /**
+     * Returns the offset of every unit of one symbol. They stand in one row,
+     * and only a symbol with very many units needs more of them.
+     * @param {{ minX: number, maxX: number, minY: number, maxY: number }[]} boxes Occupied area of every unit in sheet direction.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static unitOffsets(boxes) {
+        return CircuitJsonSchematicSymbolPreviewLayout.#rows(
+            boxes,
+            UNIT_ROW_RATIO
+        )
+    }
+
+    /**
+     * Returns the area around several boxes at their places.
+     * @param {{ minX: number, maxX: number, minY: number, maxY: number }[]} boxes Occupied areas.
+     * @param {{ x: number, y: number }[]} offsets Offset of every box.
+     * @returns {{ minX: number, maxX: number, minY: number, maxY: number }}
+     */
+    static around(boxes, offsets) {
+        const edge = (side, axis, choose) =>
+            boxes
+                .map((box, index) => box[side] + offsets[index][axis])
+                .reduce((outer, value) => choose(outer, value))
+        return {
+            minX: edge('minX', 'x', Math.min),
+            maxX: edge('maxX', 'x', Math.max),
+            minY: edge('minY', 'y', Math.min),
+            maxY: edge('maxY', 'y', Math.max)
+        }
+    }
+
+    /**
+     * Fills rows with boxes until all of them together have about the wanted
+     * ratio of width and height.
+     * @param {{ minX: number, maxX: number, minY: number, maxY: number }[]} boxes Occupied areas.
+     * @param {number} ratio Width compared with the height.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static #rows(boxes, ratio) {
         const area = boxes.reduce(
             (sum, box) =>
                 sum + (box.maxX - box.minX + GAP) * (box.maxY - box.minY + GAP),
             0
         )
-        const rowWidth = Math.sqrt(area * SHEET_RATIO)
+        const rowWidth = Math.sqrt(area * ratio)
         let left = boxes[0]?.minX ?? 0
         let top = boxes[0]?.minY ?? 0
         let bottom = top

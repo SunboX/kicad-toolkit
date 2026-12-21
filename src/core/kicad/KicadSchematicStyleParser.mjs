@@ -92,6 +92,15 @@ export class KicadSchematicStyleParser {
         const fillColor = KicadSchematicStyleParser.fillColor(node)
         return fillColor ? { fillColor } : {}
     }
+
+    /**
+     * Parses the color of a text as a CSS rgba value.
+     * @param {Array | undefined} node Text node.
+     * @returns {string | undefined}
+     */
+    static fontColor(node) {
+        return chosenColor(SExpressionTree.child(node, 'effects'), 'font')
+    }
 }
 
 /**
@@ -105,11 +114,11 @@ function optionalText(node) {
 }
 
 /**
- * Reads the color that was chosen for the stroke or the fill of a primitive.
- * KiCad stores four zeros when none was chosen. Such a stroke or fill takes the
- * default color of its layer and is not transparent.
- * @param {Array | undefined} node Primitive node.
- * @param {'stroke' | 'fill'} part Part of the primitive.
+ * Reads the color that was chosen for the stroke or the fill of a primitive or
+ * for the font of a text. KiCad stores four zeros when none was chosen. Such a
+ * part takes the default color of its layer and is not transparent.
+ * @param {Array | undefined} node Primitive node or effects of a text.
+ * @param {'stroke' | 'fill' | 'font'} part Colored part.
  * @returns {string | undefined}
  */
 function chosenColor(node, part) {

@@ -53,6 +53,15 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   there: a `schematic_path` with `stroke_width: 0` for the area and rows for
   the open line. Areas in line color follow the other areas, as KiCad paints
   them;
+- every unit of a library symbol is a `schematic_component` of its own in these
+  previews, with the letter of the unit behind its reference. The units share
+  the `source_component` and the `schematic_symbol`, and only the first body
+  style is drawn. Marks of pins are a `schematic_circle` or an open
+  `schematic_path` behind the areas of the body;
+- a text inside of a symbol is a `schematic_text` of its component and names its
+  `anchor`. It reads to the right or upwards, and since rows turn clockwise an
+  upward text has a `rotation` of 270. A preview gives one row for every line
+  of a text;
 - polygons, rule areas, text boxes, tables, and standalone text retain their
   representable geometry and style. The path of a rule area ends at its first
   point, and it is red where the file names no color;

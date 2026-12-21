@@ -3,17 +3,11 @@
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadSymbolTextParser } from './KicadSymbolTextParser.mjs'
+import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
-
-const graphicTypes = Object.freeze([
-    'polyline',
-    'rectangle',
-    'circle',
-    'arc',
-    'bezier'
-])
 
 /**
  * Parses standalone KiCad schematic symbol library files.
@@ -92,16 +86,18 @@ function parseSymbol(node) {
     const itemName = libraryItemName(name)
     const propertyNodes = SExpressionTree.children(node, 'property')
     const properties = SExpressionTree.propertyObject(node)
-    const nestedSymbols = SExpressionTree.children(node, 'symbol')
-    const memberNodes = [node, ...nestedSymbols].flatMap((entry) => {
-        return SExpressionTree.children(entry).filter(
-            (childNode) => SExpressionTree.nodeName(childNode) !== 'symbol'
-        )
-    })
-    const pins = memberNodes
-        .filter((childNode) => SExpressionTree.nodeName(childNode) === 'pin')
-        .map(parsePin)
-    const graphics = parseGraphics(memberNodes)
+    const units = SExpressionTree.children(node, 'symbol').map(
+        parseNestedSymbol
+    )
+    const parts = [parseDrawing(node, KicadSymbolUnits.first), ...units]
+    const collect = (read) => parts.flatMap(read)
+    const pins = collect((part) => part.pins)
+    const graphics = Object.fromEntries(
+        Object.keys(parts[0].graphics).map((family) => [
+            family,
+            collect((part) => part.graphics[family])
+        ])
+    )
     const graphicCount = Object.values(graphics).reduce(
         (total, entries) => total + entries.length,
         0
@@ -119,7 +115,9 @@ function parseSymbol(node) {
         graphicCount,
         pins,
         graphics,
-        units: nestedSymbols.map(parseNestedSymbol),
+        texts: collect((part) => part.texts),
+        textBoxes: collect((part) => part.textBoxes),
+        units,
         rawSymbol: node
     }
 }
@@ -154,22 +152,41 @@ function parseProperty(node) {
 }
 
 /**
- * Parses one nested unit/body symbol node.
+ * Parses one nested unit/body symbol node. All units show the content of a
+ * nested symbol whose name states no unit.
  * @param {Array} node Nested symbol node.
  * @returns {object}
  */
 function parseNestedSymbol(node) {
-    const childNodes = SExpressionTree.children(node)
-    const pins = childNodes
-        .filter((childNode) => SExpressionTree.nodeName(childNode) === 'pin')
-        .map(parsePin)
-    const graphics = parseGraphics(childNodes)
+    const name = SExpressionTree.textValue(node)
+    const place = KicadSymbolUnits.fromName(name) || { unit: 0, convert: 0 }
+    return { name, ...place, ...parseDrawing(node, place), rawSymbol: node }
+}
 
+/**
+ * Parses the pins, shapes, and texts of one symbol node. Every row states the
+ * unit and the body style it belongs to.
+ * @param {Array} node Library symbol node or nested symbol node.
+ * @param {{ unit: number, convert: number }} place Unit and body style.
+ * @returns {{ pins: object[], graphics: Record<string, object[]>, texts: object[], textBoxes: object[] }}
+ */
+function parseDrawing(node, place) {
+    const read = (name, parse) =>
+        SExpressionTree.children(node, name).map((entry) => ({
+            ...parse(entry),
+            ...place
+        }))
     return {
-        name: SExpressionTree.textValue(node),
-        pins,
-        graphics,
-        rawSymbol: node
+        pins: read('pin', parsePin),
+        graphics: {
+            lines: read('polyline', parsePolyline),
+            rectangles: read('rectangle', parseRectangle),
+            circles: read('circle', parseCircle),
+            arcs: read('arc', parseArc),
+            beziers: read('bezier', parseBezier)
+        },
+        texts: read('text', parseText),
+        textBoxes: read('text_box', parseTextBox)
     }
 }
 
@@ -196,40 +213,6 @@ function parsePin(node) {
         orientation: orientationFromRotation(at.rotation),
         hidden: KicadHideFlag.isSet(node)
     }
-}
-
-/**
- * Groups supported library symbol graphics by primitive type.
- * @param {Array[]} nodes Candidate child nodes.
- * @returns {{ lines: object[], rectangles: object[], circles: object[], arcs: object[], beziers: object[] }}
- */
-function parseGraphics(nodes) {
-    const graphics = {
-        lines: [],
-        rectangles: [],
-        circles: [],
-        arcs: [],
-        beziers: []
-    }
-
-    for (const node of nodes) {
-        const name = SExpressionTree.nodeName(node)
-        if (!graphicTypes.includes(name)) continue
-
-        if (name === 'polyline') {
-            graphics.lines.push(parsePolyline(node))
-        } else if (name === 'rectangle') {
-            graphics.rectangles.push(parseRectangle(node))
-        } else if (name === 'circle') {
-            graphics.circles.push(parseCircle(node))
-        } else if (name === 'arc') {
-            graphics.arcs.push(parseArc(node))
-        } else if (name === 'bezier') {
-            graphics.beziers.push(parseBezier(node))
-        }
-    }
-
-    return graphics
 }
 
 /**
@@ -308,6 +291,29 @@ function parseBezier(node) {
     return {
         type: 'bezier',
         points: parsePoints(SExpressionTree.child(node, 'pts')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
+        raw: node
+    }
+}
+
+/**
+ * Parses a text that belongs to the drawing of a symbol.
+ * @param {Array} node Text node.
+ * @returns {object}
+ */
+function parseText(node) {
+    return { ...KicadSymbolTextParser.text(node), raw: node }
+}
+
+/**
+ * Parses a text box of a symbol.
+ * @param {Array} node Text box node.
+ * @returns {object}
+ */
+function parseTextBox(node) {
+    return {
+        ...KicadSymbolTextParser.textBox(node),
         stroke: parseStroke(node),
         fill: parseFill(node),
         raw: node

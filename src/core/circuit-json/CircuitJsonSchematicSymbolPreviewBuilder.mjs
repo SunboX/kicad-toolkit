@@ -2,341 +2,213 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSymbolUnits } from '../kicad/KicadSymbolUnits.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
+import { CircuitJsonSchematicSymbolPreviewPins } from './CircuitJsonSchematicSymbolPreviewPins.mjs'
 import { CircuitJsonSchematicSymbolPreviewShapes } from './CircuitJsonSchematicSymbolPreviewShapes.mjs'
+import { CircuitJsonSchematicSymbolPreviewTexts } from './CircuitJsonSchematicSymbolPreviewTexts.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 const Layout = CircuitJsonSchematicSymbolPreviewLayout
+const Pins = CircuitJsonSchematicSymbolPreviewPins
 const Shapes = CircuitJsonSchematicSymbolPreviewShapes
-const PROPERTY_FONT_SIZE = 1.27
-const CHARACTER_WIDTH = 0.65
+const Texts = CircuitJsonSchematicSymbolPreviewTexts
 
 /**
- * Builds schematic preview elements for standalone symbol-library entries.
+ * Builds schematic preview elements for standalone symbol-library entries. The
+ * units of a symbol are schematic components of their own, as on a sheet, and
+ * share the source component of the symbol.
  */
 export class CircuitJsonSchematicSymbolPreviewBuilder {
     /**
-     * Appends preview elements for one symbol-library entry.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
+     * Arranges the units of one symbol side by side, each in its first body
+     * style.
      * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @param {number} symbolIndex Symbol index.
-     * @param {string} sourceComponentId Source component id.
-     * @param {Map<string, string>} sourcePortIdsByPinNumber Source port ids by pin number.
-     * @param {{ x: number, y: number }} [offset] Place of the symbol on the preview sheet.
-     * @returns {void}
+     * @returns {{ units: { unit: number, letters: string, drawing: Record<string, any>, offset: { x: number, y: number } }[], extent: { minX: number, maxX: number, minY: number, maxY: number } }} Units at their places and the area that all of them occupy.
      */
-    static append(
-        circuitJson,
+    static arrange(symbol) {
+        const numbers = KicadSymbolUnits.numbers(symbol)
+        const units = numbers.map((unit) => ({
+            unit,
+            letters: numbers.length > 1 ? KicadSymbolUnits.letters(unit) : '',
+            drawing: KicadSymbolUnits.drawing(symbol, unit)
+        }))
+        const boxes = units.map(({ drawing, letters }) =>
+            CircuitJsonSchematicSymbolPreviewBuilder.#extent(drawing, letters)
+        )
+        const offsets = Layout.unitOffsets(boxes)
+        return {
+            units: units.map((entry, index) => ({
+                ...entry,
+                offset: offsets[index]
+            })),
+            extent: Layout.around(boxes, offsets)
+        }
+    }
+
+    /**
+     * Returns the preview elements of one symbol-library entry around its
+     * origin.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, any>} symbol Parsed symbol-library entry.
+     * @param {number} symbolIndex Symbol index.
+     * @param {{ unit: number, letters: string, drawing: Record<string, any>, offset: { x: number, y: number } }[]} units Arranged units of the symbol.
+     * @param {string} sourceComponentId Source component id.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @returns {object[]}
+     */
+    static rows(
         idScope,
         symbol,
         symbolIndex,
+        units,
         sourceComponentId,
-        sourcePortIdsByPinNumber,
-        offset = { x: 0, y: 0 }
+        sourcePortIds
     ) {
-        const rows = []
+        const name = symbol.name || symbol.itemName || symbolIndex
         const schematicSymbolId = Primitives.id(idScope, [
             'schematic_symbol',
-            symbol.name || symbol.itemName || symbolIndex
+            name
         ])
-        const schematicComponentId = Primitives.id(idScope, [
-            'schematic_component',
-            'library_symbol',
-            symbol.name || symbol.itemName || symbolIndex
-        ])
-        const bounds = CircuitJsonSchematicSymbolPreviewBuilder.#bounds(symbol)
-        const bodyBounds =
-            CircuitJsonSchematicSymbolPreviewBuilder.#bodyBounds(symbol) ||
-            bounds
+        const usedIds = new Set()
 
-        rows.push({
-            type: 'schematic_symbol',
-            schematic_symbol_id: schematicSymbolId,
-            name: Primitives.string(symbol.name || symbol.itemName, 'SYMBOL')
-        })
-        rows.push({
-            type: 'schematic_component',
-            schematic_component_id: schematicComponentId,
-            source_component_id: sourceComponentId,
-            schematic_symbol_id: schematicSymbolId,
-            center: bounds.center,
-            size: {
-                width: bounds.width,
-                height: bounds.height
+        return [
+            {
+                type: 'schematic_symbol',
+                schematic_symbol_id: schematicSymbolId,
+                name: Primitives.string(
+                    symbol.name || symbol.itemName,
+                    'SYMBOL'
+                )
             },
+            ...units.flatMap(({ unit, letters, drawing, offset }) => {
+                const isLater = unit !== units[0].unit
+                const owner = {
+                    schematic_component_id: Primitives.id(idScope, [
+                        'schematic_component',
+                        'library_symbol',
+                        name,
+                        ...(isLater ? ['unit', unit] : [])
+                    ]),
+                    schematic_symbol_id: schematicSymbolId
+                }
+                const rows = [
+                    CircuitJsonSchematicSymbolPreviewBuilder.#component(
+                        drawing,
+                        owner,
+                        sourceComponentId
+                    ),
+                    ...CircuitJsonSchematicSymbolPreviewBuilder.#drawingRows(
+                        idScope,
+                        drawing,
+                        letters,
+                        owner,
+                        sourcePortIds
+                    )
+                ]
+                CircuitJsonSchematicSymbolPreviewBuilder.#claimIds(
+                    rows,
+                    usedIds,
+                    unit
+                )
+                return rows.map((row) => Layout.move(row, offset))
+            })
+        ]
+    }
+
+    /**
+     * Returns the component that stands for one unit.
+     * @param {Record<string, any>} drawing Drawing of the unit.
+     * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Ids of the component and its symbol.
+     * @param {string} sourceComponentId Source component id.
+     * @returns {object}
+     */
+    static #component(drawing, owner, sourceComponentId) {
+        const { center, width, height } =
+            CircuitJsonSchematicSymbolPreviewBuilder.#bounds(
+                CircuitJsonSchematicSymbolPreviewBuilder.#points(drawing)
+            )
+        return {
+            type: 'schematic_component',
+            schematic_component_id: owner.schematic_component_id,
+            source_component_id: sourceComponentId,
+            schematic_symbol_id: owner.schematic_symbol_id,
+            center,
+            size: { width, height },
             symbol_display_value: Primitives.string(
-                symbol.properties?.Value || symbol.itemName || symbol.name,
+                drawing.properties?.Value || drawing.itemName || drawing.name,
                 ''
             )
-        })
-
-        CircuitJsonSchematicSymbolPreviewBuilder.#appendPorts(
-            rows,
-            idScope,
-            symbol,
-            schematicComponentId,
-            sourcePortIdsByPinNumber,
-            bodyBounds
-        )
-        rows.push(
-            ...Shapes.rows(idScope, symbol, {
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId
-            })
-        )
-        CircuitJsonSchematicSymbolPreviewBuilder.#appendProperties(
-            rows,
-            idScope,
-            symbol,
-            schematicComponentId,
-            schematicSymbolId
-        )
-        for (const row of rows) circuitJson.push(Layout.move(row, offset))
+        }
     }
 
     /**
-     * Returns the area one symbol occupies with its pins and visible texts.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
+     * Returns the pins, shapes, and texts of one unit. Marks of pins lie on the
+     * body, so they follow the shapes.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, any>} drawing Drawing of the unit.
+     * @param {string} letters Letters of the unit behind the reference.
+     * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Ids of the component and its symbol.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @returns {object[]}
+     */
+    static #drawingRows(idScope, drawing, letters, owner, sourcePortIds) {
+        const shapePoints = Shapes.points(drawing)
+        const body = CircuitJsonSchematicSymbolPreviewBuilder.#bounds(
+            shapePoints.length
+                ? shapePoints
+                : CircuitJsonSchematicSymbolPreviewBuilder.#points(drawing)
+        )
+        return [
+            ...Pins.rows(idScope, drawing, owner, sourcePortIds, body),
+            ...Shapes.rows(idScope, drawing, owner),
+            ...Pins.markRows(idScope, drawing, owner, sourcePortIds),
+            ...Texts.rows(idScope, drawing, letters, owner)
+        ]
+    }
+
+    /**
+     * Gives the rows of one unit ids of their own. A later unit repeats what
+     * all units show, and rows that repeat an earlier unit add their unit.
+     * @param {Record<string, any>[]} rows Rows of the unit.
+     * @param {Set<string>} usedIds Ids of the earlier units.
+     * @param {number} unit Number of the unit.
+     * @returns {void}
+     */
+    static #claimIds(rows, usedIds, unit) {
+        for (const row of rows) {
+            const field = row.type + '_id'
+            if (usedIds.has(row[field])) row[field] += '_unit_' + unit
+        }
+        for (const row of rows) usedIds.add(row[row.type + '_id'])
+    }
+
+    /**
+     * Returns the area one unit occupies with its pins and visible texts.
+     * @param {Record<string, any>} drawing Drawing of the unit.
+     * @param {string} letters Letters of the unit behind the reference.
      * @returns {{ minX: number, maxX: number, minY: number, maxY: number }}
      */
-    static extent(symbol) {
-        const points = [
-            ...CircuitJsonSchematicSymbolPreviewBuilder.#points(symbol),
-            ...Primitives.array(symbol.propertyRows)
-                .filter((property) => !property.hidden && property.value)
-                .flatMap((property) =>
-                    CircuitJsonSchematicSymbolPreviewBuilder.#textCorners(
-                        property
-                    )
-                )
-        ]
-        return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
-            points.length ? points : [{ x: 0, y: 0 }]
-        )
+    static #extent(drawing, letters) {
+        return CircuitJsonSchematicSymbolPreviewBuilder.#bounds([
+            ...Pins.points(drawing),
+            ...Shapes.points(drawing),
+            ...Texts.corners(drawing, letters)
+        ])
     }
 
     /**
-     * Returns the corners of the area one property text occupies. Every
-     * vertical alignment fits within it.
-     * @param {Record<string, any>} property Parsed symbol property.
+     * Returns the points of the pins and shapes of one unit. The texts of the
+     * drawing stand in for a unit that shows nothing else.
+     * @param {Record<string, any>} drawing Drawing of the unit.
      * @returns {{ x: number, y: number }[]}
      */
-    static #textCorners(property) {
-        const { x, y } = Layout.point(property.at)
-        const height = Primitives.number(property.fontSize, PROPERTY_FONT_SIZE)
-        const length = String(property.value).length * height * CHARACTER_WIDTH
-        const start =
-            { left: 0, right: -length }[property.hAlign] ?? -length / 2
-        const angle = (Layout.rotation(property.at?.rotation) * Math.PI) / 180
-        const cosine = Math.cos(angle)
-        const sine = Math.sin(angle)
-        return [start, start + length].flatMap((along) =>
-            [-height, height].map((across) => ({
-                x: x + along * cosine - across * sine,
-                y: y + along * sine + across * cosine
-            }))
-        )
-    }
-
-    /**
-     * Returns the CircuitJSON anchor of one property text.
-     * @param {Record<string, any>} property Parsed symbol property.
-     * @returns {string}
-     */
-    static #textAnchor(property) {
-        const vertical = property.vAlign || 'center'
-        const horizontal = property.hAlign || 'center'
-        return vertical === 'center' && horizontal === 'center'
-            ? 'center'
-            : vertical + '_' + horizontal
-    }
-
-    /**
-     * Returns the name of a pin. KiCad stores a tilde for pins without one.
-     * @param {Record<string, unknown>} pin Parsed symbol pin.
-     * @returns {string}
-     */
-    static pinName(pin) {
-        const name = String(pin.name || '').trim()
-        return name === '~' ? '' : name
-    }
-
-    /**
-     * Returns the text KiCad shows at a pin: its name, or else its number.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @param {Record<string, unknown>} pin Parsed symbol pin.
-     * @param {string} pinNumber Pin number.
-     * @returns {string}
-     */
-    static #pinLabel(symbol, pin, pinNumber) {
-        if (pin.hidden) return ''
-        const name = symbol.pinNamesHidden
-            ? ''
-            : CircuitJsonSchematicSymbolPreviewBuilder.pinName(pin)
-        return name || (symbol.pinNumbersHidden ? '' : pinNumber)
-    }
-
-    /**
-     * Appends schematic ports and pin stub lines.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @param {string} schematicComponentId Schematic component id.
-     * @param {Map<string, string>} sourcePortIdsByPinNumber Source port ids by pin number.
-     * @param {{ minX: number, maxX: number, minY: number, maxY: number }} bodyBounds Drawn symbol body bounds.
-     * @returns {void}
-     */
-    static #appendPorts(
-        circuitJson,
-        idScope,
-        symbol,
-        schematicComponentId,
-        sourcePortIdsByPinNumber,
-        bodyBounds
-    ) {
-        for (const [pinIndex, pin] of Primitives.array(symbol.pins).entries()) {
-            const pinNumber = String(pin.number || pinIndex + 1)
-            const sourcePortId = sourcePortIdsByPinNumber.get(pinNumber)
-            if (!sourcePortId) continue
-
-            const outer = Layout.point(pin.at)
-            const inner =
-                CircuitJsonSchematicSymbolPreviewBuilder.#pinInnerPoint(pin)
-            const placement =
-                CircuitJsonSchematicSymbolPreviewBuilder.#portPlacement(
-                    outer,
-                    bodyBounds
-                )
-
-            circuitJson.push({
-                type: 'schematic_port',
-                schematic_port_id: Primitives.id(idScope, [
-                    'schematic_port',
-                    'library_symbol',
-                    sourcePortId
-                ]),
-                schematic_component_id: schematicComponentId,
-                source_port_id: sourcePortId,
-                center: outer,
-                facing_direction:
-                    CircuitJsonSchematicSymbolPreviewBuilder.#facingDirection(
-                        pin.orientation
-                    ),
-                side_of_component: placement.side,
-                distance_from_component_edge: placement.distance,
-                display_pin_label:
-                    CircuitJsonSchematicSymbolPreviewBuilder.#pinLabel(
-                        symbol,
-                        pin,
-                        pinNumber
-                    )
-            })
-            if (pin.hidden) continue
-            circuitJson.push({
-                type: 'schematic_line',
-                schematic_line_id: Primitives.id(idScope, [
-                    'schematic_line',
-                    'library_pin',
-                    sourcePortId
-                ]),
-                schematic_component_id: schematicComponentId,
-                x1: outer.x,
-                y1: outer.y,
-                x2: inner.x,
-                y2: inner.y,
-                stroke_width: 0.15,
-                color: Shapes.ink,
-                is_dashed: false
-            })
-        }
-    }
-
-    /**
-     * Appends visible symbol property text rows.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @param {string} schematicComponentId Schematic component id.
-     * @param {string} schematicSymbolId Schematic symbol id.
-     * @returns {void}
-     */
-    static #appendProperties(
-        circuitJson,
-        idScope,
-        symbol,
-        schematicComponentId,
-        schematicSymbolId
-    ) {
-        for (const [propertyIndex, property] of Primitives.array(
-            symbol.propertyRows
-        ).entries()) {
-            if (property.hidden || !property.value) continue
-            circuitJson.push({
-                type: 'schematic_text',
-                schematic_text_id: Primitives.id(idScope, [
-                    'schematic_text',
-                    'symbol_property',
-                    schematicSymbolId,
-                    propertyIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                text: Primitives.string(property.value, ''),
-                position: Layout.point(property.at),
-                rotation: Layout.rotation(property.at?.rotation),
-                anchor: CircuitJsonSchematicSymbolPreviewBuilder.#textAnchor(
-                    property
-                ),
-                font_size: Primitives.number(
-                    property.fontSize,
-                    PROPERTY_FONT_SIZE
-                )
-            })
-        }
-    }
-
-    /**
-     * Returns a symbol preview bounds descriptor.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @returns {{ center: { x: number, y: number }, width: number, height: number }}
-     */
-    static #bounds(symbol) {
-        const points = CircuitJsonSchematicSymbolPreviewBuilder.#points(symbol)
-        if (points.length === 0) {
-            return { center: { x: 0, y: 0 }, width: 1, height: 1 }
-        }
-
-        return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
-            points
-        )
-    }
-
-    /**
-     * Returns the pin ends and graphic points of one symbol.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @returns {{ x: number, y: number }[]}
-     */
-    static #points(symbol) {
-        return [
-            ...Primitives.array(symbol.pins).map((pin) => Layout.point(pin.at)),
-            ...Shapes.points(symbol)
-        ]
-    }
-
-    /**
-     * Returns bounds around symbol graphics, excluding external pin endpoints.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @returns {{ minX: number, maxX: number, minY: number, maxY: number, center: { x: number, y: number }, width: number, height: number } | null}
-     */
-    static #bodyBounds(symbol) {
-        const points = Shapes.points(symbol)
-        if (points.length === 0) return null
-
-        return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
-            points
-        )
+    static #points(drawing) {
+        const points = [...Pins.points(drawing), ...Shapes.points(drawing)]
+        return points.length
+            ? points
+            : Texts.corners({ ...drawing, propertyRows: [] }, '')
     }
 
     /**
@@ -344,13 +216,16 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @param {{ x: number, y: number }[]} points Sampled points.
      * @returns {{ minX: number, maxX: number, minY: number, maxY: number, center: { x: number, y: number }, width: number, height: number }}
      */
-    static #boundsFromPoints(points) {
-        const xs = points.map((point) => point.x)
-        const ys = points.map((point) => point.y)
-        const minX = Math.min(...xs)
-        const maxX = Math.max(...xs)
-        const minY = Math.min(...ys)
-        const maxY = Math.max(...ys)
+    static #bounds(points) {
+        let [minX, maxX, minY, maxY] = points.length
+            ? [Infinity, -Infinity, Infinity, -Infinity]
+            : [0, 0, 0, 0]
+        for (const { x, y } of points) {
+            minX = Math.min(minX, x)
+            maxX = Math.max(maxX, x)
+            minY = Math.min(minY, y)
+            maxY = Math.max(maxY, y)
+        }
 
         return {
             minX,
@@ -365,102 +240,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             height: Primitives.round(Math.max(1, maxY - minY))
         }
     }
-
-    /**
-     * Returns the inner point of a pin stub. A pin is oriented from its
-     * connection point towards the symbol body.
-     * @param {Record<string, unknown>} pin Parsed symbol pin.
-     * @returns {{ x: number, y: number }}
-     */
-    static #pinInnerPoint(pin) {
-        const outer = Layout.point(pin.at)
-        const length = Primitives.number(pin.length, 0) || 0
-        const orientation = String(pin.orientation || 'right')
-
-        if (orientation === 'left') return { x: outer.x - length, y: outer.y }
-        if (orientation === 'top') return { x: outer.x, y: outer.y - length }
-        if (orientation === 'bottom') return { x: outer.x, y: outer.y + length }
-        return { x: outer.x + length, y: outer.y }
-    }
-
-    /**
-     * Returns a port's side and distance relative to drawn body bounds.
-     * @param {{ x: number, y: number }} point Port center.
-     * @param {{ minX: number, maxX: number, minY: number, maxY: number }} bounds Drawn body bounds.
-     * @returns {{ side: 'left' | 'right' | 'top' | 'bottom', distance: number }}
-     */
-    static #portPlacement(point, bounds) {
-        const horizontalOverflow =
-            point.x < bounds.minX
-                ? { side: 'left', distance: bounds.minX - point.x }
-                : point.x > bounds.maxX
-                  ? { side: 'right', distance: point.x - bounds.maxX }
-                  : null
-        const verticalOverflow =
-            point.y < bounds.minY
-                ? { side: 'top', distance: bounds.minY - point.y }
-                : point.y > bounds.maxY
-                  ? { side: 'bottom', distance: point.y - bounds.maxY }
-                  : null
-        const placement =
-            CircuitJsonSchematicSymbolPreviewBuilder.#dominantOverflow(
-                horizontalOverflow,
-                verticalOverflow
-            ) ||
-            CircuitJsonSchematicSymbolPreviewBuilder.#nearestBodySide(
-                point,
-                bounds
-            )
-
-        return {
-            side: placement.side,
-            distance: Primitives.round(placement.distance)
-        }
-    }
-
-    /**
-     * Returns the larger outside-body overflow, preserving axial pin placement.
-     * @param {{ side: string, distance: number } | null} horizontal Horizontal overflow.
-     * @param {{ side: string, distance: number } | null} vertical Vertical overflow.
-     * @returns {{ side: string, distance: number } | null}
-     */
-    static #dominantOverflow(horizontal, vertical) {
-        if (horizontal && vertical) {
-            return horizontal.distance >= vertical.distance
-                ? horizontal
-                : vertical
-        }
-        return horizontal || vertical
-    }
-
-    /**
-     * Returns the nearest body side for ports located inside the body bounds.
-     * @param {{ x: number, y: number }} point Port center.
-     * @param {{ minX: number, maxX: number, minY: number, maxY: number }} bounds Drawn body bounds.
-     * @returns {{ side: 'left' | 'right' | 'top' | 'bottom', distance: number }}
-     */
-    static #nearestBodySide(point, bounds) {
-        return [
-            { side: 'left', distance: Math.abs(point.x - bounds.minX) },
-            { side: 'right', distance: Math.abs(point.x - bounds.maxX) },
-            { side: 'top', distance: Math.abs(point.y - bounds.minY) },
-            { side: 'bottom', distance: Math.abs(point.y - bounds.maxY) }
-        ].toSorted((a, b) => {
-            return a.distance - b.distance
-        })[0]
-    }
-
-    /**
-     * Returns a Circuit JSON facing direction. A port faces away from the
-     * symbol body, while a KiCad pin is oriented towards it.
-     * @param {unknown} orientation Parsed orientation.
-     * @returns {'up' | 'down' | 'left' | 'right'}
-     */
-    static #facingDirection(orientation) {
-        const normalized = String(orientation || '').toLowerCase()
-        if (normalized === 'top') return 'down'
-        if (normalized === 'bottom') return 'up'
-        if (normalized === 'left') return 'right'
-        return 'left'
-    }
 }
+
+Object.freeze(CircuitJsonSchematicSymbolPreviewBuilder.prototype)
+Object.freeze(CircuitJsonSchematicSymbolPreviewBuilder)

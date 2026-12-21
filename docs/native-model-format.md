@@ -156,6 +156,26 @@ the file, so `"0603"` and `"1.0"` keep their characters. Private fields are left
 out, because KiCad keeps them out of its netlist and BOM; a visible one is still
 a text of the drawing. Every unit of a part carries its own map.
 
+`schematic.texts` also holds the texts that belong to the drawing of the placed
+symbols, behind all other texts. They have the `sourceType` `symbol_text`, the
+`ownerIndex` of their symbol, and an `id` of their own. Only the texts that the
+placed unit shows in its body style are listed, without the hidden, private, and
+empty ones. A symbol in its second body style shows that style instead of the
+first one.
+
+- Every angle but zero reads upwards, so `rotation` is 0 or 90. `anchor` and
+  `vAlign` hold the alignment on the sheet: KiCad moves a text to the other side
+  of its anchor where a turned or mirrored symbol would turn it upside down.
+- `fontSize` is the height of the glyphs, `font.width` their width, `thickness`
+  the pen of a bold text or of one with a pen of its own, and `strokeColor` a
+  color that the library gives.
+- Names of fields such as `${VALUE}` are filled in with the fields of the placed
+  symbol. `${UNIT}` is the letter of its unit, which also follows the
+  `${REFERENCE}` of a symbol with several units. Other names stay as written.
+- The frame of a text box is a row of `schematic.rectangles` with the
+  `sourceType` `text_box`. Words that are too long for the frame are not
+  wrapped.
+
 ### Schematic nets
 
 `schematic.nets` lists what the wires, labels, and pins of one sheet connect:
@@ -347,9 +367,13 @@ Standalone symbol library files emit a `symbol-library` root with
 `fileType: "kicad_sym"`. The model exposes top-level `symbols` plus
 `schematicLibrary.symbols`. Each symbol preserves its KiCad library name,
 item name, direct properties, pins, nested unit/body symbol records, simple
-graphics grouped by primitive type, and the raw symbol S-expression node. All
-of them keep the coordinates of the library, in which `y` points up. The
-`stroke` and the `fill` of a shape carry a `color` where the file chose one.
+graphics grouped by primitive type, the `texts` and `textBoxes` of its drawing,
+and the raw symbol S-expression node. All of them keep the coordinates of the
+library, in which `y` points up. The `stroke` and the `fill` of a shape carry a
+`color` where the file chose one.
+Every pin, shape, text, and text box states the `unit` and, as `convert`, the
+body style it belongs to. Zero stands for all of them. What a symbol holds
+outside of its nested symbols belongs to the first unit in the first body style.
 `pinNamesHidden` and `pinNumbersHidden` tell which pin texts the symbol hides.
 Each of its `propertyRows` states whether it is `hidden` and carries its
 `fontSize`, `hAlign`, and `vAlign`.
@@ -366,6 +390,35 @@ carries the text KiCad shows at the pin: its name, its number when the name is
 hidden or missing, or nothing. Hidden pins keep their ports without a drawn
 pin. Bezier curves are drawn as curves, and the size of a symbol follows its
 curves and arcs, not their control points.
+
+Every unit of a library symbol is a `schematic_component` of its own, as on a
+sheet. The units stand side by side in one row, each with the body and the pins
+that all units share, and with its letter behind the reference: `UA`, `UB`. They
+name the same `source_component` and the same `schematic_symbol`. The first unit
+has the plain ids, and rows that a later unit repeats end with their unit, such
+as `_unit_2`. Only the first body style is drawn. A pin that only another body
+style has keeps its `source_port`.
+
+Texts inside of a symbol follow the visible fields. Every line of a text is a
+`schematic_text` of its own, because a row is drawn as one line. Names of fields
+are filled in as on a sheet. As in the library export of KiCad, `${REFERENCE}`
+gets no letter there, and `${UNIT}` stays as written.
+
+The marks of the pins have the size that KiCad gives them, whatever the length
+of the pin and the size of its texts:
+
+| Shape or type of the pin               | Mark                                                 |
+| -------------------------------------- | ---------------------------------------------------- |
+| `inverted`, `inverted_clock`           | `schematic_circle`; the line of the pin starts there |
+| `clock`, `inverted_clock`, `clock_low` | open wedge inside of the body                        |
+| `edge_clock_high`                      | open wedge outside of it; the line starts there      |
+| `input_low`, `clock_low`               | slope that rises from the body                       |
+| `output_low`                           | slope that falls from the body                       |
+| `non_logic`                            | cross at the body                                    |
+| type `no_connect`                      | small cross at the end of the pin                    |
+
+Wedges, slopes, and crosses are open rows of the type `schematic_path`. All
+marks follow the areas of the body, because some of them lie on it.
 
 Shapes of a library preview are filled as KiCad fills them:
 

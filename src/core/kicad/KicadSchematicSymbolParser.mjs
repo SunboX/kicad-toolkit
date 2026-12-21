@@ -5,6 +5,9 @@ import { Geometry } from './Geometry.mjs'
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadSchematicSymbolTransform as Transform } from './KicadSchematicSymbolTransform.mjs'
+import { KicadSymbolTextParser } from './KicadSymbolTextParser.mjs'
+import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
 
 const defaultInkColor = '#1f2430'
 const defaultFillColor = 'none'
@@ -28,7 +31,7 @@ export class KicadSchematicSymbolParser {
                 parseSymbolPolyline(node, index, ownerIndex, transform, false)
             ),
             rectangles: primitiveSource
-                .filter((node) => node[0] === 'rectangle')
+                .filter((node) => ['rectangle', 'text_box'].includes(node[0]))
                 .map((node, index) =>
                     parseSymbolRectangle(node, index, ownerIndex, transform)
                 ),
@@ -73,10 +76,10 @@ export class KicadSchematicSymbolParser {
             const nameFont = parsePinTextFont(child(node, 'name'))
             const numberFont = parsePinTextFont(child(node, 'number'))
             const visible = !KicadHideFlag.isSet(node)
-            const connection = transformPoint({ x: at.x, y: at.y }, transform)
+            const connection = Transform.point({ x: at.x, y: at.y }, transform)
             const length = numberValue(child(node, 'length')?.[1], 2.54)
             const innerLocal = pointFromPinConnection(at, length)
-            const inner = transformPoint(innerLocal, transform)
+            const inner = Transform.point(innerLocal, transform)
             const orientation = orientationFromBodyAndConnection(
                 inner,
                 connection
@@ -145,7 +148,10 @@ function parsePinTextFont(node) {
  * @returns {Array[]}
  */
 function collectSymbolPrimitiveNodes(symbol, selection) {
-    return collectSelectedSymbolNodes(symbol, selection).filter((node) => {
+    return KicadSymbolUnits.nodes(symbol, selection).filter((node) => {
+        if (node[0] === 'text_box') {
+            return !KicadSymbolTextParser.textBox(node).hidden
+        }
         return ['polyline', 'rectangle', 'circle', 'arc', 'bezier'].includes(
             String(node[0] || '')
         )
@@ -159,78 +165,9 @@ function collectSymbolPrimitiveNodes(symbol, selection) {
  * @returns {Array[]}
  */
 function collectSymbolPinNodes(symbol, selection) {
-    return collectSelectedSymbolNodes(symbol, selection).filter((node) => {
+    return KicadSymbolUnits.nodes(symbol, selection).filter((node) => {
         return node[0] === 'pin'
     })
-}
-
-/**
- * Collects root and selected nested symbol nodes.
- * @param {Array | undefined} symbol Library symbol node.
- * @param {{ unit: number, convert: number }} selection Unit/body selection.
- * @returns {Array[]}
- */
-function collectSelectedSymbolNodes(symbol, selection) {
-    if (!Array.isArray(symbol)) return []
-
-    const rootName = libItemName(String(symbol[1] || ''))
-    const direct = children(symbol).filter((node) => node[0] !== 'symbol')
-    const nested = children(symbol, 'symbol')
-        .filter((node) => symbolUnitMatches(node, rootName, selection))
-        .flatMap((node) => children(node))
-
-    return [...direct, ...nested]
-}
-
-/**
- * Checks whether a nested library symbol applies to the placed unit/body style.
- * @param {Array} node Nested symbol node.
- * @param {string} rootName Root library symbol item name.
- * @param {{ unit: number, convert: number }} selection Unit/body selection.
- * @returns {boolean}
- */
-function symbolUnitMatches(node, rootName, selection) {
-    const unitBody = unitBodyFromSymbolName(String(node[1] || ''), rootName)
-    if (!unitBody) return false
-
-    const selectedUnit = Number(selection.unit || 1)
-    const selectedBody = Number(selection.convert || 1)
-    const isCommonUnit = unitBody.unit === 0
-    const bodyMatches =
-        unitBody.body === 0 ||
-        unitBody.body === 1 ||
-        unitBody.body === selectedBody
-
-    if (isCommonUnit) return bodyMatches
-    return unitBody.unit === selectedUnit && bodyMatches
-}
-
-/**
- * Extracts unit/body style suffix from a nested symbol name.
- * @param {string} value Nested symbol name.
- * @param {string} rootName Root library item name.
- * @returns {{ unit: number, body: number } | null}
- */
-function unitBodyFromSymbolName(value, rootName) {
-    const name = libItemName(value)
-    const prefix = `${rootName}_`
-    if (!name.startsWith(prefix)) return null
-
-    const [unit, body] = name.slice(prefix.length).split('_').map(Number)
-    if (!Number.isFinite(unit) || !Number.isFinite(body)) return null
-    return { unit, body }
-}
-
-/**
- * Returns the library item name without nickname.
- * @param {string} value Library identifier.
- * @returns {string}
- */
-function libItemName(value) {
-    return String(value || '')
-        .replaceAll('{slash}', '/')
-        .split(':')
-        .at(-1)
 }
 
 /**
@@ -245,7 +182,7 @@ function libItemName(value) {
 function parseSymbolPolyline(node, index, ownerIndex, transform, polygonsOnly) {
     if (node[0] !== 'polyline') return []
     const points = parsePoints(child(node, 'pts')).map((point) =>
-        transformPoint(point, transform)
+        Transform.point(point, transform)
     )
     const strokeFields = KicadSchematicStyleParser.strokeFields(node)
     const fillFields = KicadSchematicStyleParser.fillFields(node)
@@ -285,21 +222,23 @@ function parseSymbolPolyline(node, index, ownerIndex, transform, polygonsOnly) {
 }
 
 /**
- * Parses a symbol rectangle.
- * @param {Array} node Rectangle node.
+ * Parses a symbol rectangle or the frame of a text box.
+ * @param {Array} node Rectangle or text box node.
  * @param {number} index Rectangle index.
  * @param {string} ownerIndex Owner id.
  * @param {object} transform Transform.
  * @returns {object}
  */
 function parseSymbolRectangle(node, index, ownerIndex, transform) {
-    const start = transformPoint(localPoint(child(node, 'start')), transform)
-    const end = transformPoint(localPoint(child(node, 'end')), transform)
+    const corners =
+        node[0] === 'text_box'
+            ? KicadSymbolTextParser.textBox(node)
+            : {
+                  start: localPoint(child(node, 'start')),
+                  end: localPoint(child(node, 'end'))
+              }
     return {
-        x: Math.min(start.x, end.x),
-        y: Math.min(start.y, end.y),
-        width: Math.abs(end.x - start.x),
-        height: Math.abs(end.y - start.y),
+        ...Transform.frame(corners, transform),
         color: defaultInkColor,
         fill: fillType(node),
         ...KicadSchematicStyleParser.strokeFields(node),
@@ -308,7 +247,7 @@ function parseSymbolRectangle(node, index, ownerIndex, transform) {
         transparent: true,
         lineWidth: strokeWidth(node),
         ownerIndex,
-        sourceType: 'rectangle',
+        sourceType: node[0],
         renderOrder: index
     }
 }
@@ -322,7 +261,7 @@ function parseSymbolRectangle(node, index, ownerIndex, transform) {
  * @returns {object}
  */
 function parseSymbolCircle(node, index, ownerIndex, transform) {
-    const center = transformPoint(localPoint(child(node, 'center')), transform)
+    const center = Transform.point(localPoint(child(node, 'center')), transform)
     const radius = numberValue(child(node, 'radius')?.[1], 1)
     return {
         x: center.x,
@@ -354,9 +293,9 @@ function parseSymbolArc(node, index, ownerIndex, transform) {
     return {
         type: 'arc',
         sourceType: 'arc',
-        start: transformPoint(localPoint(child(node, 'start')), transform),
-        mid: transformPoint(localPoint(child(node, 'mid')), transform),
-        end: transformPoint(localPoint(child(node, 'end')), transform),
+        start: Transform.point(localPoint(child(node, 'start')), transform),
+        mid: Transform.point(localPoint(child(node, 'mid')), transform),
+        end: Transform.point(localPoint(child(node, 'end')), transform),
         color: defaultInkColor,
         width: strokeWidth(node),
         fill: fillType(node),
@@ -380,7 +319,7 @@ function parseSymbolBezier(node, index, ownerIndex, transform) {
         type: 'bezier',
         sourceType: 'bezier',
         points: parsePoints(child(node, 'pts')).map((point) =>
-            transformPoint(point, transform)
+            Transform.point(point, transform)
         ),
         color: defaultInkColor,
         width: strokeWidth(node),
@@ -419,49 +358,6 @@ function orientationFromBodyAndConnection(body, connection) {
         return dx < 0 ? 'left' : 'right'
     }
     return dy < 0 ? 'top' : 'bottom'
-}
-
-/**
- * Transforms one local symbol point.
- * @param {{ x: number, y: number }} point Local point.
- * @param {object} transform Transform.
- * @returns {{ x: number, y: number }}
- */
-function transformPoint(point, transform) {
-    const mirrored = mirrorPoint(point, transform.mirror)
-    const local = { x: mirrored.x, y: -mirrored.y }
-    const radians = transformRotationRadians(transform)
-    const cos = Math.cos(radians)
-    const sin = Math.sin(radians)
-    const x = local.x * cos - local.y * sin
-    const y = local.x * sin + local.y * cos
-    return {
-        x: transform.x + x,
-        y: transform.y + y
-    }
-}
-
-/**
- * Resolves symbol rotation in screen-space after KiCad mirroring.
- * @param {object} transform Symbol placement transform.
- * @returns {number}
- */
-function transformRotationRadians(transform) {
-    const rotation = Number(transform.rotation) || 0
-    const direction = transform.mirror ? 1 : -1
-    return direction * rotation * (Math.PI / 180)
-}
-
-/**
- * Applies KiCad symbol mirror to a local point.
- * @param {{ x: number, y: number }} point Local point.
- * @param {string} mirror Mirror token.
- * @returns {{ x: number, y: number }}
- */
-function mirrorPoint(point, mirror) {
-    if (mirror === 'x') return { x: point.x, y: -point.y }
-    if (mirror === 'y') return { x: -point.x, y: point.y }
-    return point
 }
 
 /**

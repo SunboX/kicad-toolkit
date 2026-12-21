@@ -70,6 +70,14 @@ The tests cover:
   of every pin, turned and aligned texts, rows of symbols from top to bottom,
   every fill of KiCad on every shape, shapes without a line, the order of
   areas, the slice under a filled arc, and the way back to KiCad
+- Units of made-up symbol libraries: units side by side with their letters and
+  ids, content that all units share, the first body style alone, texts and text
+  boxes with every line, the mark of every pin shape against the places where
+  KiCad draws it, and the pins of all units on the way back to KiCad
+- Texts inside of placed symbols on made-up sheets: every rotation and mirror
+  axis against the places where KiCad draws them, hidden and private texts,
+  names of fields, pens, colors, text boxes, units and body styles, each in the
+  native model, the native SVG, or Circuit JSON
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

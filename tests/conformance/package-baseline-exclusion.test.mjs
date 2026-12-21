@@ -23,8 +23,9 @@ test('npm package excludes development baselines and preserves scope docs', asyn
     assert.equal(paths.includes('spec/api-baseline-v1.0.29.json'), false)
     assert.equal(paths.includes('spec/feature-preservation.json'), false)
     assert.equal(paths.includes('benchmarks/baseline-v1.0.29.json'), false)
+    // Each of the large baselines alone would add more than 600 kB.
     assert.equal(report.unpackedSize < 3_000_000, true)
-    assert.equal(report.size < 550_000, true)
+    assert.equal(report.size < 600_000, true)
 })
 
 /**

@@ -78,6 +78,8 @@ export class SchematicColorResolver {
      */
     static resolveTextColor(text = {}) {
         if (text.strokeColor) return text.strokeColor
+        // A text of the symbol itself is part of its drawing, its fields are not.
+        if (text.sourceType === 'symbol_text') return symbolColor
         if (text.ownerIndex) return labelColor
         if (text.labelKind === 'global') return globalLabelColor
         if (text.labelKind === 'hierarchical') return sheetGraphicColor

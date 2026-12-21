@@ -9,6 +9,7 @@ import { KicadSchematicGraphicParser } from './KicadSchematicGraphicParser.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSchematicNetBuilder } from './KicadSchematicNetBuilder.mjs'
 import { KicadSchematicSymbolParser } from './KicadSchematicSymbolParser.mjs'
+import { KicadSchematicSymbolTextBuilder } from './KicadSchematicSymbolTextBuilder.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SchematicSidecarBuilder } from './SchematicSidecarBuilder.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
@@ -72,7 +73,8 @@ export class KicadSchematicParser {
         const texts = [
             ...labels.map((label) => label.text),
             ...graphicItems.graphicalTexts,
-            ...propertyTexts
+            ...propertyTexts,
+            ...symbols.flatMap((symbol) => symbol.drawingTexts)
         ]
         const rectangles = [
             ...graphicItems.rectangles,
@@ -600,6 +602,13 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         powerSymbol,
         powerFlag: powerSymbol && isPowerFlag(pins)
     })
+    const drawingTexts = KicadSchematicSymbolTextBuilder.rows(
+        librarySymbol,
+        uuid,
+        transform,
+        selection,
+        [...properties].map(([name, property]) => [name, property.value])
+    )
     const component = {
         ownerIndex: uuid,
         designator,
@@ -623,7 +632,8 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         diagnostics,
         pins,
         primitives,
-        texts
+        texts,
+        drawingTexts
     }
 }
 

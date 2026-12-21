@@ -202,7 +202,8 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 position,
                 anchor: CircuitJsonSchematicGraphicsBuilder.#textAnchor(text),
                 font_size: Primitives.number(text.fontSize, 1.27),
-                rotation: Primitives.number(text.rotation, 0),
+                rotation:
+                    CircuitJsonSchematicGraphicsBuilder.#textRotation(text),
                 color: CircuitJsonSchematicGraphicsBuilder.#ink(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     text,
@@ -566,6 +567,19 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 center.y + Math.sin(angle) * radiusY
             )
         })
+    }
+
+    /**
+     * Resolves the rotation of a text row. Rows turn clockwise, while the texts
+     * of a symbol turn counter-clockwise as KiCad draws them.
+     * @param {Record<string, any>} text Native text.
+     * @returns {number} Clockwise rotation in degrees.
+     */
+    static #textRotation(text) {
+        const rotation = Primitives.number(text.rotation, 0)
+        return text.sourceType === 'symbol_text'
+            ? (360 - rotation) % 360
+            : rotation
     }
 
     /**
