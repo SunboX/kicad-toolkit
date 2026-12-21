@@ -3,6 +3,7 @@
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadSymbolInheritance } from './KicadSymbolInheritance.mjs'
 import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
 import { KicadSymbolTextParser } from './KicadSymbolTextParser.mjs'
 import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
@@ -28,8 +29,16 @@ export class KicadSymbolLibraryParser {
         }
 
         const fileName = String(options.fileName || '')
-        const symbols = SExpressionTree.children(parsed.root, 'symbol').map(
-            parseSymbol
+        const version = SExpressionTree.numberValue(
+            SExpressionTree.child(parsed.root, 'version')?.[1],
+            0
+        )
+        const resolved = KicadSymbolInheritance.resolve(
+            SExpressionTree.children(parsed.root, 'symbol'),
+            version
+        )
+        const symbols = resolved.symbols.map(({ node, baseName }) =>
+            parseSymbol(node, baseName)
         )
         const pinCount = sum(symbols, 'pinCount')
         const propertyCount = sum(symbols, 'propertyCount')
@@ -54,12 +63,10 @@ export class KicadSymbolLibraryParser {
                         'Recovered ' +
                         symbols.length +
                         ' standalone KiCad symbol library entries.'
-                }
+                },
+                ...resolved.diagnostics
             ],
-            version: SExpressionTree.numberValue(
-                SExpressionTree.child(parsed.root, 'version')?.[1],
-                0
-            ),
+            version,
             generator: SExpressionTree.textValue(
                 SExpressionTree.child(parsed.root, 'generator')
             ),
@@ -79,12 +86,13 @@ export class KicadSymbolLibraryParser {
 
 /**
  * Parses one top-level library symbol.
- * @param {Array} node Symbol node.
+ * @param {Array} node Symbol node with everything it takes from its base.
+ * @param {string} baseName Name of the symbol it extends, or an empty text.
  * @returns {object}
  */
-function parseSymbol(node) {
+function parseSymbol(node, baseName) {
     const name = SExpressionTree.textValue(node)
-    const itemName = libraryItemName(name)
+    const itemName = KicadSymbolInheritance.itemName(name)
     const settings = KicadSymbolSettings.ofLibrarySymbol(node)
     const properties = SExpressionTree.propertyObject(node)
     const units = SExpressionTree.children(node, 'symbol').map(
@@ -107,6 +115,7 @@ function parseSymbol(node) {
     return {
         name,
         itemName,
+        ...(baseName ? { baseName } : {}),
         properties,
         ...settings,
         pinCount: pins.length,
@@ -360,18 +369,6 @@ function orientationFromRotation(rotation) {
     if (normalized === 180) return 'left'
     if (normalized === 270) return 'bottom'
     return 'right'
-}
-
-/**
- * Returns the item name from a KiCad library identifier.
- * @param {string} value Library identifier.
- * @returns {string}
- */
-function libraryItemName(value) {
-    return String(value || '')
-        .replaceAll('{slash}', '/')
-        .split(':')
-        .at(-1)
 }
 
 /**

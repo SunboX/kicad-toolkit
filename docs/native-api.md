@@ -81,7 +81,8 @@ Standalone library parsing reads KiCad `.kicad_mod` footprint roots and
 `.kicad_sym` `kicad_symbol_lib` roots. Footprint libraries expose recovered
 pads, footprint graphics, text, 3D model references, and `pcbLibrary`
 metadata. Symbol libraries expose recovered symbol properties, pins, nested
-unit/body symbols, graphics, and `schematicLibrary` metadata.
+unit/body symbols, graphics, and `schematicLibrary` metadata. Symbols that
+extend another symbol of the same file are completed from it.
 
 Library table and manifest parsing reads `fp-lib-table`, `sym-lib-table`,
 `.pretty` footprint folders, packed `.kicad_sym` files, unpacked

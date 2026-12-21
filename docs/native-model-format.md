@@ -391,6 +391,22 @@ and `pinNameOffset` how far the names stand from the body, or null where the
 symbol leaves that to KiCad. `excludeFromSim`, `inBom`, and `onBoard` tell what
 it takes part in. Each of its `propertyRows` states whether it is `hidden` or
 private as `isPrivate`, and carries its `fontSize`, `hAlign`, and `vAlign`.
+
+A symbol that extends another one of the same file, written as
+`(extends "BASE")`, is complete like any other. Its pins, shapes, texts, units,
+body styles, and settings are those of the symbol it extends, also over several
+steps, and `baseName` states the name of the next one. Its own fields replace
+those of the base with their place and look. An empty reference, value,
+footprint, datasheet, or description, and empty keywords and footprint filters,
+leave the text of the base; any other empty field is empty. `rawSymbol` holds
+the completed symbol without `extends`, and `rawLibrary` the file as it is. A
+symbol whose base is not in the file, or whose bases extend each other in a
+circle, keeps the fields that the file gives and has no pins and no drawing. One
+warning for each such base names the symbols, with the code
+`kicad.symbol-library.missing-base-symbol` or
+`kicad.symbol-library.circular-base-symbols` and with `baseName` and `symbols`
+as `details`.
+
 Circuit JSON output for standalone symbol libraries includes source components,
 source ports, schematic symbol previews, schematic component placements,
 schematic ports, symbol body graphics, schematic arcs, visible property text,

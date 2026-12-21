@@ -74,6 +74,10 @@ The tests cover:
   ids, content that all units share, the first body style alone, texts and text
   boxes with every line, the mark of every pin shape against the places where
   KiCad draws it, and the pins of all units on the way back to KiCad
+- Derived symbols of made-up libraries: pins, shapes, texts, units, body styles,
+  and settings of the base, fields that replace those of the base or stay empty,
+  several steps in any file order, missing bases, bases in a circle, the
+  preview, and the way back to KiCad
 - Texts inside of placed symbols on made-up sheets: every rotation and mirror
   axis against the places where KiCad draws them, hidden and private texts,
   names of fields, pens, colors, text boxes, units and body styles, each in the

@@ -43,6 +43,23 @@ export class KicadSymbolSettings {
     }
 
     /**
+     * Reads the name and the value of a field. The name of a private field
+     * follows the word `private`, so its value is one place further back.
+     * @param {Array} node Property node.
+     * @returns {{ name: string, value: string, isPrivate: boolean }}
+     */
+    static nameAndValue(node) {
+        const isPrivate =
+            String(node[1]) === 'private' && typeof node[3] === 'string'
+        const [name, value] = node.slice(isPrivate ? 2 : 1)
+        return {
+            name: String(name ?? ''),
+            value: String(value ?? ''),
+            isPrivate
+        }
+    }
+
+    /**
      * Reads how a symbol shows the names and numbers of its pins.
      * @param {Array | undefined} node Library symbol node.
      * @returns {{ pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null }} The offset is null if the symbol leaves it to KiCad.
@@ -104,15 +121,11 @@ export class KicadSymbolSettings {
     }
 
     /**
-     * Reads one field. The name of a private field follows the word `private`,
-     * so its value is one place further back.
+     * Reads one field.
      * @param {Array} node Property node.
      * @returns {{ name: string, value: string, isPrivate: boolean, at: { x: number, y: number, rotation: number }, hidden: boolean, fontSize: number, hAlign: string, vAlign: string }}
      */
     static #property(node) {
-        const isPrivate =
-            String(node[1]) === 'private' && typeof node[3] === 'string'
-        const [name, value] = node.slice(isPrivate ? 2 : 1)
         const effects = SExpressionTree.child(node, 'effects')
         const font = SExpressionTree.child(effects, 'font')
         const justify = (SExpressionTree.child(effects, 'justify') || []).map(
@@ -123,9 +136,7 @@ export class KicadSymbolSettings {
         ).slice(1)
 
         return {
-            name: String(name ?? ''),
-            value: String(value ?? ''),
-            isPrivate,
+            ...KicadSymbolSettings.nameAndValue(node),
             at: {
                 x: SExpressionTree.numberValue(x, 0),
                 y: SExpressionTree.numberValue(y, 0),

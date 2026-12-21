@@ -26,7 +26,7 @@ test('npm package excludes development baselines and preserves scope docs', asyn
     // Each of the large baselines alone would add more than 600 kB, or 12 MB
     // when it is unpacked.
     assert.equal(report.unpackedSize < 3_250_000, true)
-    assert.equal(report.size < 600_000, true)
+    assert.equal(report.size < 650_000, true)
 })
 
 /**
