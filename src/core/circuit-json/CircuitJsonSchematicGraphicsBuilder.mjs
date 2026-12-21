@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
+import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonSchematicDocumentGraphicsBuilder } from './CircuitJsonSchematicDocumentGraphicsBuilder.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -11,7 +12,6 @@ const Elements = CircuitJsonModelAdapterElements
 const Primitives = CircuitJsonModelAdapterPrimitives
 const DEFAULT_INK = '#1f2430'
 const DEFAULT_STROKE_WIDTH = 0.15
-const BEZIER_SEGMENTS = 24
 const ELLIPSE_SEGMENTS = 48
 
 /** Projects normalized KiCad schematic graphics into canonical CircuitJSON. */
@@ -366,7 +366,12 @@ export class CircuitJsonSchematicGraphicsBuilder {
             CircuitJsonSchematicGraphicsBuilder.#appendPath(
                 circuitJson,
                 idScope,
-                bezier,
+                {
+                    ...bezier,
+                    fill: KicadSchematicBezier.isFilled(bezier.fill)
+                        ? bezier.fill
+                        : 'none'
+                },
                 index,
                 CircuitJsonSchematicGraphicsBuilder.#bezierPoints(bezier),
                 componentIds,
@@ -479,7 +484,8 @@ export class CircuitJsonSchematicGraphicsBuilder {
      */
     static #fill(primitive) {
         const fill = String(primitive.fill || '').toLowerCase()
-        const isFilled = Boolean(primitive.isSolid) || (fill && fill !== 'none')
+        const isFilled =
+            Boolean(primitive.isSolid) || !['', 'none'].includes(fill)
         const fillColor =
             primitive.fillColor ||
             (fill === 'outline'
@@ -534,24 +540,12 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @returns {object[]} Sampled points.
      */
     static #bezierPoints(bezier) {
-        const points = Primitives.array(bezier.points).map((point) =>
+        const controlPoints = Primitives.array(bezier.points).map((point) =>
             Primitives.point(point?.x, point?.y)
         )
-        if (points.length !== 4) return points
-        return Array.from({ length: BEZIER_SEGMENTS + 1 }, (_, index) => {
-            const t = index / BEZIER_SEGMENTS
-            const inverse = 1 - t
-            return Primitives.point(
-                inverse ** 3 * points[0].x +
-                    3 * inverse ** 2 * t * points[1].x +
-                    3 * inverse * t ** 2 * points[2].x +
-                    t ** 3 * points[3].x,
-                inverse ** 3 * points[0].y +
-                    3 * inverse ** 2 * t * points[1].y +
-                    3 * inverse * t ** 2 * points[2].y +
-                    t ** 3 * points[3].y
-            )
-        })
+        return KicadSchematicBezier.points(controlPoints).map((point) =>
+            Primitives.point(point.x, point.y)
+        )
     }
 
     /**

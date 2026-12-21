@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
 
@@ -365,11 +366,12 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 ]),
                 schematic_component_id: schematicComponentId,
                 schematic_symbol_id: schematicSymbolId,
-                points: Primitives.array(bezier.points).map((point) =>
-                    Primitives.point(point.x, point.y)
+                points: CircuitJsonSchematicSymbolPreviewBuilder.#bezierPoints(
+                    bezier
                 ),
                 stroke_width:
-                    Primitives.number(bezier.stroke?.width, 0.15) || 0.15
+                    Primitives.number(bezier.stroke?.width, 0.15) || 0.15,
+                is_filled: KicadSchematicBezier.isFilled(bezier.fill?.type)
             })
         }
     }
@@ -564,11 +566,21 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 Primitives.point(arc.end?.x, arc.end?.y)
             ]),
             ...Primitives.array(symbol.graphics?.beziers).flatMap((bezier) =>
-                Primitives.array(bezier.points).map((point) =>
-                    Primitives.point(point.x, point.y)
-                )
+                CircuitJsonSchematicSymbolPreviewBuilder.#bezierPoints(bezier)
             )
         ]
+    }
+
+    /**
+     * Returns the points of a drawn curve.
+     * @param {Record<string, unknown>} bezier Parsed curve.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static #bezierPoints(bezier) {
+        const controlPoints = Primitives.array(bezier.points)
+        return KicadSchematicBezier.points(controlPoints).map((point) =>
+            Primitives.point(point.x, point.y)
+        )
     }
 
     /**

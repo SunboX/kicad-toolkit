@@ -54,6 +54,10 @@ The tests cover:
   length, the outline width of hierarchical sheets, their name and file in
   every spelling, also in the pages of a project, and the KiCad export of a
   part in several units
+- Bezier curves of made-up sheets, symbols, and symbol libraries: every fill of
+  KiCad, hatches, the line of the curve, every orientation of its symbol against
+  the places where KiCad draws it, the closed area and the open stroke in the
+  native SVG, and the same fills on every other shape
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

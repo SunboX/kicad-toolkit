@@ -338,7 +338,8 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
      */
     static #fill(primitive) {
         const fill = String(primitive.fill || '').toLowerCase()
-        const isFilled = Boolean(primitive.isSolid) || (fill && fill !== 'none')
+        const isFilled =
+            Boolean(primitive.isSolid) || !['', 'none'].includes(fill)
         const fillColor =
             primitive.fillColor ||
             (fill === 'outline'

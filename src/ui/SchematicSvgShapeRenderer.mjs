@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { KicadSchematicBezier } from '../core/kicad/KicadSchematicBezier.mjs'
 
 /**
  * Renders non-text KiCad schematic SVG shapes that share primitive styling.
@@ -219,10 +220,10 @@ function renderShapePrimitive(primitive, paint) {
         return `<ellipse class="schematic-ellipse schematic-shape-${paint.classSuffix}" cx="${formatNumber(primitive.x)}" cy="${formatNumber(primitive.y)}" rx="${formatNumber(primitive.radiusX || 0)}" ry="${formatNumber(primitive.radiusY || primitive.radiusX || 0)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}"${paint.strokeAttributes || ''}/>`
     }
     if (primitive.shapeType === 'arc') {
-        return `<path class="schematic-arc schematic-shape-${paint.classSuffix}" d="${arcPaintPath(primitive, paint)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linecap="round"${paint.strokeAttributes || ''}/>`
+        return `<path class="schematic-arc schematic-shape-${paint.classSuffix}" d="${openShapePath(arcPath(primitive), paint)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linecap="round"${paint.strokeAttributes || ''}/>`
     }
     if (primitive.shapeType === 'bezier') {
-        return `<path class="schematic-bezier schematic-shape-${paint.classSuffix}" d="${bezierPath(primitive)}" fill="none" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linecap="round"${paint.strokeAttributes || ''}/>`
+        return `<path class="schematic-bezier schematic-shape-${paint.classSuffix}" d="${openShapePath(bezierPath(primitive), paint)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linecap="round"${paint.strokeAttributes || ''}/>`
     }
     return ''
 }
@@ -286,11 +287,14 @@ function strokePattern(style, strokeWidth) {
 }
 
 /**
- * Checks whether a primitive has closed geometry for fill drawing.
+ * Checks whether a primitive has an area for fill drawing.
  * @param {object} primitive Shape primitive.
  * @returns {boolean}
  */
 function canFillPrimitive(primitive) {
+    if (primitive?.shapeType === 'bezier') {
+        return KicadSchematicBezier.isFilled(primitive.fill)
+    }
     return ['rectangle', 'polygon', 'ellipse', 'arc'].includes(
         primitive?.shapeType
     )
@@ -388,13 +392,13 @@ function arcPath(arc) {
 }
 
 /**
- * Builds a paint-specific KiCad arc path.
- * @param {object} arc Arc primitive.
+ * Builds the paint-specific path of an arc or a curve. KiCad fills such a shape
+ * up to the straight line through its ends and leaves its stroke open there.
+ * @param {string} path Path along the shape.
  * @param {{ fill: string }} paint Paint attributes.
  * @returns {string}
  */
-function arcPaintPath(arc, paint) {
-    const path = arcPath(arc)
+function openShapePath(path, paint) {
     return paint.fill === 'none' ? path : `${path} Z`
 }
 

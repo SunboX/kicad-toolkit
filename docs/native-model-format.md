@@ -290,6 +290,12 @@ preserve authored KiCad style fields when present. Optional `strokeStyle`,
 RGBA colors; renderers fall back to theme colors when these fields are absent.
 KiCad stores a stroke without a color of its own as `(color 0 0 0 0)`, so that
 value leaves `strokeColor` absent and never means a transparent stroke.
+`fill` holds the KiCad fill type as stored, and `none` when the file names no
+type: `outline` fills with the color of the stroke, `background` with the body
+color, and `color` with `fillColor`. KiCad 10 adds `hatch`, `reverse_hatch`,
+and `cross_hatch`. Arcs and Bezier curves are filled up to the straight line
+through their ends, and their stroke stays open there. A Bezier curve with a
+hatch stays empty, because KiCad hatches closed shapes only.
 Schematic text boxes and table cells preserve frame geometry, margins, fill,
 font, text, and UUID metadata for deterministic SVG rendering.
 
@@ -325,7 +331,8 @@ side: the first one keeps its library coordinates, the others are moved along
 the KiCad pin grid. Coordinates stay y-up as in the library. Every port faces
 away from its symbol, and `display_pin_label` carries the text KiCad shows at
 the pin: its name, its number when the name is hidden or missing, or nothing.
-Hidden pins keep their ports without a drawn pin.
+Hidden pins keep their ports without a drawn pin. Bezier curves are drawn as
+curves, and the size of a symbol follows the curve, not its control points.
 
 Library table files emit a `library-table` root with `fileType:
 "fp_lib_table"` or `"sym_lib_table"`. Rows expose KiCad nickname, plugin type,

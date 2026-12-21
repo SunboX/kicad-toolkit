@@ -41,7 +41,11 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 - rectangles and circles retain center, size/radius, stroke, fill, dash, and
   component ownership;
 - unequal ellipses use 48 deterministic path points, while cubic Beziers use
-  24 segments;
+  24 segments, on sheets, in placed symbols, and in symbol library previews;
+- rectangles, circles, and paths state `is_filled` as `true` or `false`, also
+  when the KiCad file names no fill. The area of a filled Bezier ends at the
+  straight line through its ends. A Bezier with a hatch of KiCad 10 is not
+  filled, because KiCad hatches closed shapes only;
 - arcs retain canonical center/radius/angle/direction geometry;
 - polygons, rule areas, text boxes, tables, and standalone text retain their
   representable geometry and style;

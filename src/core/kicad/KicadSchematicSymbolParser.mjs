@@ -382,7 +382,9 @@ function parseSymbolBezier(node, index, ownerIndex, transform) {
         ),
         color: defaultInkColor,
         width: strokeWidth(node),
+        fill: fillType(node),
         ...KicadSchematicStyleParser.strokeFields(node),
+        ...KicadSchematicStyleParser.fillFields(node),
         ownerIndex,
         renderOrder: index
     }

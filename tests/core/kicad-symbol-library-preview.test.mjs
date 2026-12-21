@@ -28,7 +28,7 @@ function pin(number, name, at, extra = '') {
 /**
  * Builds one fake library symbol with a square body and a pin on every side.
  * @param {string} name Symbol name.
- * @param {{ options?: string, pins?: string, properties?: string }} [content] Symbol options, pins, and further properties.
+ * @param {{ options?: string, pins?: string, properties?: string, body?: string }} [content] Symbol options, pins, further properties, and another body.
  * @returns {string}
  */
 function symbol(name, content = {}) {
@@ -40,14 +40,16 @@ function symbol(name, content = {}) {
             pin('3', 'SOUTH', [0, -4, 90]),
             pin('4', 'NORTH', [0, 4, 270])
         ].join('\n')
+    const body =
+        content.body ??
+        `(rectangle (start -2 2) (end 2 -2)
+            (stroke (width 0) (type default)) (fill (type background)))`
     return `
         (symbol "${name}" ${content.options ?? ''}
             (property "Reference" "U" (at 0 6 0) ${EFFECTS})
             (property "Value" "${name}" (at 0 -6 0) ${EFFECTS})
             ${content.properties ?? ''}
-            (symbol "${name}_0_1"
-                (rectangle (start -2 2) (end 2 -2)
-                    (stroke (width 0) (type default)) (fill (type background))))
+            (symbol "${name}_0_1" ${body})
             (symbol "${name}_1_1" ${pins}))`
 }
 
@@ -295,6 +297,55 @@ test('every symbol of a library keeps its own shape', () => {
     }
 
     assert.deepEqual(shape(shared), shape(single))
+})
+
+test('library preview draws curves where KiCad draws them', () => {
+    const curve = (fill) =>
+        ofType(
+            preview(
+                symbol('PART', {
+                    pins: pin('1', 'NORTH', [0, 6, 270]),
+                    body: `(bezier
+                        (pts (xy -4 0) (xy -4 4) (xy 4 4) (xy 4 0))
+                        (stroke (width 0.2) (type default)) ${fill})`
+                })
+            ),
+            'schematic_path'
+        )[0]
+    const { points, stroke_width } = curve('')
+
+    assert.deepEqual(points[0], { x: -4, y: 0 })
+    assert.deepEqual(points[(points.length - 1) / 2], { x: 0, y: 3 })
+    assert.deepEqual(points.at(-1), { x: 4, y: 0 })
+    assert.equal(stroke_width, 0.2)
+
+    assert.equal(curve('').is_filled, false)
+    assert.equal(curve('(fill (type none))').is_filled, false)
+    assert.equal(curve('(fill (type outline))').is_filled, true)
+    assert.equal(curve('(fill (type background))').is_filled, true)
+    assert.equal(
+        curve('(fill (type color) (color 40 160 60 1))').is_filled,
+        true
+    )
+    assert.equal(
+        curve('(fill (type hatch) (color 40 160 60 1))').is_filled,
+        false
+    )
+})
+
+test('a library symbol ends at its curve, not at the control points', () => {
+    const rows = preview(
+        symbol('PART', {
+            pins: pin('1', 'NORTH', [0, 5, 270]),
+            body: `(bezier
+                (pts (xy -4 0) (xy -4 4) (xy 4 4) (xy 4 0))
+                (stroke (width 0) (type default)) (fill (type background)))`
+        })
+    )
+    const [port] = ofType(rows, 'schematic_port')
+
+    assert.equal(port.side_of_component, 'top')
+    assert.equal(port.distance_from_component_edge, 2)
 })
 
 test('library pins survive the way through CircuitJSON and back to KiCad', () => {
