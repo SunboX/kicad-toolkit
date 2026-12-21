@@ -16,6 +16,7 @@ import {
 import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
 import { KicadAsyncInputOwnership } from './KicadAsyncInputOwnership.mjs'
 import { KicadProjectArchive } from './KicadProjectArchive.mjs'
+import { KicadSharedSuffix } from './KicadSharedSuffix.mjs'
 import { KicadWorkerClient } from './KicadWorkerClient.mjs'
 import { Parser } from './Parser.mjs'
 import { ParserInput } from './ParserInput.mjs'
@@ -155,7 +156,7 @@ export class ProjectLoader {
             },
             progress
         )
-        const state = ProjectLoader.#buildState()
+        const state = ProjectLoader.#buildState(classified)
         for (let index = 0; index < classified.candidates.length; index += 1) {
             await ProjectLoader.#yieldTurn()
             ProjectLoader.#assertNotCancelled(normalized.signal)
@@ -201,14 +202,37 @@ export class ProjectLoader {
                 decodeAssets: 'none',
                 extensions: 'none'
             })
-            const snapshot = ProjectLoader.#snapshotEntries(
-                entries,
+            const descriptors = ProjectLoader.#entryArray(entries)
+            const count = descriptors.length.value
+            ProjectLoader.#assertLimit(
+                'maxEntries',
                 options.archiveLimits.maxEntries,
-                options.decodeAssets
+                count
             )
-            return (
-                ProjectLoader.#classify(snapshot, options).candidates.length > 0
-            )
+            const prepared = []
+            for (let index = 0; index < count; index += 1) {
+                const fields = ParserInput.plainFields(
+                    descriptors[String(index)].value,
+                    'KiCad project entry must be a plain object.'
+                )
+                if (!ParserInput.isData(fields.data)) return false
+                ToolkitAsset.prepareAll(
+                    fields.assets === undefined ? [] : fields.assets,
+                    { mode: options.decodeAssets }
+                )
+                prepared.push({
+                    name: ArchiveEntryPath.normalize(
+                        ParserInput.fileName(fields.name)
+                    ),
+                    bytes: fields.data
+                })
+            }
+            ArchiveEntryPath.unique(prepared.map((entry) => entry.name))
+            return KicadProjectArchive.expand(
+                prepared,
+                options.archiveLimits,
+                0
+            ).entries.some(ProjectLoader.#isDocument)
         } catch {
             return false
         }
@@ -335,12 +359,9 @@ export class ProjectLoader {
             options.archiveLimits.maxEntries,
             count
         )
-        const expanded = []
+        const prepared = []
         const attachedAssets = []
-        const originalNames = []
         let totalBytes = 0
-        let expandedBytes = 0
-        let archiveExpanded = false
         for (let index = 0; index < count; index += 1) {
             const entry = descriptors[String(index)].value
             const fields = ParserInput.plainFields(
@@ -348,7 +369,6 @@ export class ProjectLoader {
                 'KiCad project entry must be a plain object.'
             )
             const name = ArchiveEntryPath.normalize(fields.name)
-            originalNames.push(name)
             if (!ParserInput.isData(fields.data)) {
                 throw ProjectLoader.#inputError(
                     new TypeError('KiCad project entry data is invalid.'),
@@ -411,55 +431,22 @@ export class ProjectLoader {
                 name
             )
             attachedAssets.push(...assets)
-            if (/\.zip$/iu.test(name)) {
-                archiveExpanded = true
-                for (const member of KicadProjectArchive.expand(
-                    name,
-                    bytes,
-                    options.archiveLimits,
-                    {
-                        baseEntryCount: expanded.length,
-                        baseTotalBytes: totalBytes
-                    }
-                )) {
-                    totalBytes += member.bytes.byteLength
-                    expandedBytes += member.bytes.byteLength
-                    ProjectLoader.#assertLimit(
-                        'maxTotalBytes',
-                        options.archiveLimits.maxTotalBytes,
-                        totalBytes,
-                        member.name
-                    )
-                    expanded.push(member)
-                }
-            } else {
-                expanded.push({
-                    name,
-                    bytes,
-                    assets,
-                    archiveDepth: 0
-                })
-            }
+            prepared.push({ name, bytes })
         }
-        ProjectLoader.#assertLimit(
-            'maxEntries',
-            options.archiveLimits.maxEntries,
-            expanded.length
+        const originalNames = ArchiveEntryPath.unique(
+            prepared.map((entry) => entry.name)
         )
-        const names = ArchiveEntryPath.unique(
-            expanded.map((entry) => entry.name)
+        const { entries: expanded, ...expansion } = KicadProjectArchive.expand(
+            prepared,
+            options.archiveLimits,
+            totalBytes
         )
-        for (let index = 0; index < names.length; index += 1) {
-            expanded[index].name = names[index]
-        }
-        const candidates = expanded.filter((entry) =>
-            Parser.supports({ fileName: entry.name, data: entry.bytes })
-        )
+        const candidates = expanded.filter(ProjectLoader.#isDocument)
         if (!candidates.length) {
-            throw ProjectLoader.#error(
-                'KiCad project contains no supported document entries.',
-                'ERR_FORMAT_UNSUPPORTED',
-                'unsupported'
+            throw ProjectLoader.#nothingToLoad(
+                expanded,
+                expansion.failures,
+                options.archiveLimits
             )
         }
         const projectEntries = expanded.filter((entry) =>
@@ -473,17 +460,81 @@ export class ProjectLoader {
             candidates,
             projectEntries,
             companions: expanded.filter((entry) => !consumed.has(entry)),
-            entryNames: names,
+            entryNames: expanded.map((entry) => entry.name),
             attachedAssets,
             totalBytes,
-            expandedBytes,
-            archiveExpanded
+            ...expansion
         }
+    }
+
+    /**
+     * Returns whether one entry is a KiCad document. A suffix that KiCad shares
+     * with other programs counts only when the file begins like that of KiCad.
+     * @param {object} entry Project entry.
+     * @returns {boolean} Whether the entry is loaded.
+     */
+    static #isDocument(entry) {
+        const shared = KicadSharedSuffix.has(ParserInput.suffix(entry.name))
+        return Parser.supports({
+            fileName: entry.name,
+            data: shared
+                ? KicadProjectArchive.start(
+                      entry,
+                      KicadSharedSuffix.sampleLength
+                  )
+                : ''
+        })
+    }
+
+    /**
+     * Explains why a project holds nothing to load. An archive that could not
+     * be read or opened is the reason before a missing document is.
+     * @param {object[]} entries Expanded entries.
+     * @param {ToolkitError[]} failures Reasons of unreadable archives.
+     * @param {Record<string, number>} limits Archive limits.
+     * @returns {ToolkitError} Typed failure.
+     */
+    static #nothingToLoad(entries, failures, limits) {
+        if (failures.length) {
+            const { message, ...fields } = failures[0].toJSON()
+            const diagnostics = failures.map((error) =>
+                ProjectLoader.#failure(error, error.source)
+            )
+            return new ToolkitError(message, {
+                ...fields,
+                details: { ...fields.details, diagnostics }
+            })
+        }
+        return (
+            KicadProjectArchive.closedArchive(entries, limits) ||
+            ProjectLoader.#error(
+                'KiCad project contains no supported document entries.',
+                'ERR_FORMAT_UNSUPPORTED',
+                'unsupported'
+            )
+        )
+    }
+
+    /**
+     * Describes why one file of the project could not be read.
+     * @param {ToolkitError} error Typed failure.
+     * @param {string} source File name.
+     * @param {'error' | 'warning'} [severity] Diagnostic severity.
+     * @returns {object} Diagnostic row.
+     */
+    static #failure(error, source, severity = 'error') {
+        return ToolkitDiagnostic.create({
+            code: error.code,
+            severity,
+            message: error.message,
+            source,
+            details: { category: error.category, format: error.format }
+        })
     }
 
     /** @param {object} classified Classified entries. @param {object} options Options. @param {unknown} sourceReference Source. @returns {object} Project. */
     static #build(classified, options, sourceReference) {
-        const state = ProjectLoader.#buildState()
+        const state = ProjectLoader.#buildState(classified)
         for (const entry of classified.candidates) {
             ProjectLoader.#assertNotCancelled(options.signal)
             ProjectLoader.#parseCandidate(
@@ -498,21 +549,25 @@ export class ProjectLoader {
     }
 
     /**
-     * Creates mutable state shared by sync and incremental loading.
+     * Creates mutable state shared by sync and incremental loading. It starts
+     * with the archives that could not be read.
+     * @param {object} classified Classified entries.
      * @returns {{ documents: object[], diagnostics: object[], failureCount: number, successfulCandidateCount: number }} Build state.
      */
-    static #buildState() {
+    static #buildState({ failures }) {
         return {
             documents: [],
-            diagnostics: [],
-            failureCount: 0,
+            diagnostics: failures.map((error) =>
+                ProjectLoader.#failure(error, error.source)
+            ),
+            failureCount: failures.length,
             successfulCandidateCount: 0
         }
     }
 
     /**
      * Parses one candidate with deterministic partial-success behavior.
-     * @param {{ name: string, bytes: Uint8Array }} entry Candidate entry.
+     * @param {object} entry Candidate entry.
      * @param {object} classified Classified entries.
      * @param {object} options Options.
      * @param {unknown} sourceReference Original caller entries.
@@ -527,7 +582,7 @@ export class ProjectLoader {
                     entry.name,
                     options,
                     sourceReference,
-                    entry.bytes,
+                    KicadProjectArchive.read(entry),
                     ProjectLoader.#modelAssetNames(classified),
                     ProjectLoader.#projectRoot(
                         entry.name,
@@ -540,18 +595,11 @@ export class ProjectLoader {
             state.successfulCandidateCount += 1
         } catch (error) {
             state.failureCount += 1
-            const normalized = ProjectLoader.#loadError(error, entry.name)
             state.diagnostics.push(
-                ToolkitDiagnostic.create({
-                    code: normalized.code,
-                    severity: 'error',
-                    message: normalized.message,
-                    source: entry.name,
-                    details: {
-                        category: normalized.category,
-                        format: normalized.format
-                    }
-                })
+                ProjectLoader.#failure(
+                    ProjectLoader.#loadError(error, entry.name),
+                    entry.name
+                )
             )
         }
     }
@@ -565,20 +613,12 @@ export class ProjectLoader {
      */
     static #finish(classified, options, state) {
         if (!state.successfulCandidateCount) {
-            throw ProjectLoader.#error(
-                'KiCad project could not parse any supported document entries.',
-                'ERR_KICAD_PROJECT',
-                'parse',
-                '',
-                { failureCount: state.failureCount }
-            )
+            throw ProjectLoader.#nothingLoaded(state)
         }
         const companionAssets = ToolkitAsset.prepareAll(
-            classified.companions.map((entry) => ({
-                name: entry.name,
-                data: entry.bytes,
-                kind: 'companion'
-            })),
+            classified.companions.map((entry) =>
+                ProjectLoader.#companion(entry, options.decodeAssets, state)
+            ),
             { mode: options.decodeAssets }
         )
         const assets = [...classified.attachedAssets, ...companionAssets]
@@ -617,6 +657,49 @@ export class ProjectLoader {
                 byteLength: classified.totalBytes
             }
         })
+    }
+
+    /**
+     * Explains why not one document opened, with a row for every file.
+     * @param {{ diagnostics: object[], failureCount: number }} state Build state.
+     * @returns {ToolkitError} Typed failure.
+     */
+    static #nothingLoaded({ diagnostics, failureCount }) {
+        const damaged = diagnostics.every(
+            (row) => row.code === 'ERR_ARCHIVE_INVALID'
+        )
+        return ProjectLoader.#error(
+            damaged
+                ? diagnostics[0].message
+                : 'KiCad project could not parse any supported document entries.',
+            damaged ? 'ERR_ARCHIVE_INVALID' : 'ERR_KICAD_PROJECT',
+            damaged ? 'validation' : 'parse',
+            damaged ? diagnostics[0].source : '',
+            { failureCount, diagnostics }
+        )
+    }
+
+    /**
+     * Describes one entry that is no document. Its bytes are only unpacked when
+     * they are asked for, and a damaged one costs no document.
+     * @param {object} entry Companion entry.
+     * @param {'none' | 'metadata' | 'full'} mode Decode mode.
+     * @param {{ diagnostics: object[] }} state Build state.
+     * @returns {object} Asset fields.
+     */
+    static #companion(entry, mode, state) {
+        const asset = { name: entry.name, kind: 'companion' }
+        if (!entry.packed) return { ...asset, data: entry.bytes }
+        const byteLength = entry.packed.member.uncompressedSize
+        if (mode !== 'full') return { ...asset, data: null, byteLength }
+        try {
+            return { ...asset, data: KicadProjectArchive.read(entry) }
+        } catch (error) {
+            state.diagnostics.push(
+                ProjectLoader.#failure(error, entry.name, 'warning')
+            )
+            return { ...asset, data: null, byteLength }
+        }
     }
 
     /** @param {object} classified Classified entries. @returns {string[]} Exact model asset names. */

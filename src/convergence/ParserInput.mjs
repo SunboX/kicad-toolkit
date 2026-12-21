@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSharedSuffix } from './KicadSharedSuffix.mjs'
+
 const ASSET_MODES = new Set(['none', 'metadata', 'full'])
 const EXTENSION_MODES = new Set(['none', 'metadata', 'canonical', 'full'])
 const RETAIN_SOURCE_MODES = new Set(['none', 'reference'])
@@ -24,7 +26,7 @@ const TYPED_ARRAY_LENGTH = Object.getOwnPropertyDescriptor(
 )?.get
 const UINT8_ARRAY_SET = Uint8Array.prototype.set
 const SUFFIXES =
-    /(?:\.kicad_(?:pcb|sch|mod|sym|jobset|dru|wks)|(?:^|\/)(?:fp|sym)-lib-table|\.(?:net|cmp|lib|dcm|mod))$/iu
+    /(?:\.kicad_(?:pcb|sch|mod|sym|jobset|dru|wks)|(?:^|\/)(?:fp|sym)-lib-table)$/iu
 
 /** Normalizes source-neutral parser requests for the KiCad adapter. */
 export class ParserInput {
@@ -100,10 +102,15 @@ export class ParserInput {
                 input,
                 'KiCad parser input must be a plain object.'
             )
-            return (
-                ParserInput.isData(fields.data) &&
-                SUFFIXES.test(ParserInput.fileName(fields.fileName))
-            )
+            if (!ParserInput.isData(fields.data)) return false
+            const name = ParserInput.fileName(fields.fileName)
+            const suffix = ParserInput.suffix(name)
+            return KicadSharedSuffix.has(suffix)
+                ? KicadSharedSuffix.matches(
+                      suffix,
+                      ParserInput.#sample(fields.data)
+                  )
+                : SUFFIXES.test(name)
         } catch {
             return false
         }
@@ -151,6 +158,23 @@ export class ParserInput {
         const range = ParserInput.#binaryRange(data)
         if (range) return ParserInput.#copyRange(range)
         throw new TypeError('Unsupported KiCad parser data.')
+    }
+
+    /**
+     * Reads the start of a file as text without copying the rest.
+     * @param {string | ArrayBuffer | Uint8Array} data Data.
+     * @returns {string} Start of the text.
+     */
+    static #sample(data) {
+        const length = KicadSharedSuffix.sampleLength
+        if (typeof data === 'string') return data.slice(0, length)
+        const range = ParserInput.#binaryRange(data)
+        return new TextDecoder().decode(
+            ParserInput.#copyRange({
+                ...range,
+                byteLength: Math.min(range.byteLength, length)
+            })
+        )
     }
 
     /** @param {unknown} value Candidate. @returns {boolean} Data support. */

@@ -31,6 +31,10 @@ The tests cover:
   `.kicad_pcb` entrypoints
 - KiCad project ZIP expansion, project summary recovery, hierarchical sheet
   diagnostics, companion asset discovery, and direct board loading
+- Projects in ZIP archives against the same project as a folder, damaged files
+  and unreadable archives beside readable ones, archives inside archives, and
+  files of other programs with the suffixes `.net`, `.cmp`, `.lib`, `.dcm`,
+  and `.mod`
 - PCB layer side resolution, net recovery, footprint transforms, pad detail,
   padstack metadata, copper segments, routed arcs, vias, zones, board outlines,
   BOM rows, and normalized model schema ids

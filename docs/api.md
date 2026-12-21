@@ -75,7 +75,10 @@ transfers exact transferable buffers.
 
 The parser supports native `.kicad_sch`, `.kicad_pcb`, `.kicad_mod`,
 `.kicad_sym`, `.kicad_jobset`, `.kicad_dru`, `.kicad_wks`, `.net`, `.cmp`,
-legacy `.lib`/`.dcm`/`.mod`, `fp-lib-table`, and `sym-lib-table` inputs.
+legacy `.lib`/`.dcm`/`.mod`, `fp-lib-table`, and `sym-lib-table` inputs. Other
+programs use `.net`, `.cmp`, `.lib`, `.dcm`, and `.mod` as well, so
+`Parser.supports()` and the project loader take such a file only when it begins
+like one of KiCad.
 
 ### Retained native model
 
@@ -123,17 +126,32 @@ const project = await ProjectLoader.loadAsync([
 ```
 
 `ProjectLoader.load()`, `loadAsync()`, `tryLoad()`, and `supports()` accept
-dense `{ name, data, assets? }` entry arrays. A single ZIP blob is expanded
-internally; callers do not need an app adapter. Member paths, entry counts,
-expanded bytes, per-entry bytes, nesting, and compression ratio are bounded by
-the common `archiveLimits` option. Supported entries become canonical document
-envelopes; companion files become assets according to `decodeAssets`. ZIP
-metadata is preflighted before inflation and every extracted member is checked
-against its declared size and CRC32. Async loading snapshots names, exact byte
-windows, assets, and options before progress delivery. Candidates parse
-independently: successful documents remain in the project, failed candidates
-emit deterministic diagnostics, and `statistics.failureCount` counts only
-those parse failures.
+dense `{ name, data, assets? }` entry arrays. ZIP blobs are expanded
+internally; callers do not need an app adapter. The files of an archive take
+its place under `<archive name without .zip>/<path in the archive>`. Member
+paths, entry counts, expanded bytes, per-entry bytes, nesting, and compression
+ratio are bounded by the common `archiveLimits` option. Supported entries
+become canonical document envelopes; companion files become assets according to
+`decodeAssets`. ZIP metadata is preflighted before inflation and every
+extracted member is checked against its declared size and CRC32. Async loading
+snapshots names, exact byte windows, assets, and options before progress
+delivery. Candidates parse independently: successful documents remain in the
+project, failed candidates emit deterministic diagnostics, and
+`statistics.failureCount` counts those parse failures and the archives that
+could not be read.
+
+- A document that is damaged in its archive gives an `ERR_ARCHIVE_INVALID`
+  diagnostic whose `source` names it. A damaged companion gives a warning and
+  keeps `data: null`.
+- An archive that cannot be read is reported under its own name and stays a
+  companion while the other entries open.
+- An archive inside an archive stays a closed companion. An archive that holds
+  nothing but further archives fails with `ERR_ARCHIVE_LIMIT_EXCEEDED` and
+  `details.limit` `maxArchiveDepth`.
+- Where the unpacked copy of an archive lies beside it, the unpacked file is
+  used. Hidden files and folders and `__MACOSX` are left out.
+- When nothing opens, `details.diagnostics` of the error lists every file and
+  archive with its reason.
 
 The worker path accepts the same public entries without sender-only accounting
 fields. Asset byte lengths are derived inside the receiving worker, so

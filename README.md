@@ -117,7 +117,8 @@ explicit extension subpaths. See the [migration guide](docs/migration.md).
   `.cmp`, legacy `.lib`/`.dcm`/`.mod`, and KiCad library/design-block manifests
 - Load browser `File` objects or named byte entries from KiCad board files and
   project ZIP archives with central-directory preflight, path/depth/size/ratio
-  limits, and extracted CRC32 verification
+  limits, and extracted CRC32 verification. A damaged file or an unreadable
+  archive is reported and does not cost the other documents
 - Recover schematic symbols, sheet symbols, labels, nets, graphical items,
   embedded schematic metadata, board outlines, declared board layers, setup and
   plot metadata, footprints, legacy module footprints, pads, copper segments,
@@ -192,7 +193,7 @@ const sceneDescription = PcbScene3dBuilder.build(context)
 console.log(document.model, schematicMarkup, pcbMarkup, hits, components.items)
 ```
 
-Load app-shaped project entries or one ZIP blob directly:
+Load app-shaped project entries or ZIP blobs directly:
 
 ```js
 import { ProjectLoader } from 'kicad-toolkit/project'

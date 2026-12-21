@@ -18,7 +18,9 @@ available through explicit extensions.
   limits, assets, and capability discovery
 - Shared CircuitJSON rendering, interaction, query, manufacturing, simulation,
   and 3D scene services
-- Dense `{ name, data }` project entries and bounded internal ZIP expansion
+- Dense `{ name, data }` project entries and bounded internal ZIP expansion,
+  one archive level deep and without losing readable documents to a damaged
+  file
 - Complete 1.0.29 native API preservation under `/extensions`
 - `.kicad_sch`, `.kicad_pcb`, `.kicad_mod`, `.kicad_sym`,
   `.kicad_jobset`, `.kicad_dru`, `.kicad_wks`, `.net`, `.cmp`, legacy
