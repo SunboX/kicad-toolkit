@@ -42,6 +42,30 @@ test('SExpressionParser decodes KiCad quoted string escapes', () => {
     assert.equal(parsed[3], 'empty-hexxZ')
 })
 
+test('SExpressionParser keeps quoted texts that read like numbers', () => {
+    const parsed = SExpressionParser.parse(
+        '(root "0603" 0603 "1.0" 1.0 "1e3" "0x10" "-5" "12345678901234567890")'
+    )
+
+    assert.deepEqual(parsed, [
+        'root',
+        '0603',
+        603,
+        '1.0',
+        1,
+        '1e3',
+        '0x10',
+        '-5',
+        '12345678901234567890'
+    ])
+})
+
+test('SExpressionParser keeps quoted brackets inside their list', () => {
+    const parsed = SExpressionParser.parse('(root (name "(") (name ")") end)')
+
+    assert.deepEqual(parsed, ['root', ['name', '('], ['name', ')'], 'end'])
+})
+
 test('SExpressionParser tokenizes KiCad bar tokens separately', () => {
     const parsed = SExpressionParser.parse('(root A|B | C)')
 

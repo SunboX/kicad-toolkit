@@ -25,8 +25,7 @@ export class SExpressionParser {
      * @returns {Array}
      */
     static parse(source) {
-        const tokens = SExpressionParser.tokenize(source)
-        return SExpressionParser.#parseTokens(tokens)
+        return SExpressionParser.#parseTokens(SExpressionParser.#scan(source))
     }
 
     /**
@@ -46,30 +45,35 @@ export class SExpressionParser {
      * }}
      */
     static parseWithMetadata(source) {
-        const tokens = SExpressionParser.tokenize(source)
-        const root = SExpressionParser.#parseTokens(tokens)
+        const scanned = SExpressionParser.#scan(source)
+        const root = SExpressionParser.#parseTokens(scanned)
 
         return {
             root,
             metadata: {
                 ...SExpressionTree.describe(root),
-                tokenCount: tokens.length
+                tokenCount: scanned.tokens.length
             }
         }
     }
 
     /**
      * Builds one S-expression root from tokenized source.
-     * @param {string[]} tokens Token stream.
+     * @param {{ tokens: string[], texts: number[] }} scanned Token stream and the ascending positions of quoted texts.
      * @returns {Array}
      */
-    static #parseTokens(tokens) {
+    static #parseTokens({ tokens, texts }) {
         const roots = []
         const stack = []
         let current = null
+        let nextText = 0
 
-        for (const token of tokens) {
-            if (token === '(') {
+        for (let position = 0; position < tokens.length; position += 1) {
+            const token = tokens[position]
+            const isText = position === texts[nextText]
+            if (isText) nextText += 1
+
+            if (token === '(' && !isText) {
                 const nextList = []
                 if (current) {
                     current.push(nextList)
@@ -81,7 +85,7 @@ export class SExpressionParser {
                 continue
             }
 
-            if (token === ')') {
+            if (token === ')' && !isText) {
                 if (!current) {
                     throw new Error('Unexpected closing parenthesis')
                 }
@@ -92,7 +96,9 @@ export class SExpressionParser {
             if (!current) {
                 throw new Error('Atom found outside list: ' + token)
             }
-            current.push(SExpressionParser.normalizeToken(token))
+            current.push(
+                isText ? token : SExpressionParser.normalizeToken(token)
+            )
         }
 
         if (current || stack.length > 0) {
@@ -112,8 +118,20 @@ export class SExpressionParser {
      * @returns {string[]}
      */
     static tokenize(source) {
+        return SExpressionParser.#scan(source).tokens
+    }
+
+    /**
+     * Tokenizes source and notes where quoted texts stand that could read as a
+     * bracket or a number without their quotes. KiCad quotes texts and never
+     * numbers, so `"0603"` is a text and `0603` is a number.
+     * @param {string} source
+     * @returns {{ tokens: string[], texts: number[] }}
+     */
+    static #scan(source) {
         const text = String(source || '')
         const tokens = []
+        const texts = []
         let index = 0
 
         while (index < text.length) {
@@ -141,6 +159,9 @@ export class SExpressionParser {
 
             if (char === '"') {
                 const parsed = SExpressionParser.readString(text, index)
+                // Brackets, signs, the decimal point, and digits lie in this range.
+                const first = parsed.value.charCodeAt(0)
+                if (first >= 40 && first <= 57) texts.push(tokens.length)
                 tokens.push(parsed.value)
                 index = parsed.nextIndex
                 continue
@@ -151,7 +172,7 @@ export class SExpressionParser {
             index = parsed.nextIndex
         }
 
-        return tokens
+        return { tokens, texts }
     }
 
     /**
