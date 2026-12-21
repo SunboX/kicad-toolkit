@@ -148,24 +148,49 @@ Project exports derive `.kicad_pro` net classes from board defaults plus
 generic `source_net` rule fields such as trace width, clearance, and via
 dimensions. Source component supplier part numbers are emitted as default
 footprint properties unless explicit KiCad metadata overrides them.
-Custom schematic symbol rows, including rows referenced through
-component-linked graphics, can provide symbol names, graphic primitives, filled
-paths, arcs, display pin labels, and port-facing direction for generated KiCad
-symbol libraries. Ports can also provide `sch_stem_length`, `schStemLength`, or
-`stem_length` to add symbol-local stem graphics from the pin anchor toward the
-symbol body. Component-scoped schematic artwork overlays generated symbol bodies
-without replacing generated pins. Standalone schematic page graphics and
-`schematic_section` rows are emitted as non-electrical graphical items, while
-wire rows and `schematic_trace.edges` remain electrical wires with exported trace
-junctions. Schematic trace endpoints connected through source traces are snapped
-to the exported KiCad pin anchors when they are close enough to avoid off-grid
-raw coordinates disconnecting wires from generated or custom symbols. Exported
-schematics include deterministic `symbol_instances` paths that point back to the
-placed symbol UUIDs and preserve reference, unit, value, and footprint
-information for round trips.
-KiCad-specific metadata on source, PCB, and label rows can override generated
-symbol and footprint names, pass properties, symbol placement flags, pin
-name/number display, embedded-font flags, and footprint attributes through,
+
+The symbol of a part is what the schematic draws of it: its rectangles, lines,
+circles, arcs, paths, and texts with their fills, line types, and alignment, and
+its ports with their place, direction, and length. The symbol keeps its origin,
+and parts with the same drawing share one library symbol. Every unit of a part
+gets a body of its own. A symbol without any drawn port gets a box with its pins
+on the left. Pins keep their numbers, also ones such as `A3` in the
+`port_hints` of their source port, and a pin without a number has none in KiCad
+either. Only the pins of a box that stands in for a missing drawing get free
+numbers, as the pads of its footprint do. Ports can also provide
+`sch_stem_length`, `schStemLength`, or `stem_length` to add symbol-local stem
+graphics from the pin anchor toward the symbol body.
+
+Sheets stand upright whether `y` counts down or up in the rows, as
+[Direction and unit](model-format.md#direction-and-unit) describes, and keep
+their coordinates.
+`schematic_trace` rows are the wires of a document. Their ends reach the pins
+that their source trace connects, also when they miss them by rounding, and a
+wire that ends on another one gets the junction that KiCad needs. A document
+without any `schematic_trace` has its wires as `schematic_line` rows, unless a
+row is marked as drawing by `is_page_graphic`, `is_graphic`, `is_decoration`,
+`is_electrical: false`, a section, or a role such as `annotation`. Every other
+line, page graphic, text, and `schematic_section` is a non-electrical item. A
+wire takes the width of its trace, or of the line that draws it.
+
+KiCad connects what touches and what carries the same name. Parts of a net that
+do neither get hidden power symbols with the name of the net, so the netlist of
+KiCad is the one of the rows. Nets with the same name but different ids get
+different names. A net that is only named in the rows and has no label keeps the
+name that KiCad gives it.
+A `schematic_net_label` becomes a KiCad label where it touches its net. Its kind
+comes from `label_type`, its shape from `label_shape`, and its direction from
+`facing_direction`, or else from the place it is attached at. One beside its net
+becomes a power symbol, as does one with a `symbol_name` and one whose
+`schematic_net_label_id` other rows name as the owner of their drawing.
+A source port with `do_not_connect: true` gets the cross of an open pin.
+Exported schematics include deterministic `symbol_instances` paths that point
+back to the placed symbol UUIDs and preserve reference, unit, value, and
+footprint information for round trips.
+
+KiCad-specific metadata on source, schematic, PCB, and label rows can override
+generated symbol and footprint names, pass properties, symbol placement flags,
+pin name/number display, embedded-font flags, and footprint attributes through,
 attach explicit model nodes, emit local, global, or hierarchical labels with
 explicit rotation, place power-symbol labels, and add symbol search metadata
 such as keywords and footprint filters. The
@@ -205,7 +230,8 @@ Project exports can opt into schematic coordinate normalization with
 electrical wires, labels, page graphics, junctions, and symbol-local generated
 or custom geometry. Defaults remain passthrough with a factor of `1`.
 `schematicCenterOnPage: true` additionally translates scaled schematic content
-to the center of the selected KiCad paper size. Paper selection uses scaled
+to the center of the selected KiCad paper size, in whole steps of the 1.27 mm
+grid that pins and wires of KiCad meet on. Paper selection uses scaled
 content bounds, while library-only exports can use `schematicScaleFactor` to
 scale reusable symbol geometry without page centering.
 

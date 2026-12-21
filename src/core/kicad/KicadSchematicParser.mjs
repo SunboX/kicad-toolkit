@@ -10,6 +10,7 @@ import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSchematicNetBuilder } from './KicadSchematicNetBuilder.mjs'
 import { KicadSchematicSymbolParser } from './KicadSchematicSymbolParser.mjs'
 import { KicadSchematicSymbolTextBuilder } from './KicadSchematicSymbolTextBuilder.mjs'
+import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SchematicSidecarBuilder } from './SchematicSidecarBuilder.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
@@ -620,6 +621,7 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         description: value,
         footprint,
         properties: partProperties(properties),
+        settings: KicadSymbolSettings.ofPlacedSymbol(node, librarySymbol),
         unit,
         convert,
         mirror,

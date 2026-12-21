@@ -3,6 +3,7 @@
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadProjectMetadata.mjs'
+import { CircuitJsonKicadProjectSchematicAxis as SchematicAxis } from './CircuitJsonKicadProjectSchematicAxis.mjs'
 import { CircuitJsonKicadProjectSchematicSymbolBuilder as SchematicSymbolBuilder } from './CircuitJsonKicadProjectSchematicSymbolBuilder.mjs'
 import { CircuitJsonKicadProjectPcbPadBuilder as PadBuilder } from './CircuitJsonKicadProjectPcbPadBuilder.mjs'
 import { CircuitJsonKicadProjectModelRouting as ModelRouting } from './CircuitJsonKicadProjectModelRouting.mjs'
@@ -112,7 +113,12 @@ export class CircuitJsonKicadProjectContext {
             schematicScaleFactor:
                 CircuitJsonKicadProjectContext.schematicScaleFactor(options),
             schematicCenterOnPage:
-                CircuitJsonKicadProjectContext.schematicCenterOnPage(options)
+                CircuitJsonKicadProjectContext.schematicCenterOnPage(options),
+            schematicYAxis: SchematicAxis.direction(elements),
+            // The rows of a KiCad sheet hold the points of its file.
+            schematicOutlinesAsStated: /^kicad$/iu.test(
+                Utils.softwareName(elements)
+            )
         }
     }
 
@@ -337,6 +343,7 @@ export class CircuitJsonKicadProjectContext {
             )
         ])
 
+        const findSymbol = SchematicSymbolBuilder.symbolFinder(elements)
         return Array.from(sourceIds)
             .filter(Boolean)
             .map((sourceId) =>
@@ -345,7 +352,7 @@ export class CircuitJsonKicadProjectContext {
                     sourceComponents,
                     pcbComponents,
                     schematicComponents,
-                    elements
+                    findSymbol
                 )
             )
             .sort((left, right) => left.sourceId.localeCompare(right.sourceId))
@@ -357,7 +364,7 @@ export class CircuitJsonKicadProjectContext {
      * @param {Map<string, object>} sourceComponents Source components.
      * @param {object[]} pcbComponents PCB components.
      * @param {object[]} schematicComponents Schematic components.
-     * @param {object[]} elements CircuitJSON elements.
+     * @param {(schematicComponent: object | null) => object | null} findSymbol Finds the symbol of a component.
      * @returns {object}
      */
     static componentRow(
@@ -365,7 +372,7 @@ export class CircuitJsonKicadProjectContext {
         sourceComponents,
         pcbComponents,
         schematicComponents,
-        elements
+        findSymbol
     ) {
         const sourceComponent = sourceComponents.get(sourceId) || {}
         const pcbComponent =
@@ -378,10 +385,7 @@ export class CircuitJsonKicadProjectContext {
                 Utils.text(component.source_component_id) === sourceId
         )
         const schematicComponent = drawnComponents[0] || null
-        const schematicSymbol = SchematicSymbolBuilder.symbolFor(
-            elements,
-            schematicComponent
-        )
+        const schematicSymbol = findSymbol(schematicComponent)
         const name = Utils.safeName(
             sourceComponent.name ||
                 sourceComponent.reference ||
@@ -391,6 +395,18 @@ export class CircuitJsonKicadProjectContext {
                 sourceId
         )
         const symbolName = Utils.safeName(schematicSymbol?.name || name)
+        const statedReference = Metadata.symbolProperties({
+            sourceComponent,
+            schematicComponent,
+            schematicSymbol
+        }).find((property) => property.name === 'Reference')?.value
+        // A part with the name of its symbol is an entry of a library, which
+        // has a reference of its own instead of a number.
+        const libraryReference =
+            schematicSymbol?.name &&
+            schematicSymbol.name === sourceComponent.name
+                ? statedReference
+                : undefined
 
         return {
             sourceId,
@@ -409,8 +425,13 @@ export class CircuitJsonKicadProjectContext {
             ],
             schematicSymbol,
             reference:
-                CircuitJsonKicadProjectContext.reference(sourceComponent),
+                libraryReference ??
+                CircuitJsonKicadProjectContext.reference(
+                    sourceComponent,
+                    statedReference
+                ),
             referenceDesignator:
+                libraryReference ??
                 CircuitJsonKicadProjectContext.referenceDesignator(
                     sourceComponent,
                     name
@@ -590,14 +611,16 @@ export class CircuitJsonKicadProjectContext {
     /**
      * Resolves one source component reference prefix.
      * @param {object} sourceComponent Source component.
+     * @param {string} [stated] Reference that the metadata of the symbol states.
      * @returns {string}
      */
-    static reference(sourceComponent) {
+    static reference(sourceComponent, stated) {
         const explicitPrefix =
             CircuitJsonKicadProjectContext.referencePrefixFromText(
                 sourceComponent.reference
             )
         if (explicitPrefix) return explicitPrefix
+        if (stated !== undefined) return stated.replace(/[\d?]+$/u, '')
 
         const ftypePrefix =
             CircuitJsonKicadProjectContext.referencePrefixFromFtype(
@@ -622,7 +645,11 @@ export class CircuitJsonKicadProjectContext {
         const explicit = Utils.text(sourceComponent.reference)
         if (explicit) return Utils.safeName(explicit)
 
-        const name = Utils.text(sourceComponent.name || fallbackName)
+        // KiCad takes any reference without spaces, such as R?, U$1, or TP-1.
+        const stated = Utils.text(sourceComponent.name).trim()
+        if (stated && !/\s/u.test(stated)) return stated
+
+        const name = stated || fallbackName
         if (/^[A-Za-z#]+[A-Za-z0-9_#?]*\d[A-Za-z0-9_#?]*$/u.test(name)) {
             return Utils.safeName(name)
         }

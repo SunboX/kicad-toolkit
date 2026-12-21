@@ -3,25 +3,26 @@
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
-const PAPER_SIZES = new Map([
-    ['A4', { width: 297, height: 210 }],
-    ['A3', { width: 420, height: 297 }],
-    ['A2', { width: 594, height: 420 }],
-    ['A1', { width: 841, height: 594 }],
-    ['A0', { width: 1189, height: 841 }]
-])
+// KiCad stores the coordinates of a sheet as multiples of 100 nanometers.
+const SMALLEST_STEP = 0.0001
+// Wires of KiCad only meet pins on this grid.
+const CONNECTION_GRID = 1.27
 
 /**
- * Maps source schematic coordinates into KiCad schematic coordinates.
+ * Maps source schematic coordinates into KiCad schematic coordinates. KiCad
+ * counts `y` down on sheets and up in symbols. The rows of a document count it
+ * down or up, but always the same way.
  */
 export class CircuitJsonKicadProjectSchematicTransform {
     #scale
     #offsetX
     #offsetY
+    #ySign
+    #outlinesAsStated
 
     /**
      * Creates a schematic transform.
-     * @param {{ scale?: number, offsetX?: number, offsetY?: number }} [options] Transform options.
+     * @param {{ scale?: number, offsetX?: number, offsetY?: number, yAxis?: string, outlinesAsStated?: boolean }} [options] Transform options.
      */
     constructor(options = {}) {
         this.#scale = CircuitJsonKicadProjectSchematicTransform.validScale(
@@ -29,34 +30,23 @@ export class CircuitJsonKicadProjectSchematicTransform {
         )
         this.#offsetX = Utils.number(options.offsetX, 0)
         this.#offsetY = Utils.number(options.offsetY, 0)
+        this.#ySign = options.yAxis === 'up' ? -1 : 1
+        this.#outlinesAsStated = options.outlinesAsStated === true
     }
 
     /**
-     * Builds a transform from export context and selected paper.
+     * Builds a transform from an export context. It keeps the content of the
+     * sheet in its place.
      * @param {object} context Export context.
-     * @param {{ paperName?: string, sourceBounds?: object | null, centerOnPage?: boolean }} [options] Transform options.
      * @returns {CircuitJsonKicadProjectSchematicTransform}
      */
-    static fromContext(context, options = {}) {
-        const scale =
-            CircuitJsonKicadProjectSchematicTransform.scaleFromContext(context)
-        const sourceBounds = options.sourceBounds || null
-        const centerOnPage =
-            options.centerOnPage ?? context?.schematicCenterOnPage
-        if (!centerOnPage || !sourceBounds) {
-            return new CircuitJsonKicadProjectSchematicTransform({ scale })
-        }
-
-        const center =
-            CircuitJsonKicadProjectSchematicTransform.boundsCenter(sourceBounds)
-        const paper = CircuitJsonKicadProjectSchematicTransform.paperSize(
-            options.paperName
-        )
-
+    static fromContext(context) {
         return new CircuitJsonKicadProjectSchematicTransform({
-            scale,
-            offsetX: paper.width / 2 - center.x * scale,
-            offsetY: -paper.height / 2 - center.y * scale
+            scale: CircuitJsonKicadProjectSchematicTransform.scaleFromContext(
+                context
+            ),
+            yAxis: context?.schematicYAxis,
+            outlinesAsStated: context?.schematicOutlinesAsStated
         })
     }
 
@@ -102,54 +92,49 @@ export class CircuitJsonKicadProjectSchematicTransform {
     }
 
     /**
-     * Returns paper dimensions by KiCad paper name.
-     * @param {unknown} name Candidate paper name.
-     * @returns {{ width: number, height: number }}
+     * Tells whether `y` counts down in the rows.
+     * @returns {boolean}
      */
-    static paperSize(name) {
-        return (
-            PAPER_SIZES.get(Utils.text(name, 'A4').toUpperCase()) ||
-            PAPER_SIZES.get('A4')
-        )
+    get isYDown() {
+        return this.#ySign > 0
     }
 
     /**
-     * Computes the center of source bounds.
-     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds Source bounds.
-     * @returns {{ x: number, y: number }}
+     * Tells whether the outline of an area ends at the last point of its row.
+     * Other rows leave out the way back to the first point.
+     * @returns {boolean}
      */
-    static boundsCenter(bounds) {
-        return {
-            x: Utils.round((bounds.minX + bounds.maxX) / 2),
-            y: Utils.round((bounds.minY + bounds.maxY) / 2)
-        }
+    get outlinesAsStated() {
+        return this.#outlinesAsStated
     }
 
     /**
-     * Applies only the scale factor to source bounds.
-     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds Source bounds.
-     * @param {number} scale Scale factor.
-     * @returns {{ minX: number, minY: number, maxX: number, maxY: number }}
+     * Returns the same transform with the content in the middle of a paper. It
+     * moves by whole steps of the grid, so that pins stay where wires end.
+     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds Bounds of the content in the rows.
+     * @param {{ width: number, height: number }} paper Size of the paper.
+     * @returns {CircuitJsonKicadProjectSchematicTransform}
      */
-    static scaledBounds(bounds, scale) {
-        return {
-            minX: Utils.round(bounds.minX * scale),
-            minY: Utils.round(bounds.minY * scale),
-            maxX: Utils.round(bounds.maxX * scale),
-            maxY: Utils.round(bounds.maxY * scale)
-        }
-    }
-
-    /**
-     * Maps a source schematic point into transformed source-space coordinates.
-     * @param {{ x: number, y: number }} point Source point.
-     * @returns {{ x: number, y: number }}
-     */
-    point(point) {
-        return {
-            x: Utils.round(point.x * this.#scale + this.#offsetX),
-            y: Utils.round(point.y * this.#scale + this.#offsetY)
-        }
+    centered(bounds, paper) {
+        const middle = this.pagePoint({
+            x: (bounds.minX + bounds.maxX) / 2,
+            y: (bounds.minY + bounds.maxY) / 2
+        })
+        return new CircuitJsonKicadProjectSchematicTransform({
+            scale: this.#scale,
+            yAxis: this.isYDown ? 'down' : 'up',
+            outlinesAsStated: this.#outlinesAsStated,
+            offsetX:
+                this.#offsetX +
+                CircuitJsonKicadProjectSchematicTransform.#onGrid(
+                    paper.width / 2 - middle.x
+                ),
+            offsetY:
+                this.#offsetY +
+                CircuitJsonKicadProjectSchematicTransform.#onGrid(
+                    paper.height / 2 - middle.y
+                )
+        })
     }
 
     /**
@@ -158,23 +143,57 @@ export class CircuitJsonKicadProjectSchematicTransform {
      * @returns {{ x: number, y: number }}
      */
     pagePoint(point) {
-        const mapped = this.point(point)
         return {
-            x: mapped.x,
-            y: Utils.round(-mapped.y)
+            x: CircuitJsonKicadProjectSchematicTransform.#place(
+                point.x * this.#scale + this.#offsetX
+            ),
+            y: CircuitJsonKicadProjectSchematicTransform.#place(
+                point.y * this.#scale * this.#ySign + this.#offsetY
+            )
         }
     }
 
     /**
-     * Maps a source point into symbol-local KiCad coordinates.
+     * Maps a source point into symbol-local KiCad coordinates. KiCad adds them
+     * to the place of the symbol and connects a wire only where both agree, so
+     * they are the difference of two places on the sheet.
      * @param {{ x: number, y: number }} center Source symbol center.
      * @param {{ x: number, y: number }} point Source point.
      * @returns {{ x: number, y: number }}
      */
     localPoint(center, point) {
+        const origin = this.pagePoint(center)
+        const target = this.pagePoint(point)
         return {
-            x: Utils.round((point.x - center.x) * this.#scale),
-            y: Utils.round(-(point.y - center.y) * this.#scale)
+            x: CircuitJsonKicadProjectSchematicTransform.#place(
+                target.x - origin.x
+            ),
+            y: CircuitJsonKicadProjectSchematicTransform.#place(
+                origin.y - target.y
+            )
+        }
+    }
+
+    /**
+     * Maps a point of a placed symbol to KiCad page coordinates. KiCad turns
+     * symbols counter-clockwise.
+     * @param {{ x: number, y: number }} place Place of the symbol in the source.
+     * @param {number} rotation Rotation of the symbol in degrees.
+     * @param {{ x: number, y: number }} local Symbol-local KiCad point.
+     * @returns {{ x: number, y: number }}
+     */
+    placedPoint(place, rotation, local) {
+        const origin = this.pagePoint(place)
+        const angle = (Utils.number(rotation, 0) * Math.PI) / 180
+        const cosine = Math.cos(angle)
+        const sine = Math.sin(angle)
+        return {
+            x: CircuitJsonKicadProjectSchematicTransform.#place(
+                origin.x + local.x * cosine - local.y * sine
+            ),
+            y: CircuitJsonKicadProjectSchematicTransform.#place(
+                origin.y - local.x * sine - local.y * cosine
+            )
         }
     }
 
@@ -189,18 +208,37 @@ export class CircuitJsonKicadProjectSchematicTransform {
     }
 
     /**
-     * Maps source bounds into transformed source-space bounds.
+     * Maps source bounds to KiCad page coordinates.
      * @param {{ minX: number, minY: number, maxX: number, maxY: number }} bounds Source bounds.
      * @returns {{ minX: number, minY: number, maxX: number, maxY: number }}
      */
-    bounds(bounds) {
-        const first = this.point({ x: bounds.minX, y: bounds.minY })
-        const second = this.point({ x: bounds.maxX, y: bounds.maxY })
+    pageBounds(bounds) {
+        const first = this.pagePoint({ x: bounds.minX, y: bounds.minY })
+        const second = this.pagePoint({ x: bounds.maxX, y: bounds.maxY })
         return {
             minX: Math.min(first.x, second.x),
             minY: Math.min(first.y, second.y),
             maxX: Math.max(first.x, second.x),
             maxY: Math.max(first.y, second.y)
         }
+    }
+
+    /**
+     * Rounds a distance to the grid that pins and wires meet on.
+     * @param {number} value Distance in millimeters.
+     * @returns {number}
+     */
+    static #onGrid(value) {
+        return Math.round(value / CONNECTION_GRID) * CONNECTION_GRID
+    }
+
+    /**
+     * Rounds a coordinate to the steps in which KiCad stores a sheet.
+     * @param {number} value Coordinate in millimeters.
+     * @returns {number}
+     */
+    static #place(value) {
+        const rounded = Math.round(value / SMALLEST_STEP) * SMALLEST_STEP
+        return Utils.round(rounded)
     }
 }

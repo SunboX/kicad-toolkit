@@ -3,6 +3,16 @@
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
+// Settings of a symbol with the names that metadata rows use for them.
+const SYMBOL_FLAGS = [
+    {
+        name: 'exclude_from_sim',
+        aliases: ['excludeFromSim', 'exclude_from_sim']
+    },
+    { name: 'in_bom', aliases: ['inBom', 'in_bom'] },
+    { name: 'on_board', aliases: ['onBoard', 'on_board'] }
+]
+
 /**
  * Normalizes KiCad-specific metadata attached to CircuitJSON rows.
  */
@@ -148,15 +158,57 @@ export class CircuitJsonKicadProjectMetadata {
     }
 
     /**
-     * Resolves symbol metadata for one component row.
+     * Resolves symbol metadata for one component row. The symbol states it, or
+     * the component on the sheet, or the part. The latter ones come first.
      * @param {object} row Component row.
      * @returns {object}
      */
     static symbolMetadata(row) {
-        return CircuitJsonKicadProjectMetadata.#metadataFrom(
-            row?.sourceComponent,
-            'symbol'
+        const sources = [
+            row?.schematicSymbol,
+            row?.schematicComponent,
+            row?.sourceComponent
+        ].map((element) =>
+            CircuitJsonKicadProjectMetadata.#metadataFrom(element, 'symbol')
         )
+        const properties = sources.flatMap((metadata) =>
+            CircuitJsonKicadProjectMetadata.#statedProperties(
+                metadata.properties
+            )
+        )
+        return {
+            ...Object.assign({}, ...sources),
+            ...(properties.length ? { properties } : {})
+        }
+    }
+
+    /**
+     * Lists the fields that the metadata of a symbol states.
+     * @param {object} row Component row.
+     * @returns {{ name: string, value: string, at?: number[], hidden?: boolean, font?: object, justify?: unknown }[]}
+     */
+    static symbolProperties(row) {
+        return CircuitJsonKicadProjectMetadata.#propertyRows(
+            [],
+            CircuitJsonKicadProjectMetadata.symbolMetadata(row)
+        )
+    }
+
+    /**
+     * Builds the settings of a library symbol that its metadata states.
+     * @param {object} row Component row.
+     * @returns {Array[]}
+     */
+    static symbolFlagNodes(row) {
+        const metadata = CircuitJsonKicadProjectMetadata.symbolMetadata(row)
+        return SYMBOL_FLAGS.flatMap(({ name, aliases }) => {
+            const value = CircuitJsonKicadProjectMetadata.#metadataValue(
+                metadata,
+                aliases
+            )
+            if (typeof value !== 'boolean') return []
+            return [[name, CircuitJsonKicadProjectMetadata.#yesNo(value)]]
+        })
     }
 
     /**
@@ -287,10 +339,15 @@ export class CircuitJsonKicadProjectMetadata {
     /**
      * Builds symbol display metadata nodes.
      * @param {object} row Component row.
+     * @param {{ hidesNames?: boolean, hidesNumbers?: boolean }} [drawn] Texts of the pins that the drawing hides.
      * @returns {Array[]}
      */
-    static symbolDisplayNodes(row) {
-        const metadata = CircuitJsonKicadProjectMetadata.symbolMetadata(row)
+    static symbolDisplayNodes(row, drawn = {}) {
+        const metadata = {
+            ...(drawn.hidesNames ? { pinNames: { hide: true } } : {}),
+            ...(drawn.hidesNumbers ? { pinNumbers: { hide: true } } : {}),
+            ...CircuitJsonKicadProjectMetadata.symbolMetadata(row)
+        }
         return [
             ...CircuitJsonKicadProjectMetadata.#pinNamesNodes(metadata),
             ...CircuitJsonKicadProjectMetadata.#pinNumbersNodes(metadata),
@@ -683,20 +740,37 @@ export class CircuitJsonKicadProjectMetadata {
                 hidden: true
             })
         }
-        if (Array.isArray(properties)) {
-            rows.push(...properties.map((property) => ({ ...property })))
-        } else if (properties && typeof properties === 'object') {
-            rows.push(
-                ...Object.entries(properties).map(([name, value]) =>
-                    CircuitJsonKicadProjectMetadata.#metadataProperty(
-                        name,
-                        value
-                    )
-                )
-            )
-        }
+        rows.push(
+            ...CircuitJsonKicadProjectMetadata.#statedProperties(properties)
+        )
 
         return rows
+    }
+
+    /**
+     * Lists the properties of a metadata row. CircuitJSON keeps the look of a
+     * KiCad property in its `effects`.
+     * @param {unknown} properties Properties as a list or by name.
+     * @returns {object[]}
+     */
+    static #statedProperties(properties) {
+        const rows = Array.isArray(properties)
+            ? properties
+            : Object.entries(
+                  CircuitJsonKicadProjectMetadata.#object(properties)
+              ).map(([name, value]) =>
+                  CircuitJsonKicadProjectMetadata.#metadataProperty(name, value)
+              )
+        return rows.map(({ effects, ...property }) => {
+            const { hide, font, justify } =
+                CircuitJsonKicadProjectMetadata.#object(effects)
+            return {
+                ...(typeof hide === 'boolean' ? { hidden: hide } : {}),
+                ...(font ? { font } : {}),
+                ...(justify ? { justify } : {}),
+                ...property
+            }
+        })
     }
 
     /**
@@ -834,13 +908,16 @@ export class CircuitJsonKicadProjectMetadata {
     static #effectsNode(property) {
         const font = CircuitJsonKicadProjectMetadata.#object(property.font)
         const size = CircuitJsonKicadProjectMetadata.#size(font.size)
+        const sides = CircuitJsonKicadProjectMetadata.#tokens(property.justify)
         const effects = [
             'effects',
             [
                 'font',
                 ['size', size.x, size.y],
-                ['thickness', Utils.number(font.thickness, 0.15)]
-            ]
+                ['thickness', Utils.number(font.thickness, 0.15)],
+                ...(Array.isArray(font.color) ? [font.color] : [])
+            ],
+            ...(sides.length ? [['justify', ...sides]] : [])
         ]
         if (
             property.hidden === true ||

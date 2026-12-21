@@ -270,7 +270,9 @@ test('CircuitJsonKicadProjectExporter derives project net classes from source ne
         track_width: 0.18,
         via_diameter: 0.6,
         via_drill: 0.3,
-        clearance: 0.11
+        clearance: 0.11,
+        wire_width: 6,
+        bus_width: 12
     })
     assert.deepEqual(classesByName.get('SIG'), {
         name: 'SIG',
@@ -1006,5 +1008,5 @@ test('CircuitJsonKicadProjectExporter exports schematic sheet metadata', () => {
         /\(sheet_instances \(path "\/" \(page "1"\)\)\)/
     )
     assert.match(schematicText, /\(embedded_fonts no\)/)
-    assert.match(schematicText, /\(text "Assembly note" \(at 175 -95 0\)/)
+    assert.match(schematicText, /\(text "Assembly note" \(at 175 95 0\)/)
 })

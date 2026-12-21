@@ -423,7 +423,7 @@ test('CircuitJsonKicadProjectExporter emits page graphics without electrical wir
     assert.equal(countMatches(schematicText, /\(wire\s/gu), 1)
     assert.match(
         schematicText,
-        /\(polyline\s+\(pts\s+\(xy 0 -2\)\s+\(xy 10 -2\)\)/
+        /\(polyline\s+\(pts\s+\(xy 0 2\)\s+\(xy 10 2\)\)/
     )
     assert.match(schematicText, /\(rectangle[\s\S]*?\(uuid/)
     assert.match(schematicText, /\(text "Grouped fake items"/)
@@ -472,12 +472,12 @@ test('CircuitJsonKicadProjectExporter honors schematic label kind and explicit r
 
     assert.match(
         schematicText,
-        /\(label "LOCAL_NET"\s+\(at 1 -2 90\)[\s\S]*?\(font \(size 2 2\)/
+        /\(label "LOCAL_NET"\s+\(at 1 2 90\)[\s\S]*?\(font \(size 2 2\)/
     )
     assert.doesNotMatch(schematicText, /\(global_label "LOCAL_NET"/)
     assert.match(
         schematicText,
-        /\(global_label "GLOBAL_NET"\s+\(shape output\)\s+\(at 3 -4 270\)/
+        /\(global_label "GLOBAL_NET"\s+\(shape output\)\s+\(at 3 4 270\)/
     )
 })
 

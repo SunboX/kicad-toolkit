@@ -1,219 +1,187 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
+import { CircuitJsonKicadProjectSchematicPowerSymbols as PowerSymbols } from './CircuitJsonKicadProjectSchematicPowerSymbols.mjs'
+import { CircuitJsonKicadProjectSchematicSegment as Segment } from './CircuitJsonKicadProjectSchematicSegment.mjs'
 import { CircuitJsonKicadProjectSchematicTransform as SchematicTransform } from './CircuitJsonKicadProjectSchematicTransform.mjs'
+import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
+
+const DEFAULT_TEXT_SIZE = 1.27
+const NODE_NAMES = Object.freeze({
+    local: 'label',
+    hierarchical: 'hierarchical_label',
+    global: 'global_label'
+})
+// Angle and alignment of a label that extends in a direction from its point.
+const ORIENTATIONS = Object.freeze({
+    right: { rotation: 0, justify: 'left' },
+    up: { rotation: 90, justify: 'left' },
+    left: { rotation: 180, justify: 'right' },
+    down: { rotation: 270, justify: 'right' }
+})
+const OPPOSITES = Object.freeze({
+    left: 'right',
+    right: 'left',
+    up: 'down',
+    down: 'up'
+})
+// The anchor side is the edge of the label that is attached to the net.
+const AWAY_FROM_ANCHOR = Object.freeze({
+    left: 'right',
+    right: 'left',
+    top: 'down',
+    bottom: 'up'
+})
+const FACING = Object.freeze({
+    left: 'left',
+    right: 'right',
+    up: 'up',
+    top: 'up',
+    down: 'down',
+    bottom: 'down'
+})
 
 /**
  * Builds KiCad schematic net-label nodes from CircuitJSON label rows.
  */
 export class CircuitJsonKicadProjectSchematicLabelBuilder {
     /**
-     * Builds schematic net label and power-symbol nodes.
+     * Builds the labels of a sheet. A label with a symbol, or one beside its
+     * net, becomes a power symbol, because a KiCad label only names what it
+     * touches.
      * @param {object} context Export context.
-     * @returns {Array[]}
+     * @param {{ element: object, text: string, symbolName: string, shapes: object[], point: { x: number, y: number }, connection: { x: number, y: number } | null, taken: string[] }[]} labels Labels with their symbols and the points they connect.
+     * @returns {{ nodes: Array[], powerSymbols: object[], drawn: Set<object> }} Nodes, power symbols, and the rows that draw these.
      */
-    static labels(context) {
-        return context.elements
-            .filter((element) => element?.type === 'schematic_net_label')
-            .map((element, index) =>
-                CircuitJsonKicadProjectSchematicLabelBuilder.labelNode(
+    static build(context, labels) {
+        const nodes = []
+        const powerSymbols = []
+        const drawn = new Set()
+        for (const [index, label] of labels.entries()) {
+            const { element, point, connection, symbolName, shapes } = label
+            const direction =
+                CircuitJsonKicadProjectSchematicLabelBuilder.#direction(
                     context,
-                    element,
-                    index
+                    label
+                )
+            const id = element.schematic_net_label_id || index
+            const isBeside =
+                connection !== null &&
+                Segment.pointKey(connection) !== Segment.pointKey(point)
+            if (symbolName || shapes.length || isBeside) {
+                powerSymbols.push(
+                    PowerSymbols.ofLabel(label, direction, 'power-label:' + id)
+                )
+                for (const shape of shapes) drawn.add(shape)
+                continue
+            }
+            nodes.push(
+                CircuitJsonKicadProjectSchematicLabelBuilder.#labelNode(
+                    context,
+                    label,
+                    ORIENTATIONS[direction],
+                    id
                 )
             )
-            .filter(Boolean)
-    }
-
-    /**
-     * Builds one label node.
-     * @param {object} context Export context.
-     * @param {object} element Label element.
-     * @param {number} index Label index.
-     * @returns {Array | null}
-     */
-    static labelNode(context, element, index) {
-        const transform = SchematicTransform.forContext(context)
-        const point = Utils.point(
-            element.anchor_position || element.position || element
-        )
-        if (!point) return null
-        const output = transform.point(point)
-        if (CircuitJsonKicadProjectSchematicLabelBuilder.#symbolName(element)) {
-            return CircuitJsonKicadProjectSchematicLabelBuilder.#powerSymbol(
-                context,
-                element,
-                output,
-                index
-            )
         }
-        const kind =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#labelKind(element)
-        if (kind === 'local') {
-            return CircuitJsonKicadProjectSchematicLabelBuilder.#label(
-                'label',
-                element,
-                output,
-                index
-            )
-        }
-        if (kind === 'hierarchical') {
-            return CircuitJsonKicadProjectSchematicLabelBuilder.#label(
-                'hierarchical_label',
-                element,
-                output,
-                index
-            )
-        }
-        return CircuitJsonKicadProjectSchematicLabelBuilder.#globalLabel(
-            context,
-            element,
-            output,
-            index
-        )
-    }
-
-    /**
-     * Builds one KiCad global label node.
-     * @param {object} context Export context.
-     * @param {object} element Label element.
-     * @param {{ x: number, y: number }} point Label anchor.
-     * @param {number} index Label index.
-     * @returns {Array}
-     */
-    static #globalLabel(context, element, point, index) {
-        return CircuitJsonKicadProjectSchematicLabelBuilder.#label(
-            'global_label',
-            element,
-            point,
-            index
-        )
+        return { nodes, powerSymbols, drawn }
     }
 
     /**
      * Builds one KiCad label node.
-     * @param {string} nodeName KiCad label node name.
-     * @param {object} element Label element.
-     * @param {{ x: number, y: number }} point Label anchor.
-     * @param {number} index Label index.
-     * @returns {Array}
-     */
-    static #label(nodeName, element, point, index) {
-        const side =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#anchorSide(element)
-        const orientation =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#orientation(
-                element,
-                side
-            )
-        const node = [
-            nodeName,
-            Utils.text(element.text || element.name),
-            ['at', point.x, -point.y, orientation.rotation],
-            CircuitJsonKicadProjectSchematicLabelBuilder.#effectsNode(
-                element,
-                orientation.justify
-            ),
-            [
-                'uuid',
-                Utils.uuid(
-                    nodeName + ':' + (element.schematic_net_label_id || index)
-                )
-            ]
-        ]
-        if (nodeName !== 'label') {
-            node.splice(2, 0, [
-                'shape',
-                Utils.text(element.shape || element.label_shape, 'input')
-            ])
-        }
-        return node
-    }
-
-    /**
-     * Builds one power-symbol placement node.
      * @param {object} context Export context.
-     * @param {object} element Label element.
-     * @param {{ x: number, y: number }} point Label anchor.
-     * @param {number} index Label index.
+     * @param {object} label Label with its place.
+     * @param {{ rotation: number, justify: string }} orientation Angle and alignment.
+     * @param {string | number} id Id of the label.
      * @returns {Array}
      */
-    static #powerSymbol(context, element, point, index) {
-        const transform = SchematicTransform.forContext(context)
-        const symbolName =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#symbolName(element)
-        const value = Utils.text(element.text || element.name || symbolName)
-        const libId = symbolName.includes(':')
-            ? symbolName
-            : 'power:' + symbolName
-        const rotation =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#orientation(
-                element,
-                CircuitJsonKicadProjectSchematicLabelBuilder.#anchorSide(
-                    element
-                )
-            ).rotation
-
-        return [
-            'symbol',
-            ['lib_id', libId],
-            ['at', point.x, -point.y, rotation],
-            ['unit', 1],
-            ['exclude_from_sim', 'no'],
-            ['in_bom', 'no'],
-            ['on_board', 'no'],
-            ['dnp', 'no'],
-            [
-                'uuid',
-                Utils.uuid(
-                    'power-label:' + (element.schematic_net_label_id || index)
-                )
-            ],
-            [
-                'property',
-                'Reference',
-                '#PWR' + String(index + 1),
-                ['at', point.x, -point.y - transform.length(2.54), 0],
-                ['effects', ['font', ['size', 1.27, 1.27]], ['hide']]
-            ],
-            [
-                'property',
-                'Value',
-                value,
-                ['at', point.x, -point.y + transform.length(2.54), 0],
-                ['effects', ['font', ['size', 1.27, 1.27]]]
+    static #labelNode(context, { element, text, point }, orientation, id) {
+        const nodeName =
+            NODE_NAMES[
+                CircuitJsonKicadProjectSchematicLabelBuilder.#labelKind(element)
             ]
+        const isLocal = nodeName === NODE_NAMES.local
+        const size =
+            SchematicTransform.forContext(context).length(
+                element.font_size ?? element.size
+            ) || DEFAULT_TEXT_SIZE
+        return [
+            nodeName,
+            text,
+            ...(isLocal
+                ? []
+                : [
+                      [
+                          'shape',
+                          Utils.text(
+                              element.shape || element.label_shape,
+                              'input'
+                          )
+                      ]
+                  ]),
+            [
+                'at',
+                point.x,
+                point.y,
+                CircuitJsonKicadProjectSchematicLabelBuilder.#statedRotation(
+                    element
+                ) ?? orientation.rotation
+            ],
+            [
+                'effects',
+                ['font', ['size', size, size], ['thickness', 0.15]],
+                [
+                    'justify',
+                    CircuitJsonKicadProjectSchematicLabelBuilder.#statedJustify(
+                        element
+                    ) || orientation.justify,
+                    // A local label is no box around its name, so the name
+                    // stands above the wire.
+                    ...(isLocal ? ['bottom'] : [])
+                ]
+            ],
+            ['uuid', Utils.uuid(nodeName + ':' + id)]
         ]
     }
 
     /**
-     * Resolves the label symbol name.
-     * @param {object} element Label element.
-     * @returns {string}
+     * Resolves the direction in which a label extends from its point.
+     * @param {object} context Export context.
+     * @param {object} label Label with its place and the directions taken there.
+     * @returns {'left' | 'right' | 'up' | 'down'}
      */
-    static #symbolName(element) {
-        return Utils.text(
-            element.symbol_name ||
-                element.symbolName ||
-                element.metadata?.kicad_symbol?.name ||
-                element.metadata?.kicadSymbol?.name
-        )
-    }
+    static #direction(context, { element, point, taken }) {
+        const facing =
+            FACING[
+                Utils.text(
+                    element.facing_direction || element.facingDirection
+                ).toLowerCase()
+            ]
+        if (facing) return facing
 
-    /**
-     * Resolves a label anchor side.
-     * @param {object} element Label element.
-     * @returns {string}
-     */
-    static #anchorSide(element) {
-        return Utils.text(
-            element.anchor_side ||
-                element.anchorSide ||
-                element.facing_direction ||
-                element.facingDirection ||
-                ''
+        const anchor = Utils.point(element.anchor_position)
+        const middle = Utils.point(element.center)
+        if (anchor && middle && Segment.distance(anchor, middle) > 0) {
+            return Segment.direction(
+                point,
+                SchematicTransform.forContext(context).pagePoint(middle)
+            )
+        }
+        if (taken.length) {
+            return (
+                [
+                    ...taken.map((direction) => OPPOSITES[direction]),
+                    'up',
+                    'down',
+                    'right',
+                    'left'
+                ].find((direction) => !taken.includes(direction)) || 'right'
+            )
+        }
+        const side = Utils.text(
+            element.anchor_side || element.anchorSide
         ).toLowerCase()
+        return AWAY_FROM_ANCHOR[side] || 'right'
     }
 
     /**
@@ -248,68 +216,27 @@ export class CircuitJsonKicadProjectSchematicLabelBuilder {
     }
 
     /**
-     * Resolves orientation and text justification from an anchor side.
+     * Returns the rotation that a label states.
      * @param {object} element Label element.
-     * @param {string} side Anchor side.
-     * @returns {{ rotation: number, justify: string }}
+     * @returns {number | undefined}
      */
-    static #orientation(element, side) {
-        const fallback =
-            CircuitJsonKicadProjectSchematicLabelBuilder.#sideOrientation(side)
-        return {
-            rotation:
-                CircuitJsonKicadProjectSchematicLabelBuilder.#explicitRotation(
-                    element,
-                    fallback.rotation
-                ),
-            justify:
-                CircuitJsonKicadProjectSchematicLabelBuilder.#explicitJustify(
-                    element,
-                    fallback.justify
-                )
-        }
-    }
-
-    /**
-     * Resolves orientation and justification from the facing side.
-     * @param {string} side Anchor side.
-     * @returns {{ rotation: number, justify: string }}
-     */
-    static #sideOrientation(side) {
-        if (side === 'left') return { rotation: 180, justify: 'right' }
-        if (side === 'top') return { rotation: 90, justify: 'left' }
-        if (side === 'bottom') return { rotation: 270, justify: 'left' }
-        return { rotation: 0, justify: 'left' }
-    }
-
-    /**
-     * Resolves an explicit label rotation.
-     * @param {object} element Label element.
-     * @param {number} fallback Fallback rotation.
-     * @returns {number}
-     */
-    static #explicitRotation(element, fallback) {
-        const candidates = [
+    static #statedRotation(element) {
+        const stated = [
             element.rotation,
             element.schRotation,
             element.sch_rotation,
             element.labelRotation,
             element.label_rotation
-        ]
-        for (const candidate of candidates) {
-            const rotation = Number(candidate)
-            if (Number.isFinite(rotation)) return Utils.round(rotation)
-        }
-        return fallback
+        ].find((candidate) => Number.isFinite(Number(candidate ?? NaN)))
+        return stated === undefined ? undefined : Utils.round(Number(stated))
     }
 
     /**
-     * Resolves an explicit text justification.
+     * Returns the alignment that a label states.
      * @param {object} element Label element.
-     * @param {string} fallback Fallback justification.
      * @returns {string}
      */
-    static #explicitJustify(element, fallback) {
+    static #statedJustify(element) {
         const justify = Utils.text(
             element.justify ||
                 element.horizontal_justify ||
@@ -317,22 +244,9 @@ export class CircuitJsonKicadProjectSchematicLabelBuilder {
                 element.h_align ||
                 element.hAlign
         ).toLowerCase()
-        if (['left', 'right', 'center'].includes(justify)) return justify
-        return fallback
-    }
-
-    /**
-     * Builds a KiCad text effects node.
-     * @param {object} element Label element.
-     * @param {string} justify Horizontal justification.
-     * @returns {Array}
-     */
-    static #effectsNode(element, justify) {
-        const size = Utils.number(element.font_size ?? element.size, 1.27)
-        return [
-            'effects',
-            ['font', ['size', size, size], ['thickness', 0.15]],
-            ['justify', justify]
-        ]
+        return ['left', 'right', 'center'].includes(justify) ? justify : ''
     }
 }
+
+Object.freeze(CircuitJsonKicadProjectSchematicLabelBuilder.prototype)
+Object.freeze(CircuitJsonKicadProjectSchematicLabelBuilder)

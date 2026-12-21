@@ -78,6 +78,20 @@ The tests cover:
   axis against the places where KiCad draws them, hidden and private texts,
   names of fields, pens, colors, text boxes, units and body styles, each in the
   native model, the native SVG, or Circuit JSON
+- The way of made-up sheets to KiCad and back: every row of turned and mirrored
+  symbols, of units, fields, and settings, of hidden pins, of labels in every
+  direction, of power symbols, and of drawings of the page, and the pins of
+  every net
+- The way of made-up symbol libraries to KiCad and back: pins around the origin
+  of their symbol, pins without a number, shapes and texts, units, fields, and
+  names that differ only in their signs
+- Schematics of other sources on the way to KiCad: the direction of `y` with
+  everything that tells it, wires that miss their pin, junctions, crossing
+  wires, parts of a net that do not touch, nets with the same name, labels
+  beside their net, lines with and without traces, and parts without a drawing
+- Texts of made-up sheets against the places where KiCad draws them: fields of
+  turned and mirrored symbols, texts at every angle and alignment, and text
+  boxes
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadSymbolUnits } from '../kicad/KicadSymbolUnits.mjs'
+import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonSchematicSymbolMetadata } from './CircuitJsonSchematicSymbolMetadata.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
 import { CircuitJsonSchematicSymbolPreviewPins } from './CircuitJsonSchematicSymbolPreviewPins.mjs'
 import { CircuitJsonSchematicSymbolPreviewShapes } from './CircuitJsonSchematicSymbolPreviewShapes.mjs'
@@ -52,48 +54,38 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * origin.
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, any>} symbol Parsed symbol-library entry.
-     * @param {number} symbolIndex Symbol index.
+     * @param {string} idName Name of the symbol for its ids.
      * @param {{ unit: number, letters: string, drawing: Record<string, any>, offset: { x: number, y: number } }[]} units Arranged units of the symbol.
      * @param {string} sourceComponentId Source component id.
-     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin key.
      * @returns {object[]}
      */
     static rows(
         idScope,
         symbol,
-        symbolIndex,
+        idName,
         units,
         sourceComponentId,
         sourcePortIds
     ) {
-        const name = symbol.name || symbol.itemName || symbolIndex
         const schematicSymbolId = Primitives.id(idScope, [
             'schematic_symbol',
-            name
+            idName
         ])
-        const usedIds = new Set()
-
-        return [
-            {
-                type: 'schematic_symbol',
-                schematic_symbol_id: schematicSymbolId,
-                name: Primitives.string(
-                    symbol.name || symbol.itemName,
-                    'SYMBOL'
-                )
-            },
-            ...units.flatMap(({ unit, letters, drawing, offset }) => {
-                const isLater = unit !== units[0].unit
-                const owner = {
-                    schematic_component_id: Primitives.id(idScope, [
-                        'schematic_component',
-                        'library_symbol',
-                        name,
-                        ...(isLater ? ['unit', unit] : [])
-                    ]),
-                    schematic_symbol_id: schematicSymbolId
-                }
-                const rows = [
+        const drawnUnits = units.map(({ unit, letters, drawing, offset }) => {
+            const isLater = unit !== units[0].unit
+            const owner = {
+                schematic_component_id: Primitives.id(idScope, [
+                    'schematic_component',
+                    'library_symbol',
+                    idName,
+                    ...(isLater ? ['unit', unit] : [])
+                ]),
+                schematic_symbol_id: schematicSymbolId
+            }
+            return {
+                suffixes: isLater ? ['', '_unit_' + unit] : [''],
+                rows: [
                     CircuitJsonSchematicSymbolPreviewBuilder.#component(
                         drawing,
                         owner,
@@ -106,19 +98,28 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                         owner,
                         sourcePortIds
                     )
-                ]
-                CircuitJsonSchematicSymbolPreviewBuilder.#claimIds(
-                    rows,
-                    usedIds,
-                    unit
-                )
-                return rows.map((row) => Layout.move(row, offset))
-            })
+                ].map((row) => Layout.move(row, offset))
+            }
+        })
+
+        return [
+            {
+                type: 'schematic_symbol',
+                schematic_symbol_id: schematicSymbolId,
+                name: Primitives.string(
+                    symbol.name || symbol.itemName,
+                    'SYMBOL'
+                ),
+                ...CircuitJsonSchematicSymbolMetadata.fields(symbol)
+            },
+            ...CircuitJsonSchematicSymbolPreviewBuilder.#withOwnIds(drawnUnits)
         ]
     }
 
     /**
-     * Returns the component that stands for one unit.
+     * Returns the component that stands for one unit. Its center is the middle
+     * of the drawing, so the row also states where the origin of the symbol
+     * lies.
      * @param {Record<string, any>} drawing Drawing of the unit.
      * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Ids of the component and its symbol.
      * @param {string} sourceComponentId Source component id.
@@ -135,6 +136,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             source_component_id: sourceComponentId,
             schematic_symbol_id: owner.schematic_symbol_id,
             center,
+            origin: { x: 0, y: 0 },
             size: { width, height },
             symbol_display_value: Primitives.string(
                 drawing.properties?.Value || drawing.itemName || drawing.name,
@@ -150,7 +152,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @param {Record<string, any>} drawing Drawing of the unit.
      * @param {string} letters Letters of the unit behind the reference.
      * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Ids of the component and its symbol.
-     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin key.
      * @returns {object[]}
      */
     static #drawingRows(idScope, drawing, letters, owner, sourcePortIds) {
@@ -169,19 +171,25 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
     }
 
     /**
-     * Gives the rows of one unit ids of their own. A later unit repeats what
+     * Gives the rows of all units ids of their own. A later unit repeats what
      * all units show, and rows that repeat an earlier unit add their unit.
-     * @param {Record<string, any>[]} rows Rows of the unit.
-     * @param {Set<string>} usedIds Ids of the earlier units.
-     * @param {number} unit Number of the unit.
-     * @returns {void}
+     * Within a unit, pins may share their number and with it their port.
+     * @param {{ rows: Record<string, any>[], suffixes: string[] }[]} units Rows of the units with the endings their ids may take.
+     * @returns {Record<string, any>[]}
      */
-    static #claimIds(rows, usedIds, unit) {
-        for (const row of rows) {
-            const field = row.type + '_id'
-            if (usedIds.has(row[field])) row[field] += '_unit_' + unit
-        }
-        for (const row of rows) usedIds.add(row[row.type + '_id'])
+    static #withOwnIds(units) {
+        const entries = units.flatMap(({ rows, suffixes }) =>
+            rows.map((row) => ({ row, field: row.type + '_id', suffixes }))
+        )
+        const ids = CircuitJsonDistinctIds.assign(
+            entries.map(({ row, field, suffixes }) =>
+                suffixes.map((suffix) => row[field] + suffix)
+            )
+        )
+        return entries.map(({ row, field }, index) => ({
+            ...row,
+            [field]: ids[index]
+        }))
     }
 
     /**

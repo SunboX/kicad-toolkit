@@ -431,7 +431,7 @@ test('library pins survive the way through CircuitJSON and back to KiCad', () =>
         [
             ['1', 'WEST', 'right', -4, 1],
             ['2', 'EAST', 'left', 4, -1],
-            ['3', '3', 'top', -1, -4],
+            ['3', '~', 'top', -1, -4],
             ['4', 'NORTH', 'bottom', 1, 4]
         ]
     )

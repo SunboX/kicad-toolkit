@@ -4,46 +4,60 @@
 import { CircuitJsonKicadProjectSchematicStyle as Style } from './CircuitJsonKicadProjectSchematicStyle.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
+const FULL_TURN = 360
+
 /**
  * Builds KiCad schematic arc nodes from CircuitJSON arc primitives.
  */
 export class CircuitJsonKicadProjectSchematicArcBuilder {
     /**
-     * Builds one arc node.
+     * Builds one arc node. An arc all the way round is a circle in KiCad.
      * @param {object} element Source arc element.
-     * @param {{ transformPoint?: (point: { x: number, y: number }) => { x: number, y: number }, uuidSeed?: string }} [options] Arc options.
+     * @param {{ point: (point: { x: number, y: number }) => { x: number, y: number }, length: (length: number) => number, isYDown?: boolean, uuid?: string }} place Place of the shape.
      * @returns {Array | null}
      */
-    static node(element, options = {}) {
-        const points =
-            CircuitJsonKicadProjectSchematicArcBuilder.points(element)
-        if (!points) return null
-        const transform =
-            options.transformPoint ||
-            CircuitJsonKicadProjectSchematicArcBuilder.#identityPoint
-        const start = transform(points.start)
-        const mid = transform(points.mid)
-        const end = transform(points.end)
+    static node(element, place) {
+        const arc = CircuitJsonKicadProjectSchematicArcBuilder.#geometry(
+            element,
+            place.isYDown !== false
+        )
+        if (!arc) return null
+        const style = [
+            Style.strokeNode(element, place.length),
+            Style.fillNode(element),
+            ...(place.uuid ? [['uuid', place.uuid]] : [])
+        ]
+        if (arc.isCircle) {
+            const center = place.point(arc.center)
+            return [
+                'circle',
+                ['center', center.x, center.y],
+                ['radius', place.length(arc.radius)],
+                ...style
+            ]
+        }
 
+        const start = place.point(arc.start)
+        const mid = place.point(arc.mid)
+        const end = place.point(arc.end)
         return [
             'arc',
             ['start', start.x, start.y],
             ['mid', mid.x, mid.y],
             ['end', end.x, end.y],
-            Style.strokeNode(element),
-            Style.fillNode(element),
-            ...(options.uuidSeed
-                ? [['uuid', Utils.uuid(options.uuidSeed)]]
-                : [])
+            ...style
         ]
     }
 
     /**
-     * Resolves the three KiCad arc control points from a source element.
+     * Resolves the three control points of an arc, or its circle. The direction
+     * names the turn a reader sees. Angles grow clockwise where `y` counts down
+     * and counter-clockwise where it counts up.
      * @param {object} element Source arc element.
-     * @returns {{ start: { x: number, y: number }, mid: { x: number, y: number }, end: { x: number, y: number } } | null}
+     * @param {boolean} isYDown Whether `y` counts down in the source.
+     * @returns {{ start: { x: number, y: number }, mid: { x: number, y: number }, end: { x: number, y: number } } | { isCircle: true, center: { x: number, y: number }, radius: number } | null}
      */
-    static points(element) {
+    static #geometry(element, isYDown) {
         const explicit = {
             start: Utils.point(element.start),
             mid: Utils.point(element.mid),
@@ -58,42 +72,44 @@ export class CircuitJsonKicadProjectSchematicArcBuilder {
         )
         if (!center || radius <= 0) return null
 
-        const startAngle = CircuitJsonKicadProjectSchematicArcBuilder.#angle(
+        const start = CircuitJsonKicadProjectSchematicArcBuilder.#angle(
             element,
-            'start'
+            'start',
+            0
         )
-        const endAngle = CircuitJsonKicadProjectSchematicArcBuilder.#angle(
+        const end = CircuitJsonKicadProjectSchematicArcBuilder.#angle(
             element,
-            'end'
+            'end',
+            FULL_TURN
         )
-        const midAngle = startAngle + (endAngle - startAngle) / 2
+        const isClockwise = element.direction === 'clockwise'
+        const sign = isClockwise === isYDown ? 1 : -1
+        const turn = (end - start) * sign
+        const span = ((turn % FULL_TURN) + FULL_TURN) % FULL_TURN
+        if (!span) return { isCircle: true, center, radius }
 
-        return {
-            start: CircuitJsonKicadProjectSchematicArcBuilder.#polarPoint(
+        const [startPoint, mid, endPoint] = [
+            start,
+            start + (sign * span) / 2,
+            end
+        ].map((angle) =>
+            CircuitJsonKicadProjectSchematicArcBuilder.#polarPoint(
                 center,
                 radius,
-                startAngle
-            ),
-            mid: CircuitJsonKicadProjectSchematicArcBuilder.#polarPoint(
-                center,
-                radius,
-                midAngle
-            ),
-            end: CircuitJsonKicadProjectSchematicArcBuilder.#polarPoint(
-                center,
-                radius,
-                endAngle
+                angle
             )
-        }
+        )
+        return { start: startPoint, mid, end: endPoint }
     }
 
     /**
      * Resolves a start or end angle in degrees.
      * @param {object} element Arc element.
      * @param {'start' | 'end'} key Angle key.
+     * @param {number} fallback Angle of a row that states none.
      * @returns {number}
      */
-    static #angle(element, key) {
+    static #angle(element, key, fallback) {
         const pascalKey = key === 'start' ? 'startAngle' : 'endAngle'
         const snakeKey = key === 'start' ? 'start_angle' : 'end_angle'
         return Utils.number(
@@ -101,7 +117,7 @@ export class CircuitJsonKicadProjectSchematicArcBuilder {
                 element[snakeKey + '_degrees'] ??
                 element[pascalKey] ??
                 element[snakeKey],
-            0
+            fallback
         )
     }
 
@@ -119,13 +135,7 @@ export class CircuitJsonKicadProjectSchematicArcBuilder {
             y: Utils.round(center.y + Math.sin(radians) * radius)
         }
     }
-
-    /**
-     * Returns a point unchanged.
-     * @param {{ x: number, y: number }} point Source point.
-     * @returns {{ x: number, y: number }}
-     */
-    static #identityPoint(point) {
-        return point
-    }
 }
+
+Object.freeze(CircuitJsonKicadProjectSchematicArcBuilder.prototype)
+Object.freeze(CircuitJsonKicadProjectSchematicArcBuilder)

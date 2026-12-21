@@ -47,12 +47,15 @@ Segmentless named schematic labels, including power-symbol value labels, still
 emit linked `source_trace` and `schematic_trace` records so label-only
 connectivity remains visible to Circuit JSON consumers.
 Every pin of a part has a `source_port` of its own, also where several pins of
-the part share a name, and every net has a `source_trace` of its own, also
-where two names differ in punctuation only. A `schematic_net_label` names the
-net that it sits on, which can carry the name of another label.
+the part share a name, and every net has a `source_net` and a `source_trace` of
+its own, also where two names differ in case or punctuation only. A
+`schematic_net_label` names the net that it sits on, which can carry the name of
+another label. It keeps the kind, the shape, and the direction of its text as
+`label_type`, `label_shape`, and `facing_direction`.
 A power symbol stands for a net and not for a part. Its value is a
-`schematic_net_label`, its graphics stay on the sheet, and it adds no
-`source_component`, no `schematic_component`, and no ports.
+`schematic_net_label`, its graphics stay on the sheet and name that label as
+`schematic_net_label_id`, and it adds no `source_component`, no
+`schematic_component`, and no ports.
 Every other placed symbol is a `schematic_component` of its own, also every
 unit of a part in several units, and the units of one part share the
 `source_component` of the part. The first placed symbol of a part keeps the
@@ -60,7 +63,11 @@ plain id, and later ones add their KiCad uuid to it. A `schematic_port` names
 the `schematic_component_id` of the unit that draws its pin. Its `center` is
 the end of the pin at the body. A drawn pin states `pin_length`, and its line
 runs that far in the `facing_direction` to the point where KiCad connects
-wires. Hidden pins and pins without length state no `pin_length`.
+wires. Hidden pins and pins without length state no `pin_length`, and the port
+of a hidden pin stands at that point itself. `display_pin_label` is the text
+that KiCad shows at the pin. The source port of a pin with a cross states
+`do_not_connect`. The numbers of pins, the fields of a symbol, and its settings
+are described in [Model Format](model-format.md#canonical-schematics).
 `source_project_metadata` includes serialized `conversion_stats` with summary
 and element-count data, a conformance summary for generated references after
 conversion, and includes parser `diagnostics` when warnings or recovery notes
@@ -155,6 +162,11 @@ hidden or not, as on the components of a board. The names and texts are those of
 the file, so `"0603"` and `"1.0"` keep their characters. Private fields are left
 out, because KiCad keeps them out of its netlist and BOM; a visible one is still
 a text of the drawing. Every unit of a part carries its own map.
+
+`settings` holds what the placed symbol states beside its drawing: its fields
+as `propertyRows`, `pinNamesHidden`, `pinNumbersHidden`, and `pinNameOffset` of
+its library symbol, and `excludeFromSim`, `inBom`, `onBoard`, and
+`doNotPopulate`.
 
 `schematic.texts` also holds the texts that belong to the drawing of the placed
 symbols, behind all other texts. They have the `sourceType` `symbol_text`, the
@@ -374,9 +386,11 @@ library, in which `y` points up. The `stroke` and the `fill` of a shape carry a
 Every pin, shape, text, and text box states the `unit` and, as `convert`, the
 body style it belongs to. Zero stands for all of them. What a symbol holds
 outside of its nested symbols belongs to the first unit in the first body style.
-`pinNamesHidden` and `pinNumbersHidden` tell which pin texts the symbol hides.
-Each of its `propertyRows` states whether it is `hidden` and carries its
-`fontSize`, `hAlign`, and `vAlign`.
+`pinNamesHidden` and `pinNumbersHidden` tell which pin texts the symbol hides,
+and `pinNameOffset` how far the names stand from the body, or null where the
+symbol leaves that to KiCad. `excludeFromSim`, `inBom`, and `onBoard` tell what
+it takes part in. Each of its `propertyRows` states whether it is `hidden` or
+private as `isPrivate`, and carries its `fontSize`, `hAlign`, and `vAlign`.
 Circuit JSON output for standalone symbol libraries includes source components,
 source ports, schematic symbol previews, schematic component placements,
 schematic ports, symbol body graphics, schematic arcs, visible property text,
@@ -389,7 +403,9 @@ pin grid. Every port faces away from its symbol, and `display_pin_label`
 carries the text KiCad shows at the pin: its name, its number when the name is
 hidden or missing, or nothing. Hidden pins keep their ports without a drawn
 pin. Bezier curves are drawn as curves, and the size of a symbol follows its
-curves and arcs, not their control points.
+curves and arcs, not their control points. The `schematic_component` states the
+middle of the drawing as `center` and the origin of the symbol as `origin`, so
+that the way back to KiCad finds it again.
 
 Every unit of a library symbol is a `schematic_component` of its own, as on a
 sheet. The units stand side by side in one row, each with the body and the pins
@@ -548,7 +564,8 @@ when no explicit KiCad metadata property overrides the supplier value.
 Schematic project export writes source coordinates unchanged by default.
 When `schematicScaleFactor` is set, page coordinates and symbol-local generated
 or custom geometry are scaled together; when `schematicCenterOnPage` is also
-set, scaled page content is translated to the selected KiCad sheet center.
+set, scaled page content is translated to the selected KiCad sheet center in
+whole steps of KiCad's 1.27 mm connection grid.
 
 `ProjectDesignBundleBuilder` emits a normalized `design-bundle` root for
 multi-document consumers. Bundle rows include `project`, `variants`, `sheets`,

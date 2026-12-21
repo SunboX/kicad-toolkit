@@ -35,13 +35,25 @@ export class CircuitJsonSchematicSymbolPreviewPins {
     }
 
     /**
-     * Returns the number that tells a pin from the others of its symbol.
+     * Returns the number of a pin. KiCad stores a tilde for pins without one.
+     * @param {Record<string, unknown>} pin Parsed symbol pin.
+     * @returns {string}
+     */
+    static pinNumber(pin) {
+        const number = String(pin.number ?? '').trim()
+        return number === '~' ? '' : number
+    }
+
+    /**
+     * Returns what tells a pin from the others of its symbol: its number, or
+     * its position if it has none.
      * @param {Record<string, unknown>} pin Parsed symbol pin.
      * @param {number} index Position of the pin in the symbol.
      * @returns {string}
      */
-    static pinNumber(pin, index) {
-        return String(pin.number || index + 1)
+    static pinKey(pin, index) {
+        const number = CircuitJsonSchematicSymbolPreviewPins.pinNumber(pin)
+        return number ? 'number ' + number : 'position ' + index
     }
 
     /**
@@ -50,7 +62,7 @@ export class CircuitJsonSchematicSymbolPreviewPins {
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, any>} symbol Drawing of one unit.
      * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Component and symbol the rows belong to.
-     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin key.
      * @param {{ minX: number, maxX: number, minY: number, maxY: number }} body Drawn body bounds.
      * @returns {object[]}
      */
@@ -58,7 +70,7 @@ export class CircuitJsonSchematicSymbolPreviewPins {
         return CircuitJsonSchematicSymbolPreviewPins.#pins(
             symbol,
             sourcePortIds
-        ).flatMap(({ pin, number, sourcePortId, outer, away, marks }) => {
+        ).flatMap(({ pin, sourcePortId, outer, away, marks }) => {
             const placement =
                 CircuitJsonSchematicSymbolPreviewPins.#portPlacement(
                     outer,
@@ -79,8 +91,7 @@ export class CircuitJsonSchematicSymbolPreviewPins {
                 distance_from_component_edge: placement.distance,
                 display_pin_label: CircuitJsonSchematicSymbolPreviewPins.#label(
                     symbol,
-                    pin,
-                    number
+                    pin
                 )
             }
             if (pin.hidden) return [port]
@@ -111,7 +122,7 @@ export class CircuitJsonSchematicSymbolPreviewPins {
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, any>} symbol Drawing of one unit.
      * @param {{ schematic_component_id: string, schematic_symbol_id: string }} owner Component and symbol the rows belong to.
-     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin key.
      * @returns {object[]}
      */
     static markRows(idScope, symbol, owner, sourcePortIds) {
@@ -177,23 +188,18 @@ export class CircuitJsonSchematicSymbolPreviewPins {
     /**
      * Lists the pins that have a source port with everything their rows need.
      * @param {Record<string, any>} symbol Drawing of one unit.
-     * @param {Map<string, string>} sourcePortIds Source port ids by pin number.
+     * @param {Map<string, string>} sourcePortIds Source port ids by pin key.
      * @returns {object[]}
      */
     static #pins(symbol, sourcePortIds) {
         return Primitives.array(symbol.pins)
-            .map((pin) => {
-                const number = CircuitJsonSchematicSymbolPreviewPins.pinNumber(
-                    pin,
-                    pin.index
-                )
-                return {
-                    pin,
-                    number,
-                    sourcePortId: sourcePortIds.get(number),
-                    ...CircuitJsonSchematicSymbolPreviewPins.#geometry(pin)
-                }
-            })
+            .map((pin) => ({
+                pin,
+                sourcePortId: sourcePortIds.get(
+                    CircuitJsonSchematicSymbolPreviewPins.pinKey(pin, pin.index)
+                ),
+                ...CircuitJsonSchematicSymbolPreviewPins.#geometry(pin)
+            }))
             .filter(({ sourcePortId }) => sourcePortId)
     }
 
@@ -222,15 +228,17 @@ export class CircuitJsonSchematicSymbolPreviewPins {
      * Returns the text KiCad shows at a pin: its name, or else its number.
      * @param {Record<string, unknown>} symbol Drawing of one unit.
      * @param {Record<string, unknown>} pin Parsed symbol pin.
-     * @param {string} number Pin number.
      * @returns {string}
      */
-    static #label(symbol, pin, number) {
+    static #label(symbol, pin) {
         if (pin.hidden) return ''
         const name = symbol.pinNamesHidden
             ? ''
             : CircuitJsonSchematicSymbolPreviewPins.pinName(pin)
-        return name || (symbol.pinNumbersHidden ? '' : number)
+        const number = symbol.pinNumbersHidden
+            ? ''
+            : CircuitJsonSchematicSymbolPreviewPins.pinNumber(pin)
+        return name || number
     }
 
     /**

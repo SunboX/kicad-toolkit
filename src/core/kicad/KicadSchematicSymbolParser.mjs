@@ -68,7 +68,7 @@ export class KicadSchematicSymbolParser {
         const hidePinNumbers = KicadHideFlag.pinNumbersHidden(symbol)
         const hidePinNames = KicadHideFlag.pinNamesHidden(symbol)
         const nameOffset = pinNameOffset(symbol)
-        return collectSymbolPinNodes(symbol, selection).map((node, index) => {
+        return collectSymbolPinNodes(symbol, selection).map((node) => {
             const at = parseAt(child(node, 'at'))
             const electricalType = String(node[1] || '')
             const pinStyle = String(node[2] || 'line')
@@ -80,8 +80,9 @@ export class KicadSchematicSymbolParser {
             const length = numberValue(child(node, 'length')?.[1], 2.54)
             const innerLocal = pointFromPinConnection(at, length)
             const inner = Transform.point(innerLocal, transform)
+            // A pin without length faces somewhere too.
             const orientation = orientationFromBodyAndConnection(
-                inner,
+                Transform.point(pointFromPinConnection(at, 1), transform),
                 connection
             )
             return {
@@ -89,8 +90,8 @@ export class KicadSchematicSymbolParser {
                 y: inner.y,
                 length: Geometry.distance(inner, connection),
                 name,
-                designator:
-                    textValue(child(node, 'number')) || String(index + 1),
+                // A made-up number could be the one of another pin.
+                designator: textValue(child(node, 'number')) || '',
                 nameFontSize: nameFont.size,
                 nameOffset,
                 nameVisible:

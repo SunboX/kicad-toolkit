@@ -6,6 +6,15 @@ import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrim
 import { CircuitJsonSchematicPartProperties } from './CircuitJsonSchematicPartProperties.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
+// Places of a sheet that are closer than this are the same one.
+const SMALLEST_STEP = 0.001
+// Steps from the body of a symbol along its pins, where `y` counts down.
+const OUTWARD = Object.freeze({
+    left: [-1, 0],
+    right: [1, 0],
+    up: [0, -1],
+    down: [0, 1]
+})
 
 /**
  * Names the placed symbols of a schematic and the parts that they show. Every
@@ -72,26 +81,92 @@ export class CircuitJsonSchematicPartIdentity {
     }
 
     /**
+     * Returns the place of the `schematic_port` of one pin: the end of the pin
+     * at the body of the symbol. A hidden pin draws no line that would lead
+     * from there to its wires, so its port stands where it connects.
+     * @param {Record<string, any>} pin Native schematic pin.
+     * @returns {{ x: number, y: number }}
+     */
+    static pinPoint(pin) {
+        return pin.visible === false
+            ? CircuitJsonSchematicPartIdentity.#connectionPoint(pin)
+            : Primitives.point(pin.x, pin.y)
+    }
+
+    /**
+     * Finds the pins that stay open on purpose. A sheet marks the place where
+     * such a pin connects with a cross.
+     * @param {Record<string, any>} schematic Native schematic model.
+     * @returns {Set<Record<string, any>>}
+     */
+    static openPins(schematic) {
+        const key = ({ x, y }) =>
+            Math.round(x / SMALLEST_STEP) + ':' + Math.round(y / SMALLEST_STEP)
+        const marks = new Set(Primitives.array(schematic.crosses).map(key))
+        return new Set(
+            Primitives.array(schematic.pins).filter((pin) =>
+                marks.has(
+                    key(CircuitJsonSchematicPartIdentity.#connectionPoint(pin))
+                )
+            )
+        )
+    }
+
+    /**
      * Describes how one pin is drawn. Its `schematic_port` stands at the body
      * of the symbol, so the outer end of a drawn pin lies the length of its
      * line away in the direction it faces. A hidden pin and a pin without
      * length draw no line and state no length.
      * @param {Record<string, any>} pin Native schematic pin.
      * @param {string | undefined} schematicComponentId Placed symbol that shows the pin.
-     * @returns {{ schematic_component_id?: string, pin_length?: number }} Known fields.
+     * @returns {{ schematic_component_id?: string, pin_length?: number, display_pin_label?: string }} Known fields.
      */
     static pinDrawing(pin, schematicComponentId) {
         const length =
             pin.visible === false
                 ? 0
                 : Primitives.round(Primitives.number(pin.length, 0))
+        const label = CircuitJsonSchematicPartIdentity.#pinLabel(pin)
 
         return {
             ...(schematicComponentId
                 ? { schematic_component_id: schematicComponentId }
                 : {}),
-            ...(length > 0 ? { pin_length: length } : {})
+            ...(length > 0 ? { pin_length: length } : {}),
+            ...(label === null ? {} : { display_pin_label: label })
         }
+    }
+
+    /**
+     * Returns the outer end of a pin, where its wires end.
+     * @param {Record<string, any>} pin Native schematic pin.
+     * @returns {{ x: number, y: number }}
+     */
+    static #connectionPoint(pin) {
+        const length = Primitives.number(pin.length, 0)
+        const [stepX, stepY] =
+            OUTWARD[Primitives.facingDirection(pin)] || OUTWARD.right
+        return Primitives.point(
+            Primitives.number(pin.x, 0) + stepX * length,
+            Primitives.number(pin.y, 0) + stepY * length
+        )
+    }
+
+    /**
+     * Returns the text that KiCad shows at a pin: its name, or else its number.
+     * @param {Record<string, any>} pin Native schematic pin.
+     * @returns {string | null} An empty text where it shows none, and nothing if the source does not tell.
+     */
+    static #pinLabel(pin) {
+        if (
+            typeof pin.nameVisible !== 'boolean' ||
+            typeof pin.numberVisible !== 'boolean'
+        ) {
+            return null
+        }
+        const number = Primitives.string(pin.pinNumber || pin.designator, '')
+        if (pin.nameVisible) return Primitives.string(pin.name, '')
+        return pin.numberVisible && number !== '~' ? number : ''
     }
 
     /**

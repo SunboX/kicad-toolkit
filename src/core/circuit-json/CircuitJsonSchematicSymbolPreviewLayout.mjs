@@ -131,7 +131,14 @@ export class CircuitJsonSchematicSymbolPreviewLayout {
         const moved = { ...element }
         const shift = (point) =>
             Primitives.point(point.x + offset.x, point.y + offset.y)
-        for (const key of ['center', 'position', 'start', 'mid', 'end']) {
+        for (const key of [
+            'center',
+            'origin',
+            'position',
+            'start',
+            'mid',
+            'end'
+        ]) {
             if (moved[key]) moved[key] = shift(moved[key])
         }
         if (moved.points) moved.points = moved.points.map(shift)

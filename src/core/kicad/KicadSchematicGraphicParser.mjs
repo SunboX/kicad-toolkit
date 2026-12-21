@@ -457,7 +457,7 @@ function parseEmbeddedFiles(node) {
 }
 
 /**
- * Parses a text font.
+ * Parses a text font. KiCad centers a text that states no alignment.
  * @param {Array} node Text node.
  * @returns {object}
  */
@@ -473,8 +473,8 @@ function parseTextFont(node) {
         face: textValue(child(font, 'face')),
         bold: hasScalar(font, 'bold'),
         italic: hasScalar(font, 'italic'),
-        hAlign: firstJustify(justify, ['left', 'center', 'right']) || 'left',
-        vAlign: firstJustify(justify, ['top', 'center', 'bottom']) || 'bottom'
+        hAlign: firstJustify(justify, ['left', 'right']) || 'center',
+        vAlign: firstJustify(justify, ['top', 'bottom']) || 'center'
     }
 }
 

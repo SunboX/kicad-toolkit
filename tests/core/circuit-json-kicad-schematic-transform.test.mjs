@@ -48,22 +48,22 @@ test('CircuitJsonKicadProjectExporter scales schematic coordinates when enabled'
         findEntry(scaledResult, 'kicad/Scaled_Schematic.kicad_sym')
     )
 
-    assert.match(defaultSchematic, /\(symbol[\s\S]*?\(at 1 -2 0\)/)
+    assert.match(defaultSchematic, /\(symbol[\s\S]*?\(at 1 2 0\)/)
     assert.match(defaultSchematic, /\(wire\s+\(pts\s+\(xy 1 0\)\s+\(xy 2 0\)\)/)
-    assert.match(scaledSchematic, /\(symbol[\s\S]*?\(at 10 -20 0\)/)
+    assert.match(scaledSchematic, /\(symbol[\s\S]*?\(at 10 20 0\)/)
     assert.match(
         scaledSchematic,
         /\(wire\s+\(pts\s+\(xy 10 0\)\s+\(xy 20 0\)\)/
     )
-    assert.match(scaledSchematic, /\(global_label "SIG"[\s\S]*?\(at 30 -40 0\)/)
-    assert.match(scaledSchematic, /\(text "Fake note"[\s\S]*?\(at 40 -50 0\)/)
+    assert.match(scaledSchematic, /\(global_label "SIG"[\s\S]*?\(at 30 40 0\)/)
+    assert.match(scaledSchematic, /\(text "Fake note"[\s\S]*?\(at 40 50 0\)/)
     assert.match(
         scaledSchematic,
-        /\(polyline\s+\(pts\s+\(xy 0 0\)\s+\(xy 0 -10\)\)/
+        /\(polyline\s+\(pts\s+\(xy 0 0\)\s+\(xy 0 10\)\)/
     )
     assert.match(
         scaledSchematic,
-        /\(rectangle\s+\(start 45 -12\.5\)\s+\(end 55 -7\.5\)/
+        /\(rectangle\s+\(start 45 7\.5\)\s+\(end 55 12\.5\)/
     )
     assert.match(
         scaledSymbols,
@@ -100,8 +100,55 @@ test('CircuitJsonKicadProjectExporter can center scaled schematics on the page',
     assert.match(schematic, /\(paper "A4"\)/)
     assert.match(
         schematic,
-        /\(wire\s+\(pts\s+\(xy 138\.5 115\)\s+\(xy 158\.5 95\)\)/
+        /\(wire\s+\(pts\s+\(xy 138\.43 95\.25\)\s+\(xy 158\.43 115\.25\)\)/
     )
+})
+
+test('CircuitJsonKicadProjectExporter keeps pins on the grid when it centers a sheet', () => {
+    const result = CircuitJsonKicadProjectExporter.export(
+        [
+            {
+                type: 'source_component',
+                source_component_id: 'source_u1',
+                name: 'U1'
+            },
+            {
+                type: 'source_port',
+                source_port_id: 'source_u1_1',
+                source_component_id: 'source_u1',
+                name: 'IN',
+                pin_number: 1
+            },
+            {
+                type: 'schematic_component',
+                schematic_component_id: 'schematic_u1',
+                source_component_id: 'source_u1',
+                center: { x: 25.4, y: 38.1 },
+                size: { width: 7.7, height: 5.3 }
+            },
+            {
+                type: 'schematic_port',
+                schematic_port_id: 'schematic_u1_1',
+                schematic_component_id: 'schematic_u1',
+                source_port_id: 'source_u1_1',
+                center: { x: 20.32, y: 35.56 },
+                facing_direction: 'left',
+                pin_length: 2.54
+            }
+        ],
+        { projectName: 'Grid', schematicCenterOnPage: true }
+    )
+    const schematic = decodeEntry(findEntry(result, 'kicad/Grid.kicad_sch'))
+    const [, x, y] = schematic.match(
+        /\(symbol\s+\(lib_id [\s\S]*?\(at (\S+) (\S+) 0\)/
+    )
+
+    for (const place of [Number(x), Number(y)]) {
+        const steps = place / 1.27
+        assert.ok(Math.abs(steps - Math.round(steps)) < 0.001, String(place))
+    }
+    assert.ok(Math.abs(Number(x) - 297 / 2) < 5)
+    assert.ok(Math.abs(Number(y) - 210 / 2) < 5)
 })
 
 /**

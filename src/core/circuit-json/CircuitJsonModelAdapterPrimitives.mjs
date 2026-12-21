@@ -88,6 +88,21 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
+     * Returns the field that states the number of a symbol pin. Circuit JSON
+     * numbers are numeric, so the source port of a pin such as the ball A3
+     * keeps it as a hint, as the ports of pads do. A pin without a number, for
+     * which KiCad stores a tilde, states none.
+     * @param {unknown} value Raw pin number.
+     * @returns {{ pin_number?: number, port_hints?: string[] }}
+     */
+    static pinNumberField(value) {
+        const text = CircuitJsonModelAdapterPrimitives.string(value, '')
+        const pinNumber = CircuitJsonModelAdapterPrimitives.pinNumber(text)
+        if (pinNumber !== undefined) return { pin_number: pinNumber }
+        return text && text !== '~' ? { port_hints: [text] } : {}
+    }
+
+    /**
      * Returns a Circuit JSON source port name from a raw pad or pin label.
      * @param {unknown} value Raw source label.
      * @returns {string}

@@ -163,7 +163,7 @@ test('CircuitJsonKicadProjectExporter expands schematic trace edges and junction
     assert.equal(countMatches(schematicText, /\(wire\s/gu), 2)
     assert.equal(countMatches(schematicText, /\(junction\s/gu), 1)
     assert.match(schematicText, /\(wire\s+\(pts\s+\(xy 0 0\)\s+\(xy 5 0\)\)/)
-    assert.match(schematicText, /\(wire\s+\(pts\s+\(xy 5 0\)\s+\(xy 5 -2\)\)/)
+    assert.match(schematicText, /\(wire\s+\(pts\s+\(xy 5 0\)\s+\(xy 5 2\)\)/)
     assert.match(schematicText, /\(junction\s+\(at 5 0\)/)
     assert.doesNotMatch(schematicText, /0\.0000003/)
 })
@@ -233,11 +233,11 @@ test('CircuitJsonKicadProjectExporter snaps schematic trace endpoints to exporte
 
     assert.match(
         schematicText,
-        /\(wire\s+\(pts\s+\(xy -7\.32 -0\.2\)\s+\(xy 18\.08 -0\.2\)\)/
+        /\(wire\s+\(pts\s+\(xy -7\.32 0\.2\)\s+\(xy 18\.08 0\.2\)\)/
     )
     assert.doesNotMatch(
         schematicText,
-        /\(wire\s+\(pts\s+\(xy 0\.3 -0\.2\)\s+\(xy 25\.7 -0\.2\)\)/
+        /\(wire\s+\(pts\s+\(xy 0\.3 0\.2\)\s+\(xy 25\.7 0\.2\)\)/
     )
 })
 

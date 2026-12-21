@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadSymbolUnits } from '../kicad/KicadSymbolUnits.mjs'
+import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewBuilder } from './CircuitJsonSchematicSymbolPreviewBuilder.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
@@ -30,10 +31,19 @@ export class CircuitJsonSchematicLibraryBuilder {
         const symbols = Primitives.array(model.schematicLibrary?.symbols)
         const previews = symbols.map((symbol) => Preview.arrange(symbol))
         const offsets = Layout.offsets(previews.map(({ extent }) => extent))
+        const idNames = CircuitJsonSchematicLibraryBuilder.#idNames(
+            symbols,
+            idScope
+        )
+        const sourcePorts = CircuitJsonSchematicLibraryBuilder.#sourcePorts(
+            symbols,
+            idNames,
+            idScope
+        )
         for (const [symbolIndex, symbol] of symbols.entries()) {
             const sourceComponentId = Primitives.id(idScope, [
                 'library_symbol',
-                symbol.name || symbol.itemName || symbolIndex
+                idNames[symbolIndex]
             ])
             circuitJson.push({
                 type: 'source_component',
@@ -45,22 +55,24 @@ export class CircuitJsonSchematicLibraryBuilder {
                 ftype: CircuitJsonSourceComponentFtype.infer(symbol),
                 ...CircuitJsonSourceComponentMetadata.fields(symbol)
             })
-
-            const sourcePortIds =
-                CircuitJsonSchematicLibraryBuilder.#appendSourcePorts(
-                    circuitJson,
-                    idScope,
-                    symbol,
-                    symbolIndex,
-                    sourceComponentId
-                )
+            for (const { id, pin } of sourcePorts[symbolIndex]) {
+                circuitJson.push({
+                    type: 'source_port',
+                    source_port_id: id,
+                    source_component_id: sourceComponentId,
+                    name: Pins.pinName(pin) || Pins.pinNumber(pin) || '~',
+                    ...Primitives.pinNumberField(pin.number)
+                })
+            }
             for (const row of Preview.rows(
                 idScope,
                 symbol,
-                symbolIndex,
+                idNames[symbolIndex],
                 previews[symbolIndex].units,
                 sourceComponentId,
-                sourcePortIds
+                new Map(
+                    sourcePorts[symbolIndex].map(({ key, id }) => [key, id])
+                )
             )) {
                 circuitJson.push(Layout.move(row, offsets[symbolIndex]))
             }
@@ -68,57 +80,80 @@ export class CircuitJsonSchematicLibraryBuilder {
     }
 
     /**
-     * Appends the source ports of one symbol. Another body style usually draws
-     * the same pins again, so it only adds the pins that the first one lacks.
-     * @param {object[]} circuitJson Circuit JSON element sink.
+     * Returns the names that the ids of the symbols are made from. An id keeps
+     * only letters and digits, so of the symbols +3V3 and 3V3 the later one
+     * needs an ordinal.
+     * @param {Record<string, any>[]} symbols Parsed symbol-library entries.
      * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, any>} symbol Parsed symbol-library entry.
-     * @param {number} symbolIndex Symbol index.
-     * @param {string} sourceComponentId Source component id.
-     * @returns {Map<string, string>} Source port ids by pin number.
+     * @returns {string[]}
      */
-    static #appendSourcePorts(
-        circuitJson,
-        idScope,
-        symbol,
-        symbolIndex,
-        sourceComponentId
-    ) {
-        const sourcePortIds = new Map()
-        const pins = Primitives.array(symbol.pins)
-        const firstStyleNumbers = new Set(
-            pins.flatMap((pin, pinIndex) =>
-                KicadSymbolUnits.isInFirstStyle(pin)
-                    ? [Pins.pinNumber(pin, pinIndex)]
-                    : []
+    static #idNames(symbols, idScope) {
+        const names = symbols.map(
+            (symbol, index) => symbol.name || symbol.itemName || index
+        )
+        const ids = names.map((name) =>
+            Primitives.id(idScope, ['library_symbol', name])
+        )
+        return CircuitJsonDistinctIds.assign(ids.map((id) => [id])).map(
+            (id, index) => names[index] + id.slice(ids[index].length)
+        )
+    }
+
+    /**
+     * Lists the source ports of all symbols with ids that name one port each.
+     * @param {Record<string, any>[]} symbols Parsed symbol-library entries.
+     * @param {string[]} idNames Names of the symbols for their ids.
+     * @param {string} idScope Deterministic id scope.
+     * @returns {{ key: string, pin: Record<string, any>, id: string }[][]} Ports by symbol.
+     */
+    static #sourcePorts(symbols, idNames, idScope) {
+        const ports = symbols.flatMap((symbol, symbolIndex) =>
+            CircuitJsonSchematicLibraryBuilder.#ports(symbol).map((port) => ({
+                ...port,
+                symbolIndex
+            }))
+        )
+        const ids = CircuitJsonDistinctIds.assign(
+            ports.map(({ pin, pinIndex, symbolIndex }) =>
+                [[], [pinIndex]].map((position) =>
+                    Primitives.id(idScope, [
+                        'library_symbol_port',
+                        idNames[symbolIndex],
+                        pin.number || pin.name || pinIndex,
+                        ...position
+                    ])
+                )
             )
         )
-        for (const [pinIndex, pin] of pins.entries()) {
-            const number = Pins.pinNumber(pin, pinIndex)
-            if (
-                !KicadSymbolUnits.isInFirstStyle(pin) &&
-                firstStyleNumbers.has(number)
-            ) {
-                continue
-            }
-            const sourcePortId = Primitives.id(idScope, [
-                'library_symbol_port',
-                symbol.name || symbol.itemName || symbolIndex,
-                pin.number || pin.name || pinIndex
-            ])
-            sourcePortIds.set(number, sourcePortId)
-            circuitJson.push({
-                type: 'source_port',
-                source_port_id: sourcePortId,
-                source_component_id: sourceComponentId,
-                name: Primitives.string(
-                    Pins.pinName(pin) || pin.number,
-                    String(pinIndex + 1)
-                ),
-                pin_number:
-                    Primitives.pinNumber(pin.number || pin.name) ?? pinIndex + 1
-            })
+        const bySymbol = symbols.map(() => [])
+        for (const [index, { key, pin, symbolIndex }] of ports.entries()) {
+            bySymbol[symbolIndex].push({ key, pin, id: ids[index] })
         }
-        return sourcePortIds
+        return bySymbol
+    }
+
+    /**
+     * Lists the pins of one symbol that are ports of their own. Another body
+     * style usually draws the same pins again, so it only adds the pins that
+     * the first one lacks. Every pin without a number is a port.
+     * @param {Record<string, any>} symbol Parsed symbol-library entry.
+     * @returns {{ key: string, pin: Record<string, any>, pinIndex: number }[]}
+     */
+    static #ports(symbol) {
+        const pins = Primitives.array(symbol.pins).map((pin, pinIndex) => ({
+            key: Pins.pinKey(pin, pinIndex),
+            pin,
+            pinIndex
+        }))
+        const [first, others] = [true, false].map((isFirst) =>
+            pins.filter(
+                ({ pin }) => KicadSymbolUnits.isInFirstStyle(pin) === isFirst
+            )
+        )
+        const ports = new Map()
+        for (const port of [...first, ...others]) {
+            if (!ports.has(port.key)) ports.set(port.key, port)
+        }
+        return [...ports.values()]
     }
 }

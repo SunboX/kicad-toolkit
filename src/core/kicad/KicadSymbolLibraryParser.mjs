@@ -3,6 +3,7 @@
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
 import { KicadSymbolTextParser } from './KicadSymbolTextParser.mjs'
 import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
@@ -84,7 +85,7 @@ export class KicadSymbolLibraryParser {
 function parseSymbol(node) {
     const name = SExpressionTree.textValue(node)
     const itemName = libraryItemName(name)
-    const propertyNodes = SExpressionTree.children(node, 'property')
+    const settings = KicadSymbolSettings.ofLibrarySymbol(node)
     const properties = SExpressionTree.propertyObject(node)
     const units = SExpressionTree.children(node, 'symbol').map(
         parseNestedSymbol
@@ -107,11 +108,9 @@ function parseSymbol(node) {
         name,
         itemName,
         properties,
-        propertyRows: propertyNodes.map(parseProperty),
+        ...settings,
         pinCount: pins.length,
-        pinNamesHidden: KicadHideFlag.pinNamesHidden(node),
-        pinNumbersHidden: KicadHideFlag.pinNumbersHidden(node),
-        propertyCount: propertyNodes.length,
+        propertyCount: settings.propertyRows.length,
         graphicCount,
         pins,
         graphics,
@@ -119,35 +118,6 @@ function parseSymbol(node) {
         textBoxes: collect((part) => part.textBoxes),
         units,
         rawSymbol: node
-    }
-}
-
-/**
- * Parses one symbol property.
- * @param {Array} node Property node.
- * @returns {object}
- */
-function parseProperty(node) {
-    const effects = SExpressionTree.child(node, 'effects')
-    const font = SExpressionTree.child(effects, 'font')
-    const justify = (SExpressionTree.child(effects, 'justify') || []).map(
-        String
-    )
-
-    return {
-        name: SExpressionTree.textValue(node),
-        value: String(node?.[2] ?? ''),
-        at: parseAt(SExpressionTree.child(node, 'at')),
-        hidden: KicadHideFlag.isTextHidden(node),
-        fontSize: SExpressionTree.numberValue(
-            SExpressionTree.child(font, 'size'),
-            1.27
-        ),
-        hAlign:
-            ['left', 'right'].find((side) => justify.includes(side)) ||
-            'center',
-        vAlign:
-            ['top', 'bottom'].find((side) => justify.includes(side)) || 'center'
     }
 }
 

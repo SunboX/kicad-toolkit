@@ -352,17 +352,23 @@ test('KiCad export keeps the artwork of every unit of a part', () => {
         (symbol) => symbol[1] === 'U2'
     )
     assert.ok(part, 'missing exported symbol of U2')
-    const artwork = SExpressionTree.children(part, 'rectangle').filter(
-        (rectangle) =>
-            SExpressionTree.numberValue(
-                SExpressionTree.child(
-                    SExpressionTree.child(rectangle, 'stroke'),
-                    'width'
-                )?.[1],
-                0
-            ) === 0.254
-    )
+    const bodies = SExpressionTree.children(part, 'symbol').map((unit) => [
+        unit[1],
+        SExpressionTree.children(unit, 'rectangle').filter(
+            (rectangle) =>
+                SExpressionTree.numberValue(
+                    SExpressionTree.child(
+                        SExpressionTree.child(rectangle, 'stroke'),
+                        'width'
+                    )?.[1],
+                    0
+                ) === 0.254
+        ).length
+    ])
 
-    // Both units draw a body of their own, and the symbol keeps both.
-    assert.equal(artwork.length, 2)
+    // Both units draw a body of their own, and the symbol keeps them apart.
+    assert.deepEqual(bodies, [
+        ['U2_1_1', 1],
+        ['U2_2_1', 1]
+    ])
 })

@@ -36,6 +36,22 @@ export class CircuitJsonDistinctIds {
     }
 
     /**
+     * Picks one id per name. An id drops the case and the punctuation of its
+     * name, so different names may ask for the same one. Elements that repeat a
+     * name share its id.
+     * @param {unknown[]} names Names in their order.
+     * @param {(name: unknown) => string} idOf Returns the id a name asks for.
+     * @returns {Map<unknown, string>} Ids by name.
+     */
+    static byName(names, idOf) {
+        const distinct = [...new Set(names)]
+        const ids = CircuitJsonDistinctIds.assign(
+            distinct.map((name) => [idOf(name)])
+        )
+        return new Map(distinct.map((name, index) => [name, ids[index]]))
+    }
+
+    /**
      * Adds the next free ordinal to an id that is in use.
      * @param {string} base Id in use.
      * @param {Set<string>} used Ids in use.

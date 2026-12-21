@@ -3,6 +3,12 @@
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 import { CircuitJsonKicadProjectModelRouting as ModelRouting } from './CircuitJsonKicadProjectModelRouting.mjs'
+import { CircuitJsonKicadProjectSchematicInstances as Instances } from './CircuitJsonKicadProjectSchematicInstances.mjs'
+
+// KiCad draws wires without a width of their own as wide as their net class
+// states, and does not draw them at all if it states none.
+const WIRE_WIDTH_MILS = 6
+const BUS_WIDTH_MILS = 12
 
 /**
  * Builds non-layout KiCad project files and archive metadata.
@@ -23,7 +29,9 @@ export class CircuitJsonKicadProjectFiles {
             track_width: minTrackWidth,
             via_diameter: minViaDiameter,
             via_drill: minViaDrill,
-            clearance: Utils.number(board.min_trace_to_pad_edge_clearance, 0.1)
+            clearance: Utils.number(board.min_trace_to_pad_edge_clearance, 0.1),
+            wire_width: WIRE_WIDTH_MILS,
+            bus_width: BUS_WIDTH_MILS
         }
 
         return {
@@ -66,7 +74,7 @@ export class CircuitJsonKicadProjectFiles {
                     defaultNetClass
                 )
             },
-            sheets: [[Utils.uuid('sheet:root'), 'Root']]
+            sheets: [[Instances.sheetUuid(context), 'Root']]
         }
     }
 

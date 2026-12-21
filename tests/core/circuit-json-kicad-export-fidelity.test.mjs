@@ -297,8 +297,8 @@ test('CircuitJsonKicadProjectExporter emits global labels and power symbols from
     )
 
     assert.match(schematicText, /\(global_label "BUS_A"/)
-    assert.match(schematicText, /\(at 10 -20 180\)/)
-    assert.match(schematicText, /\(justify right\)/)
+    assert.match(schematicText, /\(at 10 20 0\)/)
+    assert.match(schematicText, /\(justify left\)/)
     assert.doesNotMatch(schematicText, /\(label "BUS_A"/)
     assert.match(schematicText, /\(symbol\s+\(lib_id "power:GND"\)/)
     assert.match(schematicText, /\(property "Value" "GND"/)

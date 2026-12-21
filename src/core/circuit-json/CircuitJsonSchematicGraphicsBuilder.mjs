@@ -5,6 +5,7 @@ import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 import { KicadSchematicFill } from '../kicad/KicadSchematicFill.mjs'
 import { KicadSchematicPolyline } from '../kicad/KicadSchematicPolyline.mjs'
+import { KicadSchematicTextPlacement } from '../kicad/KicadSchematicTextPlacement.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonSchematicDocumentGraphicsBuilder } from './CircuitJsonSchematicDocumentGraphicsBuilder.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -15,6 +16,7 @@ const Primitives = CircuitJsonModelAdapterPrimitives
 const DEFAULT_INK = '#1f2430'
 const DEFAULT_STROKE_WIDTH = 0.15
 const ELLIPSE_SEGMENTS = 48
+const LABEL_TYPES = Object.freeze(['local', 'global', 'hierarchical'])
 
 /** Projects normalized KiCad schematic graphics into canonical CircuitJSON. */
 export class CircuitJsonSchematicGraphicsBuilder {
@@ -27,41 +29,47 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @returns {{ assets: object[], diagnostics: object[] }} Image result.
      */
     static append(circuitJson, schematic, idScope, context = {}) {
+        const owners = CircuitJsonSchematicGraphicsBuilder.#owners(
+            schematic,
+            idScope,
+            context.componentIds
+        )
+        const ownedContext = { ...context, owners }
         CircuitJsonSchematicGraphicsBuilder.#appendLines(
             circuitJson,
             schematic,
             idScope,
-            context
+            ownedContext
         )
         CircuitJsonSchematicGraphicsBuilder.#appendTexts(
             circuitJson,
             schematic,
             idScope,
-            context
+            ownedContext
         )
         CircuitJsonSchematicGraphicsBuilder.#appendRectangles(
             circuitJson,
             schematic,
             idScope,
-            context.componentIds
+            owners
         )
         CircuitJsonSchematicGraphicsBuilder.#appendEllipses(
             circuitJson,
             schematic,
             idScope,
-            context.componentIds
+            owners
         )
         CircuitJsonSchematicGraphicsBuilder.#appendArcs(
             circuitJson,
             schematic,
             idScope,
-            context.componentIds
+            owners
         )
         CircuitJsonSchematicGraphicsBuilder.#appendPaths(
             circuitJson,
             schematic,
             idScope,
-            context.componentIds
+            owners
         )
         return CircuitJsonSchematicDocumentGraphicsBuilder.append(
             circuitJson,
@@ -106,7 +114,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 ...CircuitJsonSchematicGraphicsBuilder.#stroke(line),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     line,
-                    context.componentIds
+                    context.owners
                 )
             }
             circuitJson.push(lineElement)
@@ -178,14 +186,16 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 )
                 circuitJson.push({
                     type: 'schematic_net_label',
-                    schematic_net_label_id: Primitives.id(idScope, [
-                        'schematic_net_label',
-                        textIndex
-                    ]),
+                    schematic_net_label_id:
+                        CircuitJsonSchematicGraphicsBuilder.#labelId(
+                            idScope,
+                            textIndex
+                        ),
                     source_net_id: sourceNetId,
                     center: position,
                     anchor_side: 'top',
-                    text: textValue
+                    text: textValue,
+                    ...CircuitJsonSchematicGraphicsBuilder.#labelDrawing(text)
                 })
                 continue
             }
@@ -200,16 +210,33 @@ export class CircuitJsonSchematicGraphicsBuilder {
                     ),
                 text: textValue,
                 position,
-                anchor: CircuitJsonSchematicGraphicsBuilder.#textAnchor(text),
                 font_size: Primitives.number(text.fontSize, 1.27),
-                rotation:
-                    CircuitJsonSchematicGraphicsBuilder.#textRotation(text),
+                ...CircuitJsonSchematicGraphicsBuilder.#textPlacement(text),
                 color: CircuitJsonSchematicGraphicsBuilder.#ink(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     text,
-                    context.componentIds
+                    context.owners
                 )
             })
+        }
+    }
+
+    /**
+     * Describes how KiCad draws a label. Its name extends from its point in the
+     * direction that the axis of its angle and its alignment tell together. The
+     * value of a power symbol names a net too, but it is none of these labels.
+     * @param {Record<string, any>} text Native text that names a net.
+     * @returns {{ label_type?: string, label_shape?: string, facing_direction?: string }}
+     */
+    static #labelDrawing(text) {
+        if (!LABEL_TYPES.includes(text.labelKind)) return {}
+        const quarters = Math.round(Primitives.number(text.rotation, 0) / 90)
+        const [forward, backward] =
+            quarters % 2 === 0 ? ['right', 'left'] : ['up', 'down']
+        return {
+            label_type: text.labelKind,
+            ...(text.shape ? { label_shape: text.shape } : {}),
+            facing_direction: text.font?.hAlign === 'right' ? backward : forward
         }
     }
 
@@ -218,10 +245,10 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Map<string, object>} owners Owners of the drawings.
      * @returns {void}
      */
-    static #appendRectangles(circuitJson, schematic, idScope, componentIds) {
+    static #appendRectangles(circuitJson, schematic, idScope, owners) {
         for (const [index, rectangle] of Primitives.array(
             schematic.rectangles
         ).entries()) {
@@ -247,7 +274,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 ...CircuitJsonSchematicGraphicsBuilder.#fill(rectangle),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     rectangle,
-                    componentIds
+                    owners
                 )
             })
         }
@@ -258,10 +285,10 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Map<string, object>} owners Owners of the drawings.
      * @returns {void}
      */
-    static #appendEllipses(circuitJson, schematic, idScope, componentIds) {
+    static #appendEllipses(circuitJson, schematic, idScope, owners) {
         for (const [index, ellipse] of Primitives.array(
             schematic.ellipses
         ).entries()) {
@@ -283,7 +310,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                     ...CircuitJsonSchematicGraphicsBuilder.#fill(ellipse),
                     ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                         ellipse,
-                        componentIds
+                        owners
                     )
                 })
                 continue
@@ -294,7 +321,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 ellipse,
                 index,
                 CircuitJsonSchematicGraphicsBuilder.#ellipsePoints(ellipse),
-                componentIds,
+                owners,
                 'schematic_ellipse'
             )
         }
@@ -305,10 +332,10 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Map<string, object>} owners Owners of the drawings.
      * @returns {void}
      */
-    static #appendArcs(circuitJson, schematic, idScope, componentIds) {
+    static #appendArcs(circuitJson, schematic, idScope, owners) {
         for (const [index, primitive] of Primitives.array(
             schematic.arcs
         ).entries()) {
@@ -326,7 +353,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                     primitive,
                     index,
                     [start, mid, end],
-                    componentIds,
+                    owners,
                     'schematic_arc_path'
                 )
                 continue
@@ -348,7 +375,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 ...CircuitJsonSchematicGraphicsBuilder.#stroke(primitive),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     primitive,
-                    componentIds
+                    owners
                 )
             })
         }
@@ -359,10 +386,10 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Map<string, object>} owners Owners of the drawings.
      * @returns {void}
      */
-    static #appendPaths(circuitJson, schematic, idScope, componentIds) {
+    static #appendPaths(circuitJson, schematic, idScope, owners) {
         for (const [index, bezier] of Primitives.array(
             schematic.beziers
         ).entries()) {
@@ -372,7 +399,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 bezier,
                 index,
                 CircuitJsonSchematicGraphicsBuilder.#bezierPoints(bezier),
-                componentIds,
+                owners,
                 'schematic_bezier'
             )
         }
@@ -394,7 +421,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 Primitives.array(polygon.points).map((point) =>
                     Primitives.point(point?.x, point?.y)
                 ),
-                componentIds,
+                owners,
                 'schematic_polygon'
             )
         }
@@ -407,7 +434,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @param {Record<string, any>} primitive Native primitive.
      * @param {number} index Primitive index.
      * @param {object[]} points Path points.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
+     * @param {Map<string, object>} owners Owners of the drawings.
      * @param {string} idFamily Stable id family.
      * @returns {void}
      */
@@ -417,7 +444,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
         primitive,
         index,
         points,
-        componentIds,
+        owners,
         idFamily
     ) {
         if (points.length < 2) return
@@ -433,10 +460,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
             stroke_color: CircuitJsonSchematicGraphicsBuilder.#ink(primitive),
             ...CircuitJsonSchematicGraphicsBuilder.#stroke(primitive, false),
             ...CircuitJsonSchematicGraphicsBuilder.#fill(primitive),
-            ...CircuitJsonSchematicGraphicsBuilder.#ownership(
-                primitive,
-                componentIds
-            )
+            ...CircuitJsonSchematicGraphicsBuilder.#ownership(primitive, owners)
         })
     }
 
@@ -510,20 +534,59 @@ export class CircuitJsonSchematicGraphicsBuilder {
     }
 
     /**
-     * Resolves optional component ownership.
-     * @param {Record<string, any>} primitive Native primitive.
-     * @param {Map<unknown, string> | undefined} componentIds Component owners.
-     * @returns {object} Ownership fields.
+     * Names what the drawings of a sheet belong to: the component of a placed
+     * symbol, or the label with the value of a power symbol, which is no part.
+     * @param {Record<string, any>} schematic Native schematic model.
+     * @param {string} idScope Stable id scope.
+     * @param {Map<unknown, string>} [componentIds] Component ids by owner key.
+     * @returns {Map<unknown, { schematic_component_id?: string, schematic_net_label_id?: string }>}
      */
-    static #ownership(primitive, componentIds) {
-        if (!(componentIds instanceof Map)) return {}
+    static #owners(schematic, idScope, componentIds = new Map()) {
+        const owners = new Map(
+            [...componentIds].map(([key, id]) => [
+                key,
+                { schematic_component_id: id }
+            ])
+        )
+        for (const [index, text] of Primitives.array(
+            schematic.texts
+        ).entries()) {
+            const key = String(text.ownerIndex ?? '').trim()
+            if (!key || owners.has(key) || !Primitives.isNetLabel(text)) {
+                continue
+            }
+            owners.set(key, {
+                schematic_net_label_id:
+                    CircuitJsonSchematicGraphicsBuilder.#labelId(idScope, index)
+            })
+        }
+        return owners
+    }
+
+    /**
+     * Returns the id of the label that a text of the sheet becomes.
+     * @param {string} idScope Stable id scope.
+     * @param {number} index Position among the texts.
+     * @returns {string}
+     */
+    static #labelId(idScope, index) {
+        return Primitives.id(idScope, ['schematic_net_label', index])
+    }
+
+    /**
+     * Returns the reference of a drawing to what it belongs to.
+     * @param {Record<string, any>} primitive Native primitive.
+     * @param {Map<unknown, object>} owners Owners of the drawings.
+     * @returns {{ schematic_component_id?: string, schematic_net_label_id?: string }}
+     */
+    static #ownership(primitive, owners) {
         for (const key of [
             primitive.ownerIndex,
             primitive.componentIndex,
             primitive.ownerId
         ]) {
-            const id = componentIds.get(String(key ?? '').trim())
-            if (id) return { schematic_component_id: id }
+            const owner = owners.get(String(key ?? '').trim())
+            if (owner) return owner
         }
         return {}
     }
@@ -570,42 +633,35 @@ export class CircuitJsonSchematicGraphicsBuilder {
     }
 
     /**
-     * Resolves the rotation of a text row. Rows turn clockwise, while the texts
-     * of a symbol turn counter-clockwise as KiCad draws them.
+     * Resolves the anchor and the rotation of a text row. Rows turn clockwise.
+     * The texts of a symbol turn counter-clockwise as KiCad draws them.
      * @param {Record<string, any>} text Native text.
-     * @returns {number} Clockwise rotation in degrees.
+     * @returns {{ anchor: string, rotation: number }}
      */
-    static #textRotation(text) {
-        const rotation = Primitives.number(text.rotation, 0)
-        return text.sourceType === 'symbol_text'
-            ? (360 - rotation) % 360
-            : rotation
-    }
-
-    /**
-     * Resolves a combined text anchor.
-     * @param {Record<string, any>} text Native text.
-     * @returns {string} Canonical anchor.
-     */
-    static #textAnchor(text) {
-        if (
-            !text.font?.hAlign &&
-            !text.font?.vAlign &&
-            !text.hAlign &&
-            !text.vAlign
-        ) {
-            return 'center'
+    static #textPlacement(text) {
+        const isAligned =
+            text.font?.hAlign || text.font?.vAlign || text.hAlign || text.vAlign
+        const stated = isAligned
+            ? {
+                  hAlign: CircuitJsonSchematicGraphicsBuilder.#horizontalAlign(
+                      text
+                  ),
+                  vAlign: CircuitJsonSchematicGraphicsBuilder.#verticalAlign(
+                      text
+                  )
+              }
+            : { hAlign: 'center', vAlign: 'middle' }
+        if (text.sourceType === 'symbol_text') {
+            return {
+                anchor: KicadSchematicTextPlacement.anchor(stated),
+                rotation: (360 - Primitives.number(text.rotation, 0)) % 360
+            }
         }
-        const horizontal =
-            CircuitJsonSchematicGraphicsBuilder.#horizontalAlign(text)
-        const vertical =
-            CircuitJsonSchematicGraphicsBuilder.#verticalAlign(text)
-        const verticalPart = vertical === 'middle' ? 'center' : vertical
-        const horizontalPart = horizontal === 'center' ? 'center' : horizontal
-        if (verticalPart === 'center' && horizontalPart === 'center') {
-            return 'center'
+        const placement = KicadSchematicTextPlacement.of(text, stated)
+        return {
+            anchor: KicadSchematicTextPlacement.anchor(placement),
+            rotation: placement.isUpwards ? 270 : 0
         }
-        return `${verticalPart}_${horizontalPart}`
     }
 
     /**

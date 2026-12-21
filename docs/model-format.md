@@ -34,7 +34,9 @@ validation and protection. This canonicalizes supported pre-union aliases such
 as artwork `points`/`path` routes and KiCad layer names without an app adapter
 and without changing the retained native extension model.
 
-## Canonical schematic graphics
+## Canonical schematics
+
+### Graphics
 
 KiCad schematic drawing families project directly to shared CircuitJSON:
 
@@ -44,10 +46,13 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   24 segments, on sheets, in placed symbols, and in symbol library previews;
 - rectangles, circles, and paths state `is_filled` as `true` or `false`, also
   when the KiCad file names no fill. The area of a filled polyline or Bezier
-  ends at the straight line through its ends. A shape with a hatch of KiCad 10
+  ends at the straight line through its ends. Its outline is closed only where
+  the last point repeats the first, and the way back to KiCad keeps it so. In
+  the rows of other software the outline of an area is always closed. A shape with a hatch of KiCad 10
   is not filled, because a hatch consists of lines. A fill for which no color
   was chosen states the color of the layer as `fill_color`;
-- arcs retain canonical center/radius/angle/direction geometry;
+- arcs retain canonical center/radius/angle/direction geometry. The rows of a
+  sheet do not state the fill of an arc;
 - previews of symbol libraries have the direction of sheets, with `y` pointing
   down. A polyline, an arc, or a Bezier with a fill gives two kinds of rows
   there: a `schematic_path` with `stroke_width: 0` for the area and rows for
@@ -81,7 +86,89 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   `ftype` comes from reference, library id, footprint, and value alone;
 - power symbols keep their graphics and name their net through a
   `schematic_net_label`. They are no components, so they add no
-  `source_component`, no `schematic_component`, and no ports.
+  `source_component`, no `schematic_component`, and no ports. Their graphics
+  name that label as `schematic_net_label_id`.
+
+### Direction and unit
+
+CircuitJSON does not state in which direction `y` counts on a schematic, nor
+that all documents agree on it:
+
+- The rows of this toolkit count `y` down, on sheets and in the previews of
+  symbol libraries, and the shared renderer draws them that way. So do the rows
+  of `altium-toolkit`. A text or an arc turns clockwise there.
+- Documents of tscircuit count `y` up. The CircuitJSON source describes the
+  vector of a port as [`+X right, +Y up`](https://github.com/tscircuit/circuit-json/blob/main/src/schematic/schematic_port.ts),
+  [circuit-to-svg](https://github.com/tscircuit/circuit-to-svg/blob/main/lib/sch/convert-circuit-json-to-schematic-svg.ts)
+  puts the largest `y` at the top, and
+  [circuit-json-to-kicad](https://github.com/tscircuit/circuit-json-to-kicad/blob/main/lib/schematic/CircuitJsonToKicadSchConverter.ts)
+  turns `y` over on the way to KiCad.
+
+The KiCad exporter tells the two apart and turns only sheets over that count up:
+
+1. The `software_used_string` of a document names what wrote it. `kicad` and
+   `Altium Designer`, the names that the toolkits state, count down, and
+   tscircuit counts up.
+2. The rows of other software tell it themselves, because all name the sides of
+   a symbol the way a reader sees them. A pin at the top or bottom is compared
+   with the middle of its symbol, a net label with the point it is attached at
+   (`anchor_position`, `anchor_side`), and the first row of a table with the
+   last one. Every symbol, label, and table has one vote. Pins that state no
+   length do not count.
+3. A document without any of this counts down.
+
+This concerns the rows of schematics only. The board exporters read `y` as
+counting up, like the documents of tscircuit. The board rows of this toolkit and
+of `altium-toolkit` keep the direction of KiCad files and count it down, so
+their boards and footprints still come back turned over. A host that exports
+such a footprint has to turn `y` over first.
+
+Coordinates of a KiCad sheet or symbol are millimeters. Other sources may count
+in another unit, for example `altium-toolkit` in steps of 10 mil. The option
+`schematicScaleFactor` of the exporter states the millimeters of one step, which
+is 0.254 there.
+
+### Pins
+
+- On a sheet a `schematic_port` stands where the pin meets the body. `pin_length`
+  leads from there in the `facing_direction` to the point where KiCad connects
+  wires. A hidden pin and a pin without length draw no line and state no
+  `pin_length`. Their port stands at the connection itself.
+- In a preview of a symbol library a `schematic_port` stands at the connection,
+  as tscircuit writes it. `distance_from_component_edge` is the length of the
+  pin, and `side_of_component` names its side.
+- `display_pin_label` is the text that KiCad shows at the pin: its name, its
+  number where the name is hidden or missing, or an empty text.
+- The number of a pin is the `pin_number` of its `source_port`. CircuitJSON has
+  numeric ones only, so a number such as `A3` is the first of the `port_hints`.
+  A pin without a number states neither.
+- `do_not_connect: true` on a `source_port` stands for the cross at an open pin.
+
+### Settings and fields of symbols
+
+`metadata.kicad_symbol` holds what a symbol states beside its drawing, on the
+`schematic_component` of a placed symbol and on the `schematic_symbol` of a
+library symbol. `properties` maps the name of a field to its `value` and to
+`effects.hide` where the field is not shown or hidden as usual: reference and
+value are shown, all others are hidden. Private and empty fields are left out.
+`pinNames`, `pinNumbers`, `excludeFromSim`, `inBom`, `onBoard`, and `dnp` are
+stated where they differ from what KiCad presumes. The visible fields are drawn
+as `schematic_text` rows.
+
+`center` is the origin of a placed symbol. A preview states the middle of its
+drawing as `center` and the origin of the symbol as `origin`.
+
+### Nets, wires, and labels
+
+- A `schematic_trace` holds the wires of a net. A `schematic_line` beside it
+  only draws something.
+- Nets whose names differ only in case or punctuation have ids of their own.
+- A `schematic_net_label` states its kind as `label_type` (`local`, `global`, or
+  `hierarchical`), the `label_shape` of a global or hierarchical one, and as
+  `facing_direction` where its text extends. The `anchor_side` of these rows is
+  always `top` and has no meaning.
+
+### Images
 
 Embedded schematic images emit a `schematic_image` row with `asset_id`,
 `center`, `size`, `rotation`, source metadata, aspect-ratio policy,
@@ -89,6 +176,8 @@ render order, and opacity. The corresponding document asset has
 `kind: 'schematic-image'` and the detected image media type. Default metadata
 mode retains its exact `byteLength` with `data: null`; full mode returns the
 exact decoded bytes. Image base64 is never stored inline in CircuitJSON.
+
+## Native model and projects
 
 The default `extensions: 'canonical'` retains compact KiCad kind and summary
 metadata. Select `extensions: 'full'`, `preserveRaw: true`, or

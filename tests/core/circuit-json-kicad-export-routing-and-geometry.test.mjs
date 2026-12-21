@@ -47,11 +47,11 @@ test('CircuitJsonKicadProjectExporter emits symbol stem lines from schematic por
     )
     assert.match(
         symbolText,
-        /\(pin passive line \(at -5 1 0\) \(length 2\.54\) \(name "IN"\) \(number "1"\)\)/
+        /\(pin passive line \(at -5 1 0\) \(length 2\.5\) \(name "IN"\) \(number "1"\)\)/
     )
     assert.match(
         symbolText,
-        /\(pin passive line \(at 5 -1 180\) \(length 2\.54\) \(name "OUT"\) \(number "2"\)\)/
+        /\(pin passive line \(at 5 -1 180\) \(length 2\) \(name "OUT"\) \(number "2"\)\)/
     )
 })
 

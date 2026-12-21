@@ -18,6 +18,7 @@ import { CircuitJsonProjectMetadataBuilder } from './CircuitJsonProjectMetadataB
 import { CircuitJsonSchematicLibraryBuilder } from './CircuitJsonSchematicLibraryBuilder.mjs'
 import { CircuitJsonSchematicGraphicsBuilder } from './CircuitJsonSchematicGraphicsBuilder.mjs'
 import { CircuitJsonSchematicPartIdentity } from './CircuitJsonSchematicPartIdentity.mjs'
+import { CircuitJsonSchematicSymbolMetadata as SymbolMetadata } from './CircuitJsonSchematicSymbolMetadata.mjs'
 import { CircuitJsonSchematicTraceBuilder } from './CircuitJsonSchematicTraceBuilder.mjs'
 import { CircuitJsonSourceComponentFtype } from './CircuitJsonSourceComponentFtype.mjs'
 import { CircuitJsonSourceComponentMetadata } from './CircuitJsonSourceComponentMetadata.mjs'
@@ -231,10 +232,12 @@ export class CircuitJsonModelAdapter {
                     width: Primitives.number(component.width, 0),
                     height: Primitives.number(component.height, 0)
                 },
-                rotation: Primitives.number(component.rotation, 0)
+                rotation: Primitives.number(component.rotation, 0),
+                ...SymbolMetadata.fields(component.settings || {})
             })
         }
 
+        const openPins = CircuitJsonSchematicPartIdentity.openPins(schematic)
         for (const {
             pin,
             pinIndex,
@@ -258,10 +261,8 @@ export class CircuitJsonModelAdapter {
                     pin.name || pin.designator || pinIndex,
                     String(pinIndex + 1)
                 ),
-                pin_number:
-                    Primitives.pinNumber(
-                        pin.pinNumber || pin.designator || pin.name
-                    ) ?? pinIndex + 1
+                ...Primitives.pinNumberField(pin.pinNumber || pin.designator),
+                ...(openPins.has(pin) ? { do_not_connect: true } : {})
             })
             circuitJson.push({
                 type: 'schematic_port',
@@ -270,7 +271,7 @@ export class CircuitJsonModelAdapter {
                     sourcePortId
                 ]),
                 source_port_id: sourcePortId,
-                center: Primitives.point(pin.x, pin.y),
+                center: CircuitJsonSchematicPartIdentity.pinPoint(pin),
                 facing_direction: Primitives.facingDirection(pin) || 'right',
                 ...CircuitJsonSchematicPartIdentity.pinDrawing(
                     pin,
@@ -282,14 +283,14 @@ export class CircuitJsonModelAdapter {
             })
         }
 
-        for (const [netIndex, net] of Primitives.array(
-            schematic.nets
-        ).entries()) {
+        const nets = Primitives.array(schematic.nets)
+        const distinctNetIds = CircuitJsonDistinctIds.byName(
+            nets.map((net, netIndex) => net.name || netIndex),
+            (name) => Primitives.sourceNetId(idScope, name)
+        )
+        for (const [netIndex, net] of nets.entries()) {
             const netName = Primitives.string(net.name, `NET_${netIndex + 1}`)
-            const sourceNetId = Primitives.sourceNetId(
-                idScope,
-                net.name || netIndex
-            )
+            const sourceNetId = distinctNetIds.get(net.name || netIndex)
             netIds.set(net.name, sourceNetId)
             netIds.set(netName, sourceNetId)
             for (const label of Primitives.array(net.labels)) {

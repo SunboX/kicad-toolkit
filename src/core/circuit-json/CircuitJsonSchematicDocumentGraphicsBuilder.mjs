@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadSchematicFill } from '../kicad/KicadSchematicFill.mjs'
+import { KicadSchematicTextPlacement } from '../kicad/KicadSchematicTextPlacement.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicImageBuilder } from './CircuitJsonSchematicImageBuilder.mjs'
 
@@ -46,7 +47,8 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
     }
 
     /**
-     * Appends text-box outlines and content.
+     * Appends text-box outlines and content. The angle of a text box turns its
+     * text only, its outline stays as stated.
      * @param {object[]} circuitJson CircuitJSON target.
      * @param {Record<string, any>} schematic Native schematic model.
      * @param {string} idScope Stable id scope.
@@ -79,7 +81,7 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
                     center: Primitives.point(x + width / 2, y + height / 2),
                     width,
                     height,
-                    rotation: Primitives.number(box.rotation, 0),
+                    rotation: 0,
                     ...CircuitJsonSchematicDocumentGraphicsBuilder.#stroke(box),
                     ...CircuitJsonSchematicDocumentGraphicsBuilder.#fill(box),
                     ...ownership
@@ -94,15 +96,10 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
                             index
                         ),
                     text: Primitives.string(box.text || box.value, ''),
-                    position:
-                        CircuitJsonSchematicDocumentGraphicsBuilder.#boxTextPosition(
-                            box
-                        ),
-                    anchor: CircuitJsonSchematicDocumentGraphicsBuilder.#textAnchor(
+                    ...CircuitJsonSchematicDocumentGraphicsBuilder.#boxTextPlacement(
                         box
                     ),
                     font_size: Primitives.number(box.fontSize, 1.27),
-                    rotation: Primitives.number(box.rotation, 0),
                     color: CircuitJsonSchematicDocumentGraphicsBuilder.#ink(
                         box
                     ),
@@ -381,24 +378,6 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
     }
 
     /**
-     * Resolves a combined text anchor.
-     * @param {Record<string, any>} text Native text.
-     * @returns {string} Canonical anchor.
-     */
-    static #textAnchor(text) {
-        const horizontal =
-            CircuitJsonSchematicDocumentGraphicsBuilder.#horizontalAlign(text)
-        const vertical =
-            CircuitJsonSchematicDocumentGraphicsBuilder.#verticalAlign(text)
-        const verticalPart = vertical === 'middle' ? 'center' : vertical
-        const horizontalPart = horizontal === 'center' ? 'center' : horizontal
-        if (verticalPart === 'center' && horizontalPart === 'center') {
-            return 'center'
-        }
-        return `${verticalPart}_${horizontalPart}`
-    }
-
-    /**
      * Resolves horizontal alignment.
      * @param {Record<string, any>} value Native text-like row.
      * @returns {'left' | 'center' | 'right'} Alignment.
@@ -428,32 +407,48 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
     }
 
     /**
-     * Resolves a framed text position.
+     * Resolves place, anchor and rotation of the text in a text box. A text
+     * that reads upwards starts at the lower edge, with its top to the left.
      * @param {Record<string, any>} box Native text box.
-     * @returns {{ x: number, y: number }} Text position.
+     * @returns {{ position: { x: number, y: number }, anchor: string, rotation: number }}
      */
-    static #boxTextPosition(box) {
-        const x = Primitives.number(box.x, 0)
-        const y = Primitives.number(box.y, 0)
-        const width = Primitives.number(box.width, 0)
-        const height = Primitives.number(box.height, 0)
-        const margins = box.margins || {}
-        const horizontal =
-            CircuitJsonSchematicDocumentGraphicsBuilder.#horizontalAlign(box)
-        const vertical =
-            CircuitJsonSchematicDocumentGraphicsBuilder.#verticalAlign(box)
-        return Primitives.point(
-            horizontal === 'right'
-                ? x + width - Primitives.number(margins.right, 0)
-                : horizontal === 'center'
-                  ? x + width / 2
-                  : x + Primitives.number(margins.left, 0),
-            vertical === 'bottom'
-                ? y + height - Primitives.number(margins.bottom, 0)
-                : vertical === 'middle'
-                  ? y + height / 2
-                  : y + Primitives.number(margins.top, 0)
+    static #boxTextPlacement(box) {
+        const { isUpwards, hAlign, vAlign } = KicadSchematicTextPlacement.of(
+            box,
+            {
+                hAlign: CircuitJsonSchematicDocumentGraphicsBuilder.#horizontalAlign(
+                    box
+                ),
+                vAlign: CircuitJsonSchematicDocumentGraphicsBuilder.#verticalAlign(
+                    box
+                )
+            }
         )
+        const margin = (side) => Primitives.number(box.margins?.[side], 0)
+        const left = Primitives.number(box.x, 0)
+        const top = Primitives.number(box.y, 0)
+        const right = left + Primitives.number(box.width, 0)
+        const bottom = top + Primitives.number(box.height, 0)
+        const edges = {
+            left: left + margin('left'),
+            right: right - margin('right'),
+            top: top + margin('top'),
+            bottom: bottom - margin('bottom')
+        }
+        const [column, row] = isUpwards
+            ? [
+                  { top: 'left', bottom: 'right' }[vAlign],
+                  { left: 'bottom', right: 'top' }[hAlign]
+              ]
+            : [hAlign, vAlign]
+        return {
+            position: Primitives.point(
+                edges[column] ?? (left + right) / 2,
+                edges[row] ?? (top + bottom) / 2
+            ),
+            anchor: KicadSchematicTextPlacement.anchor({ hAlign, vAlign }),
+            rotation: isUpwards ? 270 : 0
+        }
     }
 
     /**

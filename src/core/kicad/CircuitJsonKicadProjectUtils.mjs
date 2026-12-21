@@ -116,6 +116,19 @@ export class CircuitJsonKicadProjectUtils {
     }
 
     /**
+     * Returns the name of the software that wrote a document.
+     * @param {object[]} elements CircuitJSON rows.
+     * @returns {string}
+     */
+    static softwareName(elements) {
+        return CircuitJsonKicadProjectUtils.text(
+            elements.find(
+                (element) => element?.type === 'source_project_metadata'
+            )?.software_used_string
+        )
+    }
+
+    /**
      * Reads a finite number.
      * @param {unknown} value Candidate number.
      * @param {number} fallback Fallback number.
