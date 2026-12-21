@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
+// KiCad stores four zeros where no color was chosen.
+const UNCHOSEN_COLOR = 'rgba(0,0,0,0)'
 const graphicTypes = Object.freeze([
     'polyline',
     'rectangle',
@@ -240,8 +243,8 @@ function parsePolyline(node) {
     return {
         type: 'polyline',
         points: parsePoints(SExpressionTree.child(node, 'pts')),
-        stroke: parseStroke(SExpressionTree.child(node, 'stroke')),
-        fill: parseFill(SExpressionTree.child(node, 'fill')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
         raw: node
     }
 }
@@ -256,8 +259,8 @@ function parseRectangle(node) {
         type: 'rectangle',
         start: SExpressionTree.vec2(SExpressionTree.child(node, 'start')),
         end: SExpressionTree.vec2(SExpressionTree.child(node, 'end')),
-        stroke: parseStroke(SExpressionTree.child(node, 'stroke')),
-        fill: parseFill(SExpressionTree.child(node, 'fill')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
         raw: node
     }
 }
@@ -275,8 +278,8 @@ function parseCircle(node) {
             SExpressionTree.child(node, 'radius')?.[1],
             0
         ),
-        stroke: parseStroke(SExpressionTree.child(node, 'stroke')),
-        fill: parseFill(SExpressionTree.child(node, 'fill')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
         raw: node
     }
 }
@@ -292,8 +295,8 @@ function parseArc(node) {
         start: SExpressionTree.vec2(SExpressionTree.child(node, 'start')),
         mid: SExpressionTree.vec2(SExpressionTree.child(node, 'mid')),
         end: SExpressionTree.vec2(SExpressionTree.child(node, 'end')),
-        stroke: parseStroke(SExpressionTree.child(node, 'stroke')),
-        fill: parseFill(SExpressionTree.child(node, 'fill')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
         raw: node
     }
 }
@@ -307,8 +310,8 @@ function parseBezier(node) {
     return {
         type: 'bezier',
         points: parsePoints(SExpressionTree.child(node, 'pts')),
-        stroke: parseStroke(SExpressionTree.child(node, 'stroke')),
-        fill: parseFill(SExpressionTree.child(node, 'fill')),
+        stroke: parseStroke(node),
+        fill: parseFill(node),
         raw: node
     }
 }
@@ -338,28 +341,37 @@ function parsePoints(node) {
 }
 
 /**
- * Parses a symbol stroke node.
- * @param {Array | undefined} node Stroke node.
- * @returns {{ width: number, type: string }}
+ * Parses the stroke of a symbol primitive. A color is given only where the
+ * file chose one.
+ * @param {Array} node Primitive node.
+ * @returns {{ width: number, type: string, color?: string }}
  */
 function parseStroke(node) {
+    const stroke = SExpressionTree.child(node, 'stroke')
+    const color = KicadSchematicStyleParser.strokeColor(node)
     return {
         width: SExpressionTree.numberValue(
-            SExpressionTree.child(node, 'width')?.[1],
+            SExpressionTree.child(stroke, 'width')?.[1],
             0
         ),
-        type: SExpressionTree.textValue(SExpressionTree.child(node, 'type'))
+        type: SExpressionTree.textValue(SExpressionTree.child(stroke, 'type')),
+        ...(color ? { color } : {})
     }
 }
 
 /**
- * Parses a symbol fill node.
- * @param {Array | undefined} node Fill node.
- * @returns {{ type: string }}
+ * Parses the fill of a symbol primitive. A color is given only where the file
+ * chose one.
+ * @param {Array} node Primitive node.
+ * @returns {{ type: string, color?: string }}
  */
 function parseFill(node) {
+    const color = KicadSchematicStyleParser.fillColor(node)
     return {
-        type: SExpressionTree.textValue(SExpressionTree.child(node, 'type'))
+        type: SExpressionTree.textValue(
+            SExpressionTree.child(SExpressionTree.child(node, 'fill'), 'type')
+        ),
+        ...(color && color !== UNCHOSEN_COLOR ? { color } : {})
     }
 }
 

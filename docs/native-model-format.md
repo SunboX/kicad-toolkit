@@ -318,7 +318,9 @@ Standalone symbol library files emit a `symbol-library` root with
 `fileType: "kicad_sym"`. The model exposes top-level `symbols` plus
 `schematicLibrary.symbols`. Each symbol preserves its KiCad library name,
 item name, direct properties, pins, nested unit/body symbol records, simple
-graphics grouped by primitive type, and the raw symbol S-expression node.
+graphics grouped by primitive type, and the raw symbol S-expression node. All
+of them keep the coordinates of the library, in which `y` points up. The
+`stroke` and the `fill` of a shape carry a `color` where the file chose one.
 `pinNamesHidden` and `pinNumbersHidden` tell which pin texts the symbol hides.
 Each of its `propertyRows` states whether it is `hidden` and carries its
 `fontSize`, `hAlign`, and `vAlign`.
@@ -326,13 +328,33 @@ Circuit JSON output for standalone symbol libraries includes source components,
 source ports, schematic symbol previews, schematic component placements,
 schematic ports, symbol body graphics, schematic arcs, visible property text,
 and port side/distance metadata so consumers can inspect the library entry
-without first placing it in a sheet. The symbols of one library lie side by
-side: the first one keeps its library coordinates, the others are moved along
-the KiCad pin grid. Coordinates stay y-up as in the library. Every port faces
-away from its symbol, and `display_pin_label` carries the text KiCad shows at
-the pin: its name, its number when the name is hidden or missing, or nothing.
-Hidden pins keep their ports without a drawn pin. Bezier curves are drawn as
-curves, and the size of a symbol follows the curve, not its control points.
+without first placing it in a sheet. The rows have the direction of a sheet:
+`y` points down, `top` and `up` stand for the smaller `y`, and texts turn
+clockwise. The symbols of one library lie side by side in rows from top to
+bottom. The first one keeps its origin, the others are moved along the KiCad
+pin grid. Every port faces away from its symbol, and `display_pin_label`
+carries the text KiCad shows at the pin: its name, its number when the name is
+hidden or missing, or nothing. Hidden pins keep their ports without a drawn
+pin. Bezier curves are drawn as curves, and the size of a symbol follows its
+curves and arcs, not their control points.
+
+Shapes of a library preview are filled as KiCad fills them:
+
+| Fill in the library                        | Area in the preview                |
+| ------------------------------------------ | ---------------------------------- |
+| none given, `none`, or a hatch of KiCad 10 | empty                              |
+| `background`                               | body color, without a `fill_color` |
+| `outline`                                  | color of the line of the shape     |
+| `color`                                    | its own color                      |
+
+Every line states its color: the one of the file, or the ink of sheets. An
+`outline` area names the same color, and so does a `color` area without a
+chosen color. A line of negative width is not drawn, which is how KiCad stores
+shapes without a line. The line of a polyline, an arc, or a curve stays open
+when the shape is filled. Its area is a `schematic_path` of its own without a
+line, and the area of an arc reaches up to the center of the arc. The way back
+to KiCad writes such an arc as two polylines, one for the area and one for the
+line.
 
 Library table files emit a `library-table` root with `fileType:
 "fp_lib_table"` or `"sym_lib_table"`. Rows expose KiCad nickname, plugin type,

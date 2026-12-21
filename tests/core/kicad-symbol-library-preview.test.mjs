@@ -133,8 +133,52 @@ test('library preview pins reach the symbol body on every side', () => {
         [
             [-4, 0, -2, 0],
             [4, 0, 2, 0],
-            [0, -4, 0, -2],
-            [0, 4, 0, 2]
+            [0, 4, 0, 2],
+            [0, -4, 0, -2]
+        ]
+    )
+})
+
+test('library preview stands upright like a sheet', () => {
+    // Libraries count y upwards, sheets count it downwards.
+    const rows = preview(
+        symbol('PART', {
+            body: `
+                (polyline (pts (xy -2 1) (xy 2 3))
+                    (stroke (width 0) (type default)) (fill (type none)))
+                (rectangle (start -2 1) (end 2 5)
+                    (stroke (width 0) (type default)) (fill (type none)))
+                (circle (center 1 2) (radius 1)
+                    (stroke (width 0) (type default)) (fill (type none)))
+                (arc (start -1 1) (mid 0 2) (end 1 1)
+                    (stroke (width 0) (type default)) (fill (type none)))`,
+            pins: pin('1', 'NORTH', [0, 9, 270])
+        })
+    )
+    const [reference, value] = ofType(rows, 'schematic_text')
+    const [port] = ofType(rows, 'schematic_port')
+    const [, line] = ofType(rows, 'schematic_line')
+    const [arc] = ofType(rows, 'schematic_arc')
+
+    assert.deepEqual(reference.position, { x: 0, y: -6 })
+    assert.deepEqual(value.position, { x: 0, y: 6 })
+    assert.deepEqual(port.center, { x: 0, y: -9 })
+    assert.deepEqual(
+        [port.side_of_component, port.facing_direction],
+        ['top', 'up']
+    )
+    assert.deepEqual([line.x1, line.y1, line.x2, line.y2], [-2, -1, 2, -3])
+    assert.deepEqual(ofType(rows, 'schematic_rect')[0].center, { x: 0, y: -3 })
+    assert.deepEqual(ofType(rows, 'schematic_circle')[0].center, {
+        x: 1,
+        y: -2
+    })
+    assert.deepEqual(
+        [arc.start, arc.mid, arc.end],
+        [
+            { x: -1, y: -1 },
+            { x: 0, y: -2 },
+            { x: 1, y: -1 }
         ]
     )
 })
@@ -229,9 +273,24 @@ test('library preview keeps the size and alignment of property texts', () => {
         [
             ['PLAIN', 'center', 2, 0],
             ['LEFT', 'center_left', 1.27, 0],
-            ['CORNER', 'bottom_right', 1.27, 90]
+            // The library turns counter-clockwise, a text row clockwise.
+            ['CORNER', 'bottom_right', 1.27, 270]
         ]
     )
+})
+
+test('library preview turns property texts as KiCad does', () => {
+    const rotation = (angle) =>
+        ofType(
+            preview(
+                symbol('PART', {
+                    properties: `(property "A" "NOTE" (at 9 0 ${angle}) ${EFFECTS})`
+                })
+            ),
+            'schematic_text'
+        ).at(-1).rotation
+
+    assert.deepEqual([0, 90, 180, 270, 360].map(rotation), [0, 270, 180, 90, 0])
 })
 
 test('library symbols keep clear of the texts beside them', () => {
@@ -274,7 +333,14 @@ test('library symbols lie side by side on their preview sheet', () => {
             )
         }
     }
-    assert.equal(new Set(components.map((row) => row.center.y)).size > 1, true)
+    // Symbols follow each other to the right, and every row lies below the last.
+    const heights = components.map((row) => row.center.y)
+    assert.equal(new Set(heights).size > 1, true)
+    assert.deepEqual(
+        heights,
+        heights.toSorted((first, second) => first - second)
+    )
+    assert.equal(components[1].center.x > 0, true)
     // Every symbol stays on the pin grid of the library.
     for (const { center } of components) {
         assert.equal(Math.abs((center.x / 1.27) % 1) < 1e-6, true)
@@ -300,37 +366,24 @@ test('every symbol of a library keeps its own shape', () => {
 })
 
 test('library preview draws curves where KiCad draws them', () => {
-    const curve = (fill) =>
-        ofType(
-            preview(
-                symbol('PART', {
-                    pins: pin('1', 'NORTH', [0, 6, 270]),
-                    body: `(bezier
-                        (pts (xy -4 0) (xy -4 4) (xy 4 4) (xy 4 0))
-                        (stroke (width 0.2) (type default)) ${fill})`
-                })
-            ),
-            'schematic_path'
-        )[0]
-    const { points, stroke_width } = curve('')
+    const [curve] = ofType(
+        preview(
+            symbol('PART', {
+                pins: pin('1', 'NORTH', [0, 6, 270]),
+                body: `(bezier
+                    (pts (xy -4 0) (xy -4 4) (xy 4 4) (xy 4 0))
+                    (stroke (width 0.2) (type default)))`
+            })
+        ),
+        'schematic_path'
+    )
+    const { points } = curve
 
     assert.deepEqual(points[0], { x: -4, y: 0 })
-    assert.deepEqual(points[(points.length - 1) / 2], { x: 0, y: 3 })
+    assert.deepEqual(points[(points.length - 1) / 2], { x: 0, y: -3 })
     assert.deepEqual(points.at(-1), { x: 4, y: 0 })
-    assert.equal(stroke_width, 0.2)
-
-    assert.equal(curve('').is_filled, false)
-    assert.equal(curve('(fill (type none))').is_filled, false)
-    assert.equal(curve('(fill (type outline))').is_filled, true)
-    assert.equal(curve('(fill (type background))').is_filled, true)
-    assert.equal(
-        curve('(fill (type color) (color 40 160 60 1))').is_filled,
-        true
-    )
-    assert.equal(
-        curve('(fill (type hatch) (color 40 160 60 1))').is_filled,
-        false
-    )
+    assert.equal(curve.stroke_width, 0.2)
+    assert.equal(curve.is_filled, false)
 })
 
 test('a library symbol ends at its curve, not at the control points', () => {
@@ -353,9 +406,10 @@ test('library pins survive the way through CircuitJSON and back to KiCad', () =>
         symbol('PART', {
             options: '(pin_names hide)',
             pins:
-                pin('1', 'WEST', [-4, 0, 0]) +
-                pin('2', 'EAST', [4, 0, 180]) +
-                pin('3', '~', [0, -4, 90])
+                pin('1', 'WEST', [-4, 1, 0]) +
+                pin('2', 'EAST', [4, -1, 180]) +
+                pin('3', '~', [-1, -4, 90]) +
+                pin('4', 'NORTH', [1, 4, 270])
         })
     )
     const result = CircuitJsonKicadProjectExporter.export(rows, {
@@ -367,15 +421,18 @@ test('library pins survive the way through CircuitJSON and back to KiCad', () =>
     ).symbols
 
     assert.deepEqual(
-        exported.pins.map(({ number, name, orientation }) => [
+        exported.pins.map(({ number, name, orientation, at }) => [
             number,
             name,
-            orientation
+            orientation,
+            at.x,
+            at.y
         ]),
         [
-            ['1', 'WEST', 'right'],
-            ['2', 'EAST', 'left'],
-            ['3', '3', 'top']
+            ['1', 'WEST', 'right', -4, 1],
+            ['2', 'EAST', 'left', 4, -1],
+            ['3', '3', 'top', -1, -4],
+            ['4', 'NORTH', 'bottom', 1, 4]
         ]
     )
 })

@@ -47,6 +47,11 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   straight line through its ends. A Bezier with a hatch of KiCad 10 is not
   filled, because KiCad hatches closed shapes only;
 - arcs retain canonical center/radius/angle/direction geometry;
+- previews of symbol libraries have the direction of sheets, with `y` pointing
+  down. A polyline, an arc, or a Bezier with a fill gives two kinds of rows
+  there: a `schematic_path` with `stroke_width: 0` for the area and rows for
+  the open line. Areas in line color follow the other areas, as KiCad paints
+  them;
 - polygons, rule areas, text boxes, tables, and standalone text retain their
   representable geometry and style;
 - hierarchical child boxes use `schematic_sheet_symbol`, retain their name,

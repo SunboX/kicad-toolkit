@@ -336,7 +336,7 @@ test('emits schematic arc and port placement metadata for symbol previews', () =
 
     assert.ok(arc)
     assert.deepEqual(arc.start, { x: 1, y: 0 })
-    assert.deepEqual(arc.mid, { x: 0, y: 1 })
+    assert.deepEqual(arc.mid, { x: 0, y: -1 })
     assert.deepEqual(arc.end, { x: -1, y: 0 })
     assert.equal(arc.stroke_width, 0.15)
     assert.deepEqual(
@@ -346,9 +346,43 @@ test('emits schematic arc and port placement metadata for symbol previews', () =
         })),
         [
             { side: 'left', distance: 3 },
-            { side: 'bottom', distance: 3 },
             { side: 'top', distance: 3 },
+            { side: 'bottom', distance: 3 },
             { side: 'right', distance: 3 }
         ]
     )
+})
+
+/**
+ * Verifies symbol primitives carry the colors their file chose.
+ */
+test('reads the colors of symbol library shapes', () => {
+    const style = (stroke, fill) => {
+        const { symbols } = KicadSymbolLibraryParser.parse(`
+            (kicad_symbol_lib (version 20251024) (generator "fake")
+                (symbol "PART" (symbol "PART_0_1"
+                    (circle (center 0 0) (radius 1) ${stroke} ${fill}))))`)
+        const [circle] = symbols[0].graphics.circles
+        return [circle.stroke, circle.fill]
+    }
+
+    assert.deepEqual(
+        style(
+            '(stroke (width 0.2) (type dash) (color 200 40 40 1))',
+            '(fill (type color) (color 40 160 60 0.5))'
+        ),
+        [
+            { width: 0.2, type: 'dash', color: 'rgba(200,40,40,1)' },
+            { type: 'color', color: 'rgba(40,160,60,0.5)' }
+        ]
+    )
+    // Four zeros stand for a color nobody chose.
+    assert.deepEqual(
+        style(
+            '(stroke (width 0) (type default) (color 0 0 0 0))',
+            '(fill (type color) (color 0 0 0 0))'
+        ),
+        [{ width: 0, type: 'default' }, { type: 'color' }]
+    )
+    assert.deepEqual(style('', ''), [{ width: 0, type: '' }, { type: '' }])
 })

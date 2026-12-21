@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
+import { CircuitJsonSchematicSymbolPreviewShapes } from './CircuitJsonSchematicSymbolPreviewShapes.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
+const Layout = CircuitJsonSchematicSymbolPreviewLayout
+const Shapes = CircuitJsonSchematicSymbolPreviewShapes
 const PROPERTY_FONT_SIZE = 1.27
 const CHARACTER_WIDTH = 0.65
 
@@ -78,12 +80,11 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             sourcePortIdsByPinNumber,
             bodyBounds
         )
-        CircuitJsonSchematicSymbolPreviewBuilder.#appendGraphics(
-            rows,
-            idScope,
-            symbol,
-            schematicComponentId,
-            schematicSymbolId
+        rows.push(
+            ...Shapes.rows(idScope, symbol, {
+                schematic_component_id: schematicComponentId,
+                schematic_symbol_id: schematicSymbolId
+            })
         )
         CircuitJsonSchematicSymbolPreviewBuilder.#appendProperties(
             rows,
@@ -92,11 +93,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             schematicComponentId,
             schematicSymbolId
         )
-        for (const row of rows) {
-            circuitJson.push(
-                CircuitJsonSchematicSymbolPreviewLayout.move(row, offset)
-            )
-        }
+        for (const row of rows) circuitJson.push(Layout.move(row, offset))
     }
 
     /**
@@ -127,13 +124,12 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @returns {{ x: number, y: number }[]}
      */
     static #textCorners(property) {
-        const { x, y } = Primitives.point(property.at?.x, property.at?.y)
+        const { x, y } = Layout.point(property.at)
         const height = Primitives.number(property.fontSize, PROPERTY_FONT_SIZE)
         const length = String(property.value).length * height * CHARACTER_WIDTH
         const start =
             { left: 0, right: -length }[property.hAlign] ?? -length / 2
-        const angle =
-            (Primitives.number(property.at?.rotation, 0) * Math.PI) / 180
+        const angle = (Layout.rotation(property.at?.rotation) * Math.PI) / 180
         const cosine = Math.cos(angle)
         const sine = Math.sin(angle)
         return [start, start + length].flatMap((along) =>
@@ -205,7 +201,7 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
             const sourcePortId = sourcePortIdsByPinNumber.get(pinNumber)
             if (!sourcePortId) continue
 
-            const outer = Primitives.point(pin.at?.x, pin.at?.y)
+            const outer = Layout.point(pin.at)
             const inner =
                 CircuitJsonSchematicSymbolPreviewBuilder.#pinInnerPoint(pin)
             const placement =
@@ -251,193 +247,8 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 x2: inner.x,
                 y2: inner.y,
                 stroke_width: 0.15,
+                color: Shapes.ink,
                 is_dashed: false
-            })
-        }
-    }
-
-    /**
-     * Appends parsed symbol graphics.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @param {string} schematicComponentId Schematic component id.
-     * @param {string} schematicSymbolId Schematic symbol id.
-     * @returns {void}
-     */
-    static #appendGraphics(
-        circuitJson,
-        idScope,
-        symbol,
-        schematicComponentId,
-        schematicSymbolId
-    ) {
-        const graphics = symbol.graphics || {}
-        for (const [lineIndex, polyline] of Primitives.array(
-            graphics.lines
-        ).entries()) {
-            CircuitJsonSchematicSymbolPreviewBuilder.#appendPolyline(
-                circuitJson,
-                idScope,
-                schematicComponentId,
-                schematicSymbolId,
-                polyline,
-                lineIndex
-            )
-        }
-        for (const [rectIndex, rectangle] of Primitives.array(
-            graphics.rectangles
-        ).entries()) {
-            const start = Primitives.point(
-                rectangle.start?.x,
-                rectangle.start?.y
-            )
-            const end = Primitives.point(rectangle.end?.x, rectangle.end?.y)
-            circuitJson.push({
-                type: 'schematic_rect',
-                schematic_rect_id: Primitives.id(idScope, [
-                    'schematic_rect',
-                    schematicSymbolId,
-                    rectIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                center: {
-                    x: Primitives.round((start.x + end.x) / 2),
-                    y: Primitives.round((start.y + end.y) / 2)
-                },
-                width: Math.abs(end.x - start.x),
-                height: Math.abs(end.y - start.y),
-                rotation: 0,
-                stroke_width:
-                    Primitives.number(rectangle.stroke?.width, 0.15) || 0.15,
-                is_filled: rectangle.fill?.type !== 'none'
-            })
-        }
-        for (const [circleIndex, circle] of Primitives.array(
-            graphics.circles
-        ).entries()) {
-            circuitJson.push({
-                type: 'schematic_circle',
-                schematic_circle_id: Primitives.id(idScope, [
-                    'schematic_circle',
-                    schematicSymbolId,
-                    circleIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                center: Primitives.point(circle.center?.x, circle.center?.y),
-                radius: Primitives.number(circle.radius, 0),
-                stroke_width:
-                    Primitives.number(circle.stroke?.width, 0.15) || 0.15,
-                is_filled: circle.fill?.type !== 'none'
-            })
-        }
-        for (const [arcIndex, arc] of Primitives.array(
-            graphics.arcs
-        ).entries()) {
-            circuitJson.push({
-                type: 'schematic_arc',
-                schematic_arc_id: Primitives.id(idScope, [
-                    'schematic_arc',
-                    schematicSymbolId,
-                    arcIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                start: Primitives.point(arc.start?.x, arc.start?.y),
-                mid: Primitives.point(arc.mid?.x, arc.mid?.y),
-                end: Primitives.point(arc.end?.x, arc.end?.y),
-                stroke_width:
-                    Primitives.number(arc.stroke?.width, 0.15) || 0.15,
-                is_filled: arc.fill?.type !== 'none'
-            })
-        }
-        for (const [bezierIndex, bezier] of Primitives.array(
-            graphics.beziers
-        ).entries()) {
-            circuitJson.push({
-                type: 'schematic_path',
-                schematic_path_id: Primitives.id(idScope, [
-                    'schematic_path',
-                    'bezier',
-                    schematicSymbolId,
-                    bezierIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                points: CircuitJsonSchematicSymbolPreviewBuilder.#bezierPoints(
-                    bezier
-                ),
-                stroke_width:
-                    Primitives.number(bezier.stroke?.width, 0.15) || 0.15,
-                is_filled: KicadSchematicBezier.isFilled(bezier.fill?.type)
-            })
-        }
-    }
-
-    /**
-     * Appends polyline segments and filled paths.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {string} schematicComponentId Schematic component id.
-     * @param {string} schematicSymbolId Schematic symbol id.
-     * @param {Record<string, unknown>} polyline Polyline row.
-     * @param {number} lineIndex Polyline index.
-     * @returns {void}
-     */
-    static #appendPolyline(
-        circuitJson,
-        idScope,
-        schematicComponentId,
-        schematicSymbolId,
-        polyline,
-        lineIndex
-    ) {
-        const points = Primitives.array(polyline.points).map((point) =>
-            Primitives.point(point.x, point.y)
-        )
-        if (points.length < 2) return
-
-        if (polyline.fill?.type && polyline.fill.type !== 'none') {
-            circuitJson.push({
-                type: 'schematic_path',
-                schematic_path_id: Primitives.id(idScope, [
-                    'schematic_path',
-                    'polyline',
-                    schematicSymbolId,
-                    lineIndex
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                points,
-                stroke_width:
-                    Primitives.number(polyline.stroke?.width, 0.15) || 0.15,
-                is_filled: true
-            })
-        }
-
-        for (let index = 1; index < points.length; index += 1) {
-            const start = points[index - 1]
-            const end = points[index]
-            circuitJson.push({
-                type: 'schematic_line',
-                schematic_line_id: Primitives.id(idScope, [
-                    'schematic_line',
-                    'symbol_polyline',
-                    schematicSymbolId,
-                    lineIndex,
-                    index
-                ]),
-                schematic_component_id: schematicComponentId,
-                schematic_symbol_id: schematicSymbolId,
-                x1: start.x,
-                y1: start.y,
-                x2: end.x,
-                y2: end.y,
-                stroke_width:
-                    Primitives.number(polyline.stroke?.width, 0.15) || 0.15,
-                is_dashed: polyline.stroke?.type === 'dash'
             })
         }
     }
@@ -473,8 +284,8 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                 schematic_component_id: schematicComponentId,
                 schematic_symbol_id: schematicSymbolId,
                 text: Primitives.string(property.value, ''),
-                position: Primitives.point(property.at?.x, property.at?.y),
-                rotation: Primitives.number(property.at?.rotation, 0),
+                position: Layout.point(property.at),
+                rotation: Layout.rotation(property.at?.rotation),
                 anchor: CircuitJsonSchematicSymbolPreviewBuilder.#textAnchor(
                     property
                 ),
@@ -509,10 +320,8 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      */
     static #points(symbol) {
         return [
-            ...Primitives.array(symbol.pins).map((pin) =>
-                Primitives.point(pin.at?.x, pin.at?.y)
-            ),
-            ...CircuitJsonSchematicSymbolPreviewBuilder.#graphicPoints(symbol)
+            ...Primitives.array(symbol.pins).map((pin) => Layout.point(pin.at)),
+            ...Shapes.points(symbol)
         ]
     }
 
@@ -522,64 +331,11 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @returns {{ minX: number, maxX: number, minY: number, maxY: number, center: { x: number, y: number }, width: number, height: number } | null}
      */
     static #bodyBounds(symbol) {
-        const points =
-            CircuitJsonSchematicSymbolPreviewBuilder.#graphicPoints(symbol)
+        const points = Shapes.points(symbol)
         if (points.length === 0) return null
 
         return CircuitJsonSchematicSymbolPreviewBuilder.#boundsFromPoints(
             points
-        )
-    }
-
-    /**
-     * Returns point samples from drawn symbol graphics.
-     * @param {Record<string, unknown>} symbol Parsed symbol-library entry.
-     * @returns {{ x: number, y: number }[]}
-     */
-    static #graphicPoints(symbol) {
-        return [
-            ...Primitives.array(symbol.graphics?.rectangles).flatMap(
-                (rectangle) => [
-                    Primitives.point(rectangle.start?.x, rectangle.start?.y),
-                    Primitives.point(rectangle.end?.x, rectangle.end?.y)
-                ]
-            ),
-            ...Primitives.array(symbol.graphics?.lines).flatMap((line) =>
-                Primitives.array(line.points).map((point) =>
-                    Primitives.point(point.x, point.y)
-                )
-            ),
-            ...Primitives.array(symbol.graphics?.circles).flatMap((circle) => {
-                const center = Primitives.point(
-                    circle.center?.x,
-                    circle.center?.y
-                )
-                const radius = Primitives.number(circle.radius, 0) || 0
-                return [
-                    { x: center.x - radius, y: center.y - radius },
-                    { x: center.x + radius, y: center.y + radius }
-                ]
-            }),
-            ...Primitives.array(symbol.graphics?.arcs).flatMap((arc) => [
-                Primitives.point(arc.start?.x, arc.start?.y),
-                Primitives.point(arc.mid?.x, arc.mid?.y),
-                Primitives.point(arc.end?.x, arc.end?.y)
-            ]),
-            ...Primitives.array(symbol.graphics?.beziers).flatMap((bezier) =>
-                CircuitJsonSchematicSymbolPreviewBuilder.#bezierPoints(bezier)
-            )
-        ]
-    }
-
-    /**
-     * Returns the points of a drawn curve.
-     * @param {Record<string, unknown>} bezier Parsed curve.
-     * @returns {{ x: number, y: number }[]}
-     */
-    static #bezierPoints(bezier) {
-        const controlPoints = Primitives.array(bezier.points)
-        return KicadSchematicBezier.points(controlPoints).map((point) =>
-            Primitives.point(point.x, point.y)
         )
     }
 
@@ -617,13 +373,13 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
      * @returns {{ x: number, y: number }}
      */
     static #pinInnerPoint(pin) {
-        const outer = Primitives.point(pin.at?.x, pin.at?.y)
+        const outer = Layout.point(pin.at)
         const length = Primitives.number(pin.length, 0) || 0
         const orientation = String(pin.orientation || 'right')
 
         if (orientation === 'left') return { x: outer.x - length, y: outer.y }
-        if (orientation === 'top') return { x: outer.x, y: outer.y + length }
-        if (orientation === 'bottom') return { x: outer.x, y: outer.y - length }
+        if (orientation === 'top') return { x: outer.x, y: outer.y - length }
+        if (orientation === 'bottom') return { x: outer.x, y: outer.y + length }
         return { x: outer.x + length, y: outer.y }
     }
 
@@ -642,9 +398,9 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
                   : null
         const verticalOverflow =
             point.y < bounds.minY
-                ? { side: 'bottom', distance: bounds.minY - point.y }
+                ? { side: 'top', distance: bounds.minY - point.y }
                 : point.y > bounds.maxY
-                  ? { side: 'top', distance: point.y - bounds.maxY }
+                  ? { side: 'bottom', distance: point.y - bounds.maxY }
                   : null
         const placement =
             CircuitJsonSchematicSymbolPreviewBuilder.#dominantOverflow(
@@ -687,8 +443,8 @@ export class CircuitJsonSchematicSymbolPreviewBuilder {
         return [
             { side: 'left', distance: Math.abs(point.x - bounds.minX) },
             { side: 'right', distance: Math.abs(point.x - bounds.maxX) },
-            { side: 'top', distance: Math.abs(point.y - bounds.maxY) },
-            { side: 'bottom', distance: Math.abs(point.y - bounds.minY) }
+            { side: 'top', distance: Math.abs(point.y - bounds.minY) },
+            { side: 'bottom', distance: Math.abs(point.y - bounds.maxY) }
         ].toSorted((a, b) => {
             return a.distance - b.distance
         })[0]

@@ -58,6 +58,10 @@ The tests cover:
   KiCad, hatches, the line of the curve, every orientation of its symbol against
   the places where KiCad draws it, the closed area and the open stroke in the
   native SVG, and the same fills on every other shape
+- Previews of made-up symbol libraries: their direction, the side and distance
+  of every pin, turned and aligned texts, rows of symbols from top to bottom,
+  every fill of KiCad on every shape, shapes without a line, the order of
+  areas, the slice under a filled arc, and the way back to KiCad
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectSchematicStyle as Style } from './CircuitJsonKicadProjectSchematicStyle.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 /**
@@ -29,8 +30,8 @@ export class CircuitJsonKicadProjectSchematicArcBuilder {
             ['start', start.x, start.y],
             ['mid', mid.x, mid.y],
             ['end', end.x, end.y],
-            CircuitJsonKicadProjectSchematicArcBuilder.strokeNode(element),
-            CircuitJsonKicadProjectSchematicArcBuilder.fillNode(element),
+            Style.strokeNode(element),
+            Style.fillNode(element),
             ...(options.uuidSeed
                 ? [['uuid', Utils.uuid(options.uuidSeed)]]
                 : [])
@@ -84,38 +85,6 @@ export class CircuitJsonKicadProjectSchematicArcBuilder {
                 endAngle
             )
         }
-    }
-
-    /**
-     * Builds a schematic stroke node.
-     * @param {object} element Graphic element.
-     * @returns {Array}
-     */
-    static strokeNode(element) {
-        return [
-            'stroke',
-            [
-                'width',
-                Utils.number(
-                    element.stroke_width ??
-                        element.line_width ??
-                        element.strokeWidth ??
-                        element.thickness ??
-                        element.width,
-                    0.15
-                )
-            ],
-            ['type', 'default']
-        ]
-    }
-
-    /**
-     * Builds a schematic fill node.
-     * @param {object} element Graphic element.
-     * @returns {Array}
-     */
-    static fillNode(element) {
-        return ['fill', ['type', element.is_filled ? 'background' : 'none']]
     }
 
     /**

@@ -3,6 +3,7 @@
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 import { CircuitJsonKicadProjectSchematicArcBuilder as ArcBuilder } from './CircuitJsonKicadProjectSchematicArcBuilder.mjs'
+import { CircuitJsonKicadProjectSchematicStyle as Style } from './CircuitJsonKicadProjectSchematicStyle.mjs'
 import { CircuitJsonKicadProjectSchematicTransform as SchematicTransform } from './CircuitJsonKicadProjectSchematicTransform.mjs'
 
 const GRAPHIC_TYPES = new Set([
@@ -337,8 +338,8 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
                     return ['xy', local.x, local.y]
                 })
             ],
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#strokeNode(element),
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#fillNode(element)
+            Style.strokeNode(element),
+            Style.fillNode(element)
         ]
     }
 
@@ -378,8 +379,8 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
                     Utils.number(element.diameter, 1) / 2
                 )
             ],
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#strokeNode(element),
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#fillNode(element)
+            Style.strokeNode(element),
+            Style.fillNode(element)
         ]
     }
 
@@ -410,8 +411,8 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
                 Utils.round(local.x + width / 2),
                 Utils.round(local.y + height / 2)
             ],
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#strokeNode(element),
-            CircuitJsonKicadProjectSchematicSymbolBuilder.#fillNode(element)
+            Style.strokeNode(element),
+            Style.fillNode(element)
         ]
     }
 
@@ -910,43 +911,6 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
                 row.schematicComponent?.center || row.schematicComponent
             ) || { x: 0, y: 0 }
         )
-    }
-
-    /**
-     * Resolves a stroke node.
-     * @param {object} element Graphic element.
-     * @returns {Array}
-     */
-    static #strokeNode(element) {
-        const lineWidth =
-            element.type === 'schematic_line' ||
-            element.type === 'schematic_path'
-                ? element.width
-                : undefined
-        return [
-            'stroke',
-            [
-                'width',
-                Utils.number(
-                    element.stroke_width ??
-                        element.line_width ??
-                        element.strokeWidth ??
-                        element.thickness ??
-                        lineWidth,
-                    0.15
-                )
-            ],
-            ['type', 'default']
-        ]
-    }
-
-    /**
-     * Resolves one symbol graphic fill node.
-     * @param {object} element Graphic element.
-     * @returns {Array}
-     */
-    static #fillNode(element) {
-        return ['fill', ['type', element.is_filled ? 'background' : 'none']]
     }
 
     /**

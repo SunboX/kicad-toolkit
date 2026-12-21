@@ -14,10 +14,32 @@ const SHEET_RATIO = 1.5
  */
 export class CircuitJsonSchematicSymbolPreviewLayout {
     /**
+     * Returns the place of a library point on the preview sheet. A symbol
+     * library counts y upwards, a sheet counts it downwards.
+     * @param {{ x?: unknown, y?: unknown } | undefined} point Point in library coordinates.
+     * @returns {{ x: number, y: number }}
+     */
+    static point(point) {
+        const { x, y } = Primitives.point(point?.x, point?.y)
+        // Adding to zero and subtracting from it leave no negative zero.
+        return { x: 0 + x, y: 0 - y }
+    }
+
+    /**
+     * Returns the rotation of a library text on the preview sheet. KiCad turns
+     * texts counter-clockwise, a text row turns clockwise.
+     * @param {unknown} angle Angle in the library in degrees.
+     * @returns {number}
+     */
+    static rotation(angle) {
+        return (360 - (Primitives.number(angle, 0) % 360)) % 360
+    }
+
+    /**
      * Returns the offset of every symbol. Symbols fill rows from the left, and
      * every row lies below the previous one. The first symbol keeps its
-     * library coordinates, and all offsets stay on the KiCad pin grid.
-     * @param {{ minX: number, maxX: number, minY: number, maxY: number }[]} boxes Occupied area of every symbol, y pointing up.
+     * origin, and all offsets stay on the KiCad pin grid.
+     * @param {{ minX: number, maxX: number, minY: number, maxY: number }[]} boxes Occupied area of every symbol in sheet direction.
      * @returns {{ x: number, y: number }[]}
      */
     static offsets(boxes) {
@@ -28,7 +50,7 @@ export class CircuitJsonSchematicSymbolPreviewLayout {
         )
         const rowWidth = Math.sqrt(area * SHEET_RATIO)
         let left = boxes[0]?.minX ?? 0
-        let top = boxes[0]?.maxY ?? 0
+        let top = boxes[0]?.minY ?? 0
         let bottom = top
         const start = left
 
@@ -36,25 +58,25 @@ export class CircuitJsonSchematicSymbolPreviewLayout {
             const width = box.maxX - box.minX + GAP
             if (left > start && left + width > start + rowWidth) {
                 left = start
-                top = bottom - GAP
+                top = bottom + GAP
             }
             const offset = {
                 x: CircuitJsonSchematicSymbolPreviewLayout.#onGrid(
                     left - box.minX
                 ),
                 y: CircuitJsonSchematicSymbolPreviewLayout.#onGrid(
-                    top - box.maxY
+                    top - box.minY
                 )
             }
             left += width
-            bottom = Math.min(bottom, box.minY + offset.y)
+            bottom = Math.max(bottom, box.maxY + offset.y)
             return offset
         })
     }
 
     /**
      * Returns one preview row at its place on the sheet.
-     * @param {Record<string, any>} element CircuitJSON row in library coordinates.
+     * @param {Record<string, any>} element CircuitJSON row around the origin of its symbol.
      * @param {{ x: number, y: number }} offset Symbol offset.
      * @returns {Record<string, any>}
      */
