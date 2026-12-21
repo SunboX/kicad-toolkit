@@ -610,6 +610,7 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         pattern: footprint || libId,
         description: value,
         footprint,
+        properties: partProperties(properties),
         unit,
         convert,
         mirror,
@@ -760,18 +761,37 @@ function mirrorTextVAlign(vAlign, mirror) {
 }
 
 /**
- * Parses property nodes by name.
+ * Returns the properties that describe the part of a placed symbol, hidden or
+ * not. KiCad draws private fields but keeps them out of its netlist and BOM.
+ * @param {Map<string, object>} properties Symbol properties.
+ * @returns {Record<string, string>} Values by property name.
+ */
+function partProperties(properties) {
+    return Object.fromEntries(
+        [...properties]
+            .filter(([name, property]) => name && !property.isPrivate)
+            .map(([name, property]) => [name, property.value])
+    )
+}
+
+/**
+ * Parses property nodes by name. The name of a private field follows the word
+ * `private`, so the value of such a field is one place further back.
  * @param {Array} node Parent node.
  * @returns {Map<string, object>}
  */
 function parseProperties(node) {
     const properties = new Map()
     for (const property of children(node, 'property')) {
+        const isPrivate =
+            property[1] === 'private' && typeof property[3] === 'string'
+        const [name, value] = property.slice(isPrivate ? 2 : 1)
         const at = parseAt(child(property, 'at'))
         const hAlign = propertyTextHAlign(property)
         const font = { ...parseTextFont(property), hAlign }
-        properties.set(String(property[1] || ''), {
-            value: String(property[2] || ''),
+        properties.set(String(name || ''), {
+            value: String(value || ''),
+            isPrivate,
             x: at.x,
             y: at.y,
             rotation: at.rotation,

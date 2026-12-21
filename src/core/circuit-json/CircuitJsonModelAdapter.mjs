@@ -188,7 +188,8 @@ export class CircuitJsonModelAdapter {
             componentIndex,
             sourceComponentId,
             schematicComponentId,
-            isFirstOfPart
+            isFirstOfPart,
+            partProperties
         } of CircuitJsonSchematicPartIdentity.of(
             schematic.components,
             idScope
@@ -207,13 +208,19 @@ export class CircuitJsonModelAdapter {
                 schematicComponentId
             )
             if (isFirstOfPart) {
-                circuitJson.push(
-                    CircuitJsonModelAdapter.#sourceComponent(
+                circuitJson.push({
+                    // The type comes from what names the part. A description
+                    // such as "LED driver" would name the wrong one.
+                    ...CircuitJsonModelAdapter.#sourceComponent(
                         sourceComponentId,
-                        component,
+                        { ...component, properties: undefined },
                         componentIndex
-                    )
-                )
+                    ),
+                    ...CircuitJsonSourceComponentMetadata.fields({
+                        ...component,
+                        properties: partProperties
+                    })
+                })
             }
             circuitJson.push({
                 type: 'schematic_component',

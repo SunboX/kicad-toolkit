@@ -65,6 +65,11 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   units of one part share one `source_component`. A `schematic_port` names the
   unit that draws its pin and stands at the body; a drawn pin states its
   `pin_length`, the length of its line in its `facing_direction`;
+- the `source_component` of a placed symbol takes its
+  `manufacturer_part_number` and supplier part numbers from the properties of
+  the symbol. Of several units the lowest one that fills a property decides.
+  Without such a property `manufacturer_part_number` is the library id. The
+  `ftype` comes from reference, library id, footprint, and value alone;
 - power symbols keep their graphics and name their net through a
   `schematic_net_label`. They are no components, so they add no
   `source_component`, no `schematic_component`, and no ports.

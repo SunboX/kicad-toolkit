@@ -3,6 +3,7 @@
 
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonSchematicPartProperties } from './CircuitJsonSchematicPartProperties.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 
@@ -17,10 +18,11 @@ export class CircuitJsonSchematicPartIdentity {
      * Names the placed symbols of one sheet. A symbol is named after the
      * reference of its part, and a symbol whose reference names an earlier one
      * also after its own unique id, so the first symbol of every part keeps the
-     * plain id. Power symbols stand for nets and show no part.
+     * plain id. Power symbols stand for nets and show no part. Every entry
+     * names the properties that all units of its part carry together.
      * @param {unknown} components Placed symbols of the native schematic.
      * @param {string} idScope Document id scope.
-     * @returns {{ component: Record<string, any>, componentIndex: number, sourceComponentId: string, schematicComponentId: string, isFirstOfPart: boolean }[]} One entry per placed symbol of a part, in document order.
+     * @returns {{ component: Record<string, any>, componentIndex: number, sourceComponentId: string, schematicComponentId: string, isFirstOfPart: boolean, partProperties: Record<string, unknown> }[]} One entry per placed symbol of a part, in document order.
      */
     static of(components, idScope) {
         const placed = [...Primitives.array(components).entries()].filter(
@@ -35,9 +37,8 @@ export class CircuitJsonSchematicPartIdentity {
                 )
             )
         )
-        const parts = new Set()
-
-        return placed.map(([componentIndex, component], position) => {
+        const parts = new Map()
+        const symbols = placed.map(([componentIndex, component], position) => {
             const sourceComponentId = Primitives.id(idScope, [
                 'source_component',
                 CircuitJsonSchematicPartIdentity.#name(
@@ -46,7 +47,8 @@ export class CircuitJsonSchematicPartIdentity {
                 )
             ])
             const isFirstOfPart = !parts.has(sourceComponentId)
-            parts.add(sourceComponentId)
+            if (isFirstOfPart) parts.set(sourceComponentId, [])
+            parts.get(sourceComponentId).push(component)
 
             return {
                 component,
@@ -56,6 +58,17 @@ export class CircuitJsonSchematicPartIdentity {
                 isFirstOfPart
             }
         })
+        const properties = new Map(
+            [...parts].map(([sourceComponentId, units]) => [
+                sourceComponentId,
+                CircuitJsonSchematicPartProperties.combine(units)
+            ])
+        )
+
+        return symbols.map((symbol) => ({
+            ...symbol,
+            partProperties: properties.get(symbol.sourceComponentId)
+        }))
     }
 
     /**

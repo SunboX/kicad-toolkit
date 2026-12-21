@@ -150,6 +150,12 @@ fields, properties, and BOM exclusion metadata when present. `symbolKind` is
 parts. Power symbols take no place in the BOM and in the component lists of
 the netlist query and the project bundle.
 
+`properties` maps the name of every property of the placed symbol to its text,
+hidden or not, as on the components of a board. The names and texts are those of
+the file, so `"0603"` and `"1.0"` keep their characters. Private fields are left
+out, because KiCad keeps them out of its netlist and BOM; a visible one is still
+a text of the drawing. Every unit of a part carries its own map.
+
 ### Schematic nets
 
 `schematic.nets` lists what the wires, labels, and pins of one sheet connect:

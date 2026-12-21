@@ -54,6 +54,10 @@ The tests cover:
   length, the outline width of hierarchical sheets, their name and file in
   every spelling, also in the pages of a project, and the KiCad export of a
   part in several units
+- Properties of placed symbols on made-up sheets: hidden and visible ones, part
+  numbers with leading zeros, private fields, units with different properties,
+  parts without a number of their own, sheets without custom properties, and the
+  part numbers and the type of the source component
 - Bezier curves of made-up sheets, symbols, and symbol libraries: every fill of
   KiCad, hatches, the line of the curve, every orientation of its symbol against
   the places where KiCad draws it, the closed area and the open stroke in the
