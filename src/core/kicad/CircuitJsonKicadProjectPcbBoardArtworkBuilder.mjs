@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
+import { CircuitJsonKicadProjectPcbShapeBuilder as ShapeBuilder } from './CircuitJsonKicadProjectPcbShapeBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 const BOARD_ARTWORK_TYPES = new Set([
@@ -63,6 +65,32 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                 )
             ].filter(Boolean)
         }
+        const shape = ShapeBuilder.node(element, {
+            prefix: 'gr',
+            place: (point) => ({ x: point.x, y: -point.y }),
+            tail: [
+                CircuitJsonKicadProjectPcbBoardArtworkBuilder.#strokeNode(
+                    element
+                ),
+                [
+                    'layer',
+                    CircuitJsonKicadProjectPcbBoardArtworkBuilder.#layer(
+                        element
+                    )
+                ],
+                [
+                    'uuid',
+                    Utils.uuid(
+                        'board-art:shape:' +
+                            CircuitJsonKicadProjectPcbBoardArtworkBuilder.#elementId(
+                                element,
+                                index
+                            )
+                    )
+                ]
+            ]
+        })
+        if (shape) return [shape]
         return CircuitJsonKicadProjectPcbBoardArtworkBuilder.#lineNodes(
             element,
             index
@@ -148,7 +176,7 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
             ['center', center.x, -center.y],
             ['end', Utils.round(center.x + radius), -center.y],
             CircuitJsonKicadProjectPcbBoardArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
+            ShapeBuilder.fillNode(element),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbBoardArtworkBuilder.#layer(element)
@@ -205,7 +233,7 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                 Utils.round(-(center.y + height / 2))
             ],
             CircuitJsonKicadProjectPcbBoardArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
+            ShapeBuilder.fillNode(element),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbBoardArtworkBuilder.#layer(element)
@@ -246,7 +274,7 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                 ).map((point) => ['xy', point.x, -point.y])
             ],
             CircuitJsonKicadProjectPcbBoardArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
+            ShapeBuilder.fillNode(element),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbBoardArtworkBuilder.#layer(element)
@@ -349,6 +377,8 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
      * @returns {string}
      */
     static #layer(element) {
+        const stated = Layers.stated(element)
+        if (stated) return stated
         const source = Utils.text(element.layer || element.side).toLowerCase()
         const type = Utils.text(element.type).toLowerCase()
         if (

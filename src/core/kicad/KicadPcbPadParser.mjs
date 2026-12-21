@@ -50,7 +50,7 @@ export class KicadPcbPadParser {
             drillOffset: drill.offset,
             roundrectRatio: numberValue(
                 child(node, 'roundrect_rratio')?.[1],
-                0.25
+                String(node[3] || '') === 'roundrect' ? 0.25 : 0
             ),
             layers,
             side: KicadLayerResolver.sideFromLayers(layers),
@@ -82,7 +82,7 @@ export class KicadPcbPadParser {
         }
         const width = Math.max(0, numberValue(pad?.width, 0))
         const height = Math.max(0, numberValue(pad?.height, width))
-        const rotation = numberValue(pad?.rotation, 0)
+        const rotation = numberValue(pad?.shapeRotation ?? pad?.rotation, 0)
         const shape = String(pad?.shape || '')
 
         if (shape === 'circle' || (shape === 'oval' && width === height)) {
@@ -136,6 +136,9 @@ function ovalPadGeometry(center, width, height, rotation) {
  */
 function parsePadDetail(node) {
     return {
+        // Pads count their angle as their side is seen. A drawing whose y
+        // points down turns every pad against the angle of the file.
+        shapeRotation: normalizeRotation(-parseAt(child(node, 'at')).rotation),
         rectDelta: parseVector(child(node, 'rect_delta'), { x: 0, y: 0 }),
         backdrill: parseDrillProps(child(node, 'backdrill')),
         tertiaryDrill: parseDrillProps(child(node, 'tertiary_drill')),

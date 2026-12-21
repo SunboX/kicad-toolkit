@@ -53,7 +53,7 @@ export class PcbSvgPadShapeRenderer {
         const radius = Math.min(width, height) / 2
         const x = center.x - width / 2
         const y = center.y - height / 2
-        const transform = `rotate(${formatNumber(pad.rotation || 0)} ${formatNumber(center.x)} ${formatNumber(center.y)})`
+        const transform = `rotate(${formatNumber(pad.shapeRotation ?? pad.rotation ?? 0)} ${formatNumber(center.x)} ${formatNumber(center.y)})`
         return `<rect ${attributes} transform="${transform}" x="${formatNumber(x)}" y="${formatNumber(y)}" width="${formatNumber(width)}" height="${formatNumber(height)}" rx="${formatNumber(radius)}" ry="${formatNumber(radius)}"/>`
     }
 }
@@ -69,7 +69,7 @@ function renderCustomPad(pad, attributes) {
         'class="pcb-pad"',
         'class="pcb-pad pcb-pad--custom"'
     )
-    const transform = `translate(${formatNumber(pad.x)} ${formatNumber(pad.y)}) rotate(${formatNumber(pad.rotation || 0)})`
+    const transform = `translate(${formatNumber(pad.x)} ${formatNumber(pad.y)}) rotate(${formatNumber(pad.shapeRotation ?? pad.rotation ?? 0)})`
     return `<g ${customAttributes} transform="${transform}">${pad.customPrimitives.map(renderCustomPrimitive).join('')}</g>`
 }
 

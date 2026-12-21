@@ -325,8 +325,8 @@ test('CircuitJsonModelAdapter emits polygon copper and rotated local drill offse
             holeWidth: 2.032,
             holeHeight: 1.016,
             holeRotation: 120,
-            offsetX: 0.359808,
-            offsetY: -0.023205
+            offsetX: -0.359808,
+            offsetY: 0.023205
         }
     )
 })
@@ -364,13 +364,13 @@ test('KicadParser preserves standalone custom copper and rotated drill offset', 
     assert.equal(customHole.ccw_rotation, 120)
     assert.equal(customHole.hole_width, 1.6)
     assert.equal(customHole.hole_height, 0.6)
-    assert.equal(customHole.hole_offset_x, 0.359808)
-    assert.equal(customHole.hole_offset_y, -0.023205)
+    assert.equal(customHole.hole_offset_x, -0.159808)
+    assert.equal(customHole.hole_offset_y, 0.323205)
     assert.deepEqual(customHole.pad_outline, [
-        { x: 1.383975, y: 0.066987 },
-        { x: 3.116025, y: 1.066987 },
-        { x: 2.616025, y: 1.933013 },
-        { x: 0.883975, y: 0.933013 }
+        { x: 1.043783, y: 0.743782 },
+        { x: 2.775833, y: -0.256218 },
+        { x: 3.275833, y: 0.609808 },
+        { x: 1.543783, y: 1.609808 }
     ])
     assert.deepEqual(CircuitJsonDocument.validateModel([...circuitJson]), [])
 })

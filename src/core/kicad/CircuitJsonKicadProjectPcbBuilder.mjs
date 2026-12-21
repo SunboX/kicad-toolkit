@@ -5,9 +5,12 @@ import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadP
 import { CircuitJsonKicadProjectPcbArtworkBuilder as ArtworkBuilder } from './CircuitJsonKicadProjectPcbArtworkBuilder.mjs'
 import { CircuitJsonKicadProjectPcbBoardArtworkBuilder as BoardArtworkBuilder } from './CircuitJsonKicadProjectPcbBoardArtworkBuilder.mjs'
 import { CircuitJsonKicadProjectPcbBoardGeometryBuilder as BoardGeometryBuilder } from './CircuitJsonKicadProjectPcbBoardGeometryBuilder.mjs'
+import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
 import { CircuitJsonKicadProjectPcbModelBuilder as ModelBuilder } from './CircuitJsonKicadProjectPcbModelBuilder.mjs'
 import { CircuitJsonKicadProjectPcbNetResolver as NetResolver } from './CircuitJsonKicadProjectPcbNetResolver.mjs'
 import { CircuitJsonKicadProjectPcbPadBuilder as PadBuilder } from './CircuitJsonKicadProjectPcbPadBuilder.mjs'
+import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
+import { CircuitJsonKicadProjectPcbTextBuilder as TextBuilder } from './CircuitJsonKicadProjectPcbTextBuilder.mjs'
 import { CircuitJsonKicadProjectPcbZoneBuilder as ZoneBuilder } from './CircuitJsonKicadProjectPcbZoneBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
@@ -26,7 +29,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ['version', 20240108],
             ['generator', 'ecad_forge'],
             ['paper', 'A4'],
-            CircuitJsonKicadProjectPcbBuilder.layersNode(context),
+            Layers.tableNode(context),
             ['net', 0, ''],
             ...Array.from(context.netMap.entries()).map(([name, id]) => [
                 'net',
@@ -39,43 +42,6 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ...CircuitJsonKicadProjectPcbBuilder.copperZones(context),
             ...CircuitJsonKicadProjectPcbBuilder.keepoutZones(context),
             ...CircuitJsonKicadProjectPcbBuilder.boardGraphics(context)
-        ]
-    }
-
-    /**
-     * Builds the standard layer declaration node.
-     * @param {object} [context] Export context.
-     * @returns {Array}
-     */
-    static layersNode(context = {}) {
-        const count = Math.max(2, Utils.number(context.board?.num_layers, 2))
-        const innerLayers = Array.from(
-            { length: Math.max(Math.round(count) - 2, 0) },
-            (_entry, index) => [
-                String(index + 1),
-                'In' + (index + 1) + '.Cu',
-                'signal'
-            ]
-        )
-        return [
-            'layers',
-            ['0', 'F.Cu', 'signal'],
-            ...innerLayers,
-            ['31', 'B.Cu', 'signal'],
-            ['32', 'B.Adhes', 'user'],
-            ['33', 'F.Adhes', 'user'],
-            ['34', 'B.Paste', 'user'],
-            ['35', 'F.Paste', 'user'],
-            ['36', 'B.SilkS', 'user'],
-            ['37', 'F.SilkS', 'user'],
-            ['38', 'B.Mask', 'user'],
-            ['39', 'F.Mask', 'user'],
-            ['40', 'Dwgs.User', 'user'],
-            ['44', 'Edge.Cuts', 'user'],
-            ['46', 'B.CrtYd', 'user'],
-            ['47', 'F.CrtYd', 'user'],
-            ['49', 'F.Fab', 'user'],
-            ['50', 'B.Fab', 'user']
         ]
     }
 
@@ -126,44 +92,76 @@ export class CircuitJsonKicadProjectPcbBuilder {
      * @returns {Array}
      */
     static footprintNode(context, row, options) {
+        if (!options.placed) {
+            return CircuitJsonKicadProjectPcbBuilder.#footprint(
+                context,
+                PcbRows.libraryRow(context, row),
+                row.footprintName,
+                row.reference
+            )
+        }
+        return CircuitJsonKicadProjectPcbBuilder.#footprint(
+            context,
+            row,
+            Metadata.footprintLibId(context, row),
+            row.referenceDesignator || row.reference
+        )
+    }
+
+    /**
+     * Builds one footprint node at the place of its component.
+     * @param {object} context Export context.
+     * @param {object} row Component row.
+     * @param {string} name Footprint name.
+     * @param {string} reference Text of the reference field.
+     * @returns {Array}
+     */
+    static #footprint(context, row, name, reference) {
         const component = row.pcbComponent || {}
-        const center = Utils.point(component.center) || { x: 0, y: 0 }
-        const at = options.placed
-            ? ['at', center.x, -center.y, Utils.number(component.rotation, 0)]
-            : ['at', 0, 0, 0]
+        const center = Utils.point(component) || { x: 0, y: 0 }
+        const metadata = Metadata.footprintMetadata(row)
+        const isBottom =
+            Utils.side(metadata.layer || component.layer) === 'bottom'
+        const texts = ArtworkBuilder.fieldTexts(context, row)
 
         return [
             'footprint',
-            options.placed
-                ? Metadata.footprintLibId(context, row)
-                : row.footprintName,
+            name,
+            ['layer', isBottom ? 'B.Cu' : 'F.Cu'],
             [
-                'layer',
-                CircuitJsonKicadProjectPcbBuilder.footprintLayer(component, row)
+                'at',
+                center.x,
+                Utils.round(-center.y),
+                Utils.number(component.rotation, 0)
             ],
-            at,
             ['uuid', Utils.uuid('fp:' + row.sourceId)],
             ...Metadata.footprintPropertyNodes(
                 [
                     {
                         name: 'Reference',
-                        value: options.placed
-                            ? row.referenceDesignator || row.reference
-                            : row.reference,
-                        at: [0, -1.5, 0],
-                        layer: 'F.SilkS'
+                        value: reference,
+                        ...CircuitJsonKicadProjectPcbBuilder.#fieldPlace(
+                            context,
+                            component,
+                            texts.reference,
+                            { y: -1.5, layer: 'SilkS' }
+                        )
                     },
                     {
                         name: 'Value',
                         value: row.value,
-                        at: [0, 1.5, 0],
-                        layer: 'F.Fab'
+                        ...CircuitJsonKicadProjectPcbBuilder.#fieldPlace(
+                            context,
+                            component,
+                            texts.value,
+                            { y: 1.5, layer: 'Fab' }
+                        )
                     },
                     ...Metadata.supplierPartNumberPropertyRows(
                         row.sourceComponent
                     )
                 ],
-                Metadata.footprintMetadata(row)
+                metadata
             ),
             ...Metadata.footprintAttributeNodes(row),
             ...Metadata.footprintEmbeddedFontNodes(row),
@@ -171,6 +169,35 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ...ArtworkBuilder.nodes(context, row),
             ...ModelBuilder.modelNodes(context, row)
         ]
+    }
+
+    /**
+     * Resolves the place and the look of a footprint field. A field without a
+     * drawn text lies beside the origin of its footprint. It is hidden when the
+     * document tells which texts show fields.
+     * @param {object} context Export context.
+     * @param {object} component PCB component row.
+     * @param {object | undefined} element Text that shows the field.
+     * @param {{ y: number, layer: string }} fallback Place without a text.
+     * @returns {object}
+     */
+    static #fieldPlace(context, component, element, fallback) {
+        if (element) {
+            const at = TextBuilder.footprintPlace(component, element)
+            return {
+                at: [at.x, at.y, at.rotation],
+                layer: ArtworkBuilder.layer(component, element),
+                unlocked: TextBuilder.isUnlocked(element),
+                ...TextBuilder.style(element)
+            }
+        }
+        const isBottom = Utils.side(component.layer) === 'bottom'
+        return {
+            at: [0, fallback.y, Utils.number(component.rotation, 0)],
+            layer: (isBottom ? 'B.' : 'F.') + fallback.layer,
+            hidden: context.pcbRows.namesFields,
+            ...(isBottom ? { justify: ['mirror'] } : {})
+        }
     }
 
     /**
@@ -192,18 +219,6 @@ export class CircuitJsonKicadProjectPcbBuilder {
         }
 
         return PadBuilder.componentPadNodes(context, row)
-    }
-
-    /**
-     * Builds one pad node.
-     * @param {object} context Export context.
-     * @param {object} component PCB component.
-     * @param {object} pad Pad element.
-     * @param {number} index Pad index.
-     * @returns {Array}
-     */
-    static padNode(context, component, pad, index) {
-        return PadBuilder.padNode(context, component, pad, index)
     }
 
     /**
@@ -283,7 +298,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
                         0.25
                     )
                 ],
-                ['layer', CircuitJsonKicadProjectPcbBuilder.copperLayer(layer)],
+                ['layer', Layers.copper(layer)],
                 ['net', netName ? context.netMap.get(netName) || 0 : 0],
                 ['uuid', Utils.uuid('segment:' + (trace.pcb_trace_id || index))]
             ])
@@ -299,29 +314,36 @@ export class CircuitJsonKicadProjectPcbBuilder {
      * @returns {Array[]}
      */
     static pcbVias(context) {
-        const seen = new Set()
-        return [
+        const byPlace = new Map()
+        const rows = []
+        for (const row of [
             ...context.elements
                 .filter((element) => element?.type === 'pcb_via')
                 .map((via, index) => ({ via, index })),
             ...CircuitJsonKicadProjectPcbBuilder.routeViaRows(context)
-        ]
-            .filter((row) => {
-                const key = CircuitJsonKicadProjectPcbBuilder.viaDedupeKey(
-                    context,
-                    row.via
-                )
-                if (seen.has(key)) return false
-                seen.add(key)
-                return true
-            })
-            .map((row) =>
-                CircuitJsonKicadProjectPcbBuilder.viaNode(
-                    context,
-                    row.via,
-                    row.index
-                )
+        ]) {
+            const net = NetResolver.netName(context, row.via)
+            const key = CircuitJsonKicadProjectPcbBuilder.viaPlaceKey(row.via)
+            const samePlace = byPlace.get(key) || []
+            // One of two rows for a hole often does not know the net.
+            const known = samePlace.find(
+                (entry) => !entry.net || !net || entry.net === net
             )
+            if (known) {
+                known.net ||= net
+                continue
+            }
+            const entry = { ...row, net }
+            byPlace.set(key, [...samePlace, entry])
+            rows.push(entry)
+        }
+        return rows.map(({ via, index, net }) =>
+            CircuitJsonKicadProjectPcbBuilder.viaNode(
+                context,
+                net ? { ...via, net } : via,
+                index
+            )
+        )
     }
 
     /**
@@ -373,23 +395,21 @@ export class CircuitJsonKicadProjectPcbBuilder {
     }
 
     /**
-     * Builds a via identity key for suppressing duplicate route-defined vias.
-     * @param {object} context Export context.
+     * Builds the key of the hole that a via row describes.
      * @param {object} via Via element.
      * @returns {string}
      */
-    static viaDedupeKey(context, via) {
+    static viaPlaceKey(via) {
         const point = Utils.point(via) || { x: 0, y: 0 }
-        const layers = CircuitJsonKicadProjectPcbBuilder.viaLayers(via)
-            .slice()
-            .sort((left, right) => left.localeCompare(right))
-            .join(',')
         return [
             Utils.round(point.x),
             Utils.round(point.y),
-            layers,
-            NetResolver.netName(context, via)
-        ].join('|')
+            Utils.number(via.outer_diameter ?? via.diameter, 0.8),
+            Utils.number(via.hole_diameter, 0.4),
+            CircuitJsonKicadProjectPcbBuilder.viaLayers(via)
+                .toSorted()
+                .join('/')
+        ].join(':')
     }
 
     /**
@@ -450,7 +470,10 @@ export class CircuitJsonKicadProjectPcbBuilder {
         return [
             ...BoardGeometryBuilder.nodes(context),
             ...CircuitJsonKicadProjectPcbBuilder.lineGraphics(context),
-            ...CircuitJsonKicadProjectPcbBuilder.textGraphics(context),
+            ...TextBuilder.boardNodes(
+                context,
+                CircuitJsonKicadProjectPcbBuilder.graphicLayer
+            ),
             ...BoardArtworkBuilder.nodes(context)
         ]
     }
@@ -462,7 +485,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static copperZones(context) {
         return ZoneBuilder.nodes(context, {
-            copperLayer: CircuitJsonKicadProjectPcbBuilder.copperLayer,
+            copperLayer: Layers.copper,
             netName: NetResolver.netName
         })
     }
@@ -474,7 +497,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static keepoutZones(context) {
         return ZoneBuilder.keepoutNodes(context, {
-            copperLayer: CircuitJsonKicadProjectPcbBuilder.copperLayer
+            copperLayer: Layers.copper
         })
     }
 
@@ -499,7 +522,12 @@ export class CircuitJsonKicadProjectPcbBuilder {
             'pcb_fabrication_note_line'
         ].flatMap((type) =>
             context.elements
-                .filter((element) => element?.type === type)
+                .filter(
+                    (element) =>
+                        element?.type === type &&
+                        !Utils.text(element.pcb_component_id) &&
+                        !Utils.text(element.source_component_id)
+                )
                 .map((element, index) =>
                     CircuitJsonKicadProjectPcbBuilder.lineGraphic(
                         element,
@@ -544,154 +572,6 @@ export class CircuitJsonKicadProjectPcbBuilder {
     }
 
     /**
-     * Builds PCB text graphics.
-     * @param {object} context Export context.
-     * @returns {Array[]}
-     */
-    static textGraphics(context) {
-        return [
-            'pcb_silkscreen_text',
-            'pcb_text',
-            'pcb_fabrication_note_text',
-            'pcb_note_text'
-        ].flatMap((type) =>
-            context.elements
-                .filter((element) => element?.type === type)
-                .map((element, index) =>
-                    CircuitJsonKicadProjectPcbBuilder.textGraphic(
-                        element,
-                        index
-                    )
-                )
-                .filter(Boolean)
-        )
-    }
-
-    /**
-     * Builds one PCB text graphic.
-     * @param {object} element Text element.
-     * @param {number} index Text index.
-     * @returns {Array | null}
-     */
-    static textGraphic(element, index) {
-        const point = Utils.point(element.anchor_position || element)
-        if (!point) return null
-        const size = Utils.number(element.font_size ?? element.height, 1)
-        const strokeWidth = Utils.number(element.stroke_width, 0.15)
-        return [
-            'gr_text',
-            Utils.text(element.text),
-            ['at', point.x, -point.y, Utils.number(element.ccw_rotation, 0)],
-            ['layer', CircuitJsonKicadProjectPcbBuilder.graphicLayer(element)],
-            ...(element.is_hidden === true ? [['hide']] : []),
-            [
-                'effects',
-                ['font', ['size', size, size], ['thickness', strokeWidth]]
-            ],
-            [
-                'uuid',
-                Utils.uuid(
-                    'text:' +
-                        (element.pcb_text_id ||
-                            element.pcb_silkscreen_text_id ||
-                            element.pcb_fabrication_note_text_id ||
-                            index)
-                )
-            ]
-        ]
-    }
-
-    /**
-     * Resolves one pad number.
-     * @param {object} context Export context.
-     * @param {object} pad Pad element.
-     * @param {number} index Pad index.
-     * @returns {string}
-     */
-    static padNumber(context, pad, index) {
-        if (pad?.type === 'pcb_hole') return ''
-        const pcbPort = context.pcbPorts.get(Utils.text(pad.pcb_port_id))
-        const sourcePort = context.sourcePorts.byId.get(
-            Utils.text(pcbPort?.source_port_id)
-        )
-        const hint = Array.isArray(pad.port_hints) ? pad.port_hints[0] : ''
-        return String(
-            sourcePort?.pin_number ||
-                pad.number ||
-                pad.name ||
-                hint ||
-                index + 1
-        )
-    }
-
-    /**
-     * Resolves a footprint layer.
-     * @param {object} component PCB component.
-     * @param {object} [row] Component row.
-     * @returns {string}
-     */
-    static footprintLayer(component, row = {}) {
-        const metadata = Metadata.footprintMetadata(row)
-        return CircuitJsonKicadProjectPcbBuilder.side(
-            metadata.layer || component.layer
-        ) === 'bottom'
-            ? 'B.Cu'
-            : 'F.Cu'
-    }
-
-    /**
-     * Builds one pad placement node.
-     * @param {object} component PCB component.
-     * @param {object} pad Pad element.
-     * @param {{ x: number, y: number }} padPoint Pad point.
-     * @param {{ x: number, y: number }} center Component center.
-     * @returns {Array}
-     */
-    static padAtNode(component, pad, padPoint, center) {
-        return [
-            'at',
-            Utils.round(padPoint.x - center.x),
-            Utils.round(center.y - padPoint.y),
-            Utils.number(
-                pad.rect_ccw_rotation ??
-                    pad.ccw_rotation ??
-                    pad.rotation ??
-                    component.rotation,
-                0
-            )
-        ]
-    }
-
-    /**
-     * Resolves a pad source layer.
-     * @param {object} pad Pad element.
-     * @returns {string}
-     */
-    static padLayer(pad) {
-        if (Array.isArray(pad.layers) && pad.layers.length) {
-            return Utils.text(pad.layers[0])
-        }
-        return Utils.text(pad.layer, 'top')
-    }
-
-    /**
-     * Resolves KiCad pad layers.
-     * @param {string} layer Source layer.
-     * @param {string} padType KiCad pad type.
-     * @returns {string[]}
-     */
-    static padLayers(layer, padType) {
-        if (padType === 'thru_hole' || padType === 'np_thru_hole') {
-            return ['*.Cu', '*.Mask']
-        }
-        const side =
-            CircuitJsonKicadProjectPcbBuilder.side(layer) === 'bottom'
-                ? 'B'
-                : 'F'
-        return [side + '.Cu', side + '.Paste', side + '.Mask']
-    }
-
-    /**
      * Resolves KiCad via layers.
      * @param {object} via Via element.
      * @returns {string[]}
@@ -702,58 +582,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ? layers
             : [via.from_layer, via.to_layer].filter(Boolean)
         if (!resolvedLayers.length) return ['F.Cu', 'B.Cu']
-        return resolvedLayers.map((layer) =>
-            CircuitJsonKicadProjectPcbBuilder.copperLayer(layer)
-        )
-    }
-
-    /**
-     * Resolves one copper layer.
-     * @param {unknown} value Source layer.
-     * @returns {string}
-     */
-    static copperLayer(value) {
-        const text = Utils.text(value).toLowerCase()
-        const innerMatch = /^inner(\d+)$/u.exec(text)
-        if (innerMatch) return 'In' + innerMatch[1] + '.Cu'
-        if (/^in\d+\.cu$/u.test(text)) {
-            return 'In' + text.match(/\d+/u)[0] + '.Cu'
-        }
-        if (CircuitJsonKicadProjectPcbBuilder.side(value) === 'bottom') {
-            return 'B.Cu'
-        }
-        return 'F.Cu'
-    }
-
-    /**
-     * Normalizes a top/bottom side value.
-     * @param {unknown} value Candidate side.
-     * @returns {'top' | 'bottom'}
-     */
-    static side(value) {
-        const text = Utils.text(value).toLowerCase()
-        return text === 'bottom' ||
-            text === 'back' ||
-            text === 'b' ||
-            text === 'b.cu'
-            ? 'bottom'
-            : 'top'
-    }
-
-    /**
-     * Resolves polygon points from common element fields.
-     * @param {object} element Element.
-     * @returns {{ x: number, y: number }[]}
-     */
-    static points(element) {
-        return (
-            (Array.isArray(element?.points) && element.points) ||
-            (Array.isArray(element?.outline) && element.outline) ||
-            (Array.isArray(element?.vertices) && element.vertices) ||
-            []
-        )
-            .map((point) => Utils.point(point))
-            .filter(Boolean)
+        return resolvedLayers.map((layer) => Layers.copper(layer))
     }
 
     /**
@@ -762,6 +591,8 @@ export class CircuitJsonKicadProjectPcbBuilder {
      * @returns {string}
      */
     static graphicLayer(element) {
+        const stated = Layers.stated(element)
+        if (stated) return stated
         const text = Utils.text(element.layer).toLowerCase()
         const type = Utils.text(element.type).toLowerCase()
         if (
@@ -781,137 +612,5 @@ export class CircuitJsonKicadProjectPcbBuilder {
         if (text.includes('fab')) return 'F.Fab'
         if (text.includes('edge')) return 'Edge.Cuts'
         return 'F.Cu'
-    }
-
-    /**
-     * Resolves a KiCad pad shape.
-     * @param {object} pad Pad element.
-     * @param {Array | null} drill Drill node.
-     * @returns {string}
-     */
-    static padType(pad, drill) {
-        if (pad?.type === 'pcb_hole') return 'np_thru_hole'
-        return drill ? 'thru_hole' : 'smd'
-    }
-
-    /**
-     * Resolves a KiCad pad shape.
-     * @param {object} pad Pad element.
-     * @param {Array | null} drill Drill node.
-     * @returns {string}
-     */
-    static padShape(pad, drill) {
-        const shape = Utils.text(pad.shape || pad.shapeTopName).toLowerCase()
-        if (shape.includes('polygon') || Array.isArray(pad.points)) {
-            return 'custom'
-        }
-        if (pad.corner_radius || shape.includes('roundrect')) {
-            return 'roundrect'
-        }
-        if (shape.includes('rect')) return 'rect'
-        if (shape.includes('circle')) return 'circle'
-        if (shape.includes('pill') || shape.includes('oval')) return 'oval'
-        if (
-            drill &&
-            CircuitJsonKicadProjectPcbBuilder.padWidth(pad) ===
-                CircuitJsonKicadProjectPcbBuilder.padHeight(pad)
-        ) {
-            return 'circle'
-        }
-        return 'rect'
-    }
-
-    /**
-     * Resolves one pad width.
-     * @param {object} pad Pad element.
-     * @returns {number}
-     */
-    static padWidth(pad) {
-        return Utils.number(
-            pad.width ??
-                pad.outer_width ??
-                pad.rect_pad_width ??
-                pad.diameter ??
-                pad.hole_width,
-            Utils.number(pad.radius, 0.5) * 2
-        )
-    }
-
-    /**
-     * Resolves one pad height.
-     * @param {object} pad Pad element.
-     * @returns {number}
-     */
-    static padHeight(pad) {
-        return Utils.number(
-            pad.height ??
-                pad.outer_height ??
-                pad.rect_pad_height ??
-                pad.diameter ??
-                pad.hole_height,
-            Utils.number(pad.radius, 0.5) * 2
-        )
-    }
-
-    /**
-     * Resolves one pad drill node.
-     * @param {object} pad Pad element.
-     * @returns {Array | null}
-     */
-    static drillNode(pad) {
-        const width = Utils.number(pad.hole_width, NaN)
-        const height = Utils.number(pad.hole_height, NaN)
-        const offsetX = Utils.number(pad.hole_offset_x, 0)
-        const offsetY = Utils.number(pad.hole_offset_y, 0)
-        const offset =
-            offsetX || offsetY
-                ? [['offset', Utils.round(-offsetX), Utils.round(offsetY)]]
-                : []
-
-        if (Number.isFinite(width) && Number.isFinite(height)) {
-            return ['drill', 'oval', width, height, ...offset]
-        }
-
-        const diameter = Utils.number(
-            pad.hole_diameter ?? pad.drill ?? pad.holeDiameter,
-            0
-        )
-        return diameter > 0 ? ['drill', diameter] : null
-    }
-
-    /**
-     * Resolves the KiCad roundrect ratio from corner radius and pad size.
-     * @param {object} pad Pad element.
-     * @returns {number}
-     */
-    static roundrectRatio(pad) {
-        const radius = Utils.number(pad.corner_radius, 0)
-        const minSize = Math.min(
-            CircuitJsonKicadProjectPcbBuilder.padWidth(pad),
-            CircuitJsonKicadProjectPcbBuilder.padHeight(pad)
-        )
-        if (minSize <= 0) return 0
-        return Utils.round(radius / minSize)
-    }
-
-    /**
-     * Builds custom pad primitive nodes.
-     * @param {object} pad Pad element.
-     * @param {{ x: number, y: number }} padPoint Pad anchor point.
-     * @returns {Array}
-     */
-    static customPadPrimitives(pad, padPoint) {
-        const points = CircuitJsonKicadProjectPcbBuilder.points(pad).map(
-            (point) => [
-                'xy',
-                Utils.round(point.x - padPoint.x),
-                Utils.round(padPoint.y - point.y)
-            ]
-        )
-
-        return [
-            'primitives',
-            ['gr_poly', ['pts', ...points], ['width', 0], ['fill', 'yes']]
-        ]
     }
 }

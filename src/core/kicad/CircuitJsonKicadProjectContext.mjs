@@ -6,6 +6,8 @@ import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadP
 import { CircuitJsonKicadProjectSchematicAxis as SchematicAxis } from './CircuitJsonKicadProjectSchematicAxis.mjs'
 import { CircuitJsonKicadProjectSchematicSymbolBuilder as SchematicSymbolBuilder } from './CircuitJsonKicadProjectSchematicSymbolBuilder.mjs'
 import { CircuitJsonKicadProjectPcbPadBuilder as PadBuilder } from './CircuitJsonKicadProjectPcbPadBuilder.mjs'
+import { CircuitJsonKicadProjectPcbConventions as PcbConventions } from './CircuitJsonKicadProjectPcbConventions.mjs'
+import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
 import { CircuitJsonKicadProjectModelRouting as ModelRouting } from './CircuitJsonKicadProjectModelRouting.mjs'
 import { CircuitJsonSourceComponentFtype } from '../circuit-json/CircuitJsonSourceComponentFtype.mjs'
 
@@ -31,7 +33,10 @@ export class CircuitJsonKicadProjectContext {
      * @returns {object}
      */
     static build(circuitJson, options = {}) {
-        const elements = CircuitJsonKicadProjectContext.elements(circuitJson)
+        const stated = CircuitJsonKicadProjectContext.elements(circuitJson)
+        const elements = PcbRows.withKnownParts(
+            PcbConventions.canonicalRows(stated)
+        )
         const metadata = CircuitJsonKicadProjectContext.metadata(elements)
         const projectName = Utils.safeName(
             options.projectName || metadata?.name || 'circuit-json-project'
@@ -94,6 +99,7 @@ export class CircuitJsonKicadProjectContext {
             sourcePorts,
             pcbPorts,
             pcbComponents,
+            pcbRows: PcbRows.index(elements),
             cadComponents,
             schematicComponents,
             componentRows,

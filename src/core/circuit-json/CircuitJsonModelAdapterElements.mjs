@@ -11,30 +11,28 @@ const Primitives = CircuitJsonModelAdapterPrimitives
  */
 export class CircuitJsonModelAdapterElements {
     /**
-     * Appends one PCB hole or plated hole.
-     * @param {object[]} circuitJson
-     * @param {string} idScope
-     * @param {Record<string, unknown>} pad
-     * @param {number} padIndex
-     * @param {Record<string, unknown>} placement
-     * @returns {void}
+     * Builds one PCB hole or plated hole. KiCad places a pad by its hole. The
+     * row states the place of the copper, and how far the hole lies beside it.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @param {number} padIndex Pad index.
+     * @param {{ center: { x: number, y: number }, layers: string[], pcbComponentId: string, pcbPortId?: string, portHints: string[] }} placement Place of the hole and owner of the pad.
+     * @returns {object}
      */
-    static appendPcbHole(circuitJson, idScope, pad, padIndex, placement) {
+    static pcbHole(idScope, pad, padIndex, placement) {
         const center = placement.center
         const drill = CircuitJsonModelAdapterElements.#drillGeometry(pad)
-        const portHints = placement.portHints || [placement.portHint]
 
         if (pad.isPlated === false) {
             const pcbHole = {
                 type: 'pcb_hole',
                 pcb_hole_id: Primitives.id(idScope, ['pcb_hole', padIndex]),
                 pcb_component_id: placement.pcbComponentId,
-                x: Primitives.round(center.x + drill.offset.x),
-                y: Primitives.round(center.y + drill.offset.y)
+                x: center.x,
+                y: center.y
             }
             CircuitJsonModelAdapterElements.#assignDrillFields(pcbHole, drill)
-            circuitJson.push(pcbHole)
-            return
+            return pcbHole
         }
 
         const platedHole = {
@@ -44,10 +42,12 @@ export class CircuitJsonModelAdapterElements {
                 padIndex
             ]),
             pcb_component_id: placement.pcbComponentId,
-            pcb_port_id: placement.pcbPortId,
-            port_hints: portHints,
-            x: center.x,
-            y: center.y,
+            ...(placement.pcbPortId
+                ? { pcb_port_id: placement.pcbPortId }
+                : {}),
+            port_hints: placement.portHints,
+            x: Primitives.round(center.x + drill.offset.x),
+            y: Primitives.round(center.y + drill.offset.y),
             layers: placement.layers
         }
         const padShape = Primitives.padShape(pad)
@@ -120,7 +120,7 @@ export class CircuitJsonModelAdapterElements {
                 hole_diameter: drill.diameter
             })
         }
-        circuitJson.push(platedHole)
+        return platedHole
     }
 
     /**
@@ -225,10 +225,7 @@ export class CircuitJsonModelAdapterElements {
             rotation: Primitives.normalizedRotation(
                 padRotation + relativeRotation
             ),
-            offset: CircuitJsonModelAdapterElements.#drillOffset(
-                pad,
-                padRotation
-            )
+            offset: Primitives.drillOffset(pad)
         }
     }
 
@@ -264,37 +261,14 @@ export class CircuitJsonModelAdapterElements {
     }
 
     /**
-     * Resolves a pad-local millimeter drill offset in board coordinates.
-     * @param {Record<string, unknown>} pad Renderer-model pad.
-     * @param {number} padRotation Board-space pad rotation in degrees.
-     * @returns {{ x: number, y: number }} Board-space millimeter offset.
-     */
-    static #drillOffset(pad, padRotation) {
-        const offset = pad.drillOffset || pad.kicadPad?.drillOffset
-        const localX = Primitives.number(offset?.x, 0) || 0
-        const localY = Primitives.number(offset?.y, 0) || 0
-        if (localX === 0 && localY === 0) return { x: 0, y: 0 }
-
-        const radians = (padRotation * Math.PI) / 180
-        return {
-            x: Primitives.round(
-                localX * Math.cos(radians) - localY * Math.sin(radians)
-            ),
-            y: Primitives.round(
-                localX * Math.sin(radians) + localY * Math.cos(radians)
-            )
-        }
-    }
-
-    /**
-     * Assigns non-zero board-space drill offsets to a plated-hole row.
+     * States where the hole lies beside the copper of a plated hole.
      * @param {Record<string, unknown>} platedHole CircuitJSON plated-hole row.
-     * @param {{ x: number, y: number }} offset Board-space millimeter offset.
+     * @param {{ x: number, y: number }} offset Distance from the hole to the copper on the board.
      * @returns {void}
      */
     static #assignDrillOffset(platedHole, offset) {
-        if (offset.x !== 0) platedHole.hole_offset_x = offset.x
-        if (offset.y !== 0) platedHole.hole_offset_y = offset.y
+        if (offset.x !== 0) platedHole.hole_offset_x = -offset.x
+        if (offset.y !== 0) platedHole.hole_offset_y = -offset.y
     }
 
     /**

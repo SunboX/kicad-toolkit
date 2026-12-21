@@ -83,6 +83,24 @@ export class CircuitJsonModelAdapterPadFace {
     }
 
     /**
+     * Turns a distance from the frame of a pad onto the board, whose `y`
+     * points down.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @param {{ x: number, y: number }} vector Distance in the frame of the pad.
+     * @returns {{ x: number, y: number }}
+     */
+    static turned(pad, vector) {
+        const angle = pad.shapeRotation ?? pad.rotation ?? pad.holeRotation ?? 0
+        const radians = ((Number(angle) || 0) * Math.PI) / 180
+        const cos = Math.cos(radians)
+        const sin = Math.sin(radians)
+        return {
+            x: vector.x * cos - vector.y * sin,
+            y: vector.x * sin + vector.y * cos
+        }
+    }
+
+    /**
      * Returns whether the active pad face is covered by solder mask.
      * @param {Record<string, unknown>} pad Renderer-model pad.
      * @param {string} layer Canonical copper layer.

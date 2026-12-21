@@ -66,6 +66,15 @@ The tests cover:
   order of rule areas, polylines that end where they start and others, fills
   without a chosen color, and the hatches of KiCad 10 with the places of their
   lines in the export of KiCad, each in the native SVG and in Circuit JSON
+- Boards on the way to KiCad: a made-up part with every kind of pad on both sides
+  and at six angles, read from the exported file without code of the exporter,
+  and rows of KiCad, Altium, tscircuit, and unnamed software with the direction
+  and the sense of their angles; fields, lines, fills, and 3D models of parts;
+  vias that two rows describe; pads whose part is missing
+- Pads of made-up boards: turned free outlines, pads without a number, openings
+  of the paste mask, holes beside their copper, and round corners
+- Boards of KiCad 7 and older: properties without a place, arcs with an angle,
+  and copper layers with names of their own
 - Previews of made-up symbol libraries: their direction, the side and distance
   of every pin, turned and aligned texts, rows of symbols from top to bottom,
   every fill of KiCad on every shape, shapes without a line, the order of

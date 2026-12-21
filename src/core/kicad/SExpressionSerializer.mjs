@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Entries that a node may have in one line of a document. */
+const MOST_ENTRIES_IN_LINE = 12
+
 /**
  * Serializes KiCad-style S-expression trees back to source text.
  */
@@ -11,28 +14,30 @@ export class SExpressionSerializer {
      * @returns {string}
      */
     static serialize(value) {
-        return SExpressionSerializer.#serializeValue(value, 0, false)
+        return SExpressionSerializer.#serializeValue(value, false, false)
     }
 
     /**
      * Serializes one S-expression document and appends a trailing newline.
+     * KiCad refuses files with very long lines, so nodes with many entries
+     * start a line for each of them.
      * @param {unknown} value S-expression root.
      * @returns {string}
      */
     static serializeDocument(value) {
-        return SExpressionSerializer.serialize(value) + '\n'
+        return SExpressionSerializer.#serializeValue(value, true, false) + '\n'
     }
 
     /**
      * Serializes one value.
      * @param {unknown} value S-expression value.
-     * @param {number} depth Current tree depth.
+     * @param {boolean} hasLines Whether nodes may start a new line.
      * @param {boolean} isHead Whether the scalar is a node head token.
      * @returns {string}
      */
-    static #serializeValue(value, depth, isHead) {
+    static #serializeValue(value, hasLines, isHead) {
         if (Array.isArray(value)) {
-            return SExpressionSerializer.#serializeNode(value, depth)
+            return SExpressionSerializer.#serializeNode(value, hasLines)
         }
 
         if (typeof value === 'number') {
@@ -54,23 +59,25 @@ export class SExpressionSerializer {
     /**
      * Serializes one node list.
      * @param {unknown[]} node Node values.
-     * @param {number} depth Current tree depth.
+     * @param {boolean} hasLines Whether nodes may start a new line.
      * @returns {string}
      */
-    static #serializeNode(node, depth) {
-        return (
-            '(' +
-            node
-                .map((entry, index) =>
+    static #serializeNode(node, hasLines) {
+        const isLong = hasLines && node.length > MOST_ENTRIES_IN_LINE
+        const text = node
+            .map((entry, index) => {
+                const separator = isLong && Array.isArray(entry) ? '\n' : ' '
+                return (
+                    (index ? separator : '') +
                     SExpressionSerializer.#serializeValue(
                         entry,
-                        depth + 1,
+                        hasLines,
                         index === 0
                     )
                 )
-                .join(' ') +
-            ')'
-        )
+            })
+            .join('')
+        return '(' + text + ')'
     }
 
     /**

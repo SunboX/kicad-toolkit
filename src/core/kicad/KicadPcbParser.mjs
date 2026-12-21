@@ -9,7 +9,18 @@ import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
+import { KicadPcbLayerNames } from './KicadPcbLayerNames.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
+
+// Size of KiCad texts, in millimeters, when a file states none.
+const DEFAULT_TEXT_SIZE = 1.524
+
+// Fields that files up to KiCad 7 state as texts of a certain kind.
+const FIELD_NAMES = new Map([
+    ['reference', 'Reference'],
+    ['value', 'Value']
+])
+
 /**
  * Converts KiCad PCB S-expressions into a small assembly-rendering model.
  */
@@ -21,7 +32,9 @@ export class KicadPcbParser {
      * @returns {object}
      */
     static parse(source, options = {}) {
-        const root = SExpressionParser.parse(source)
+        const root = KicadPcbLayerNames.canonical(
+            SExpressionParser.parse(source)
+        )
         if (!isNode(root, 'kicad_pcb')) {
             throw new Error('Expected kicad_pcb root')
         }
@@ -552,9 +565,9 @@ function parseFootprintPropertyText(
         transform,
         fallbackSide,
         keepUpright: hasKeepUprightTextRotation(node),
-        visible:
-            !hasChild(node, 'hide') &&
-            !hasChild(child(node, 'effects'), 'hide'),
+        // Up to KiCad 7 most properties state a value and no place. KiCad
+        // does not draw them.
+        visible: hasChild(node, 'at') && !isHiddenText(node),
         excludeFromPositionFiles,
         textContext: footprintTextContext
     })
@@ -584,16 +597,24 @@ function parseFootprintText(
     return parseTextNode(node, {
         id: `${ownerId}:text:${index}`,
         ownerId,
+        propertyName: FIELD_NAMES.get(String(node[1] || '')) || '',
         value: rawValue,
         transform,
         fallbackSide,
         keepUpright: hasKeepUprightTextRotation(node),
-        visible:
-            !hasChild(node, 'hide') &&
-            !hasChild(child(node, 'effects'), 'hide'),
+        visible: !isHiddenText(node),
         excludeFromPositionFiles,
         textContext: footprintTextContext
     })
+}
+
+/**
+ * Checks whether a text of a footprint states that it is hidden.
+ * @param {Array} node
+ * @returns {boolean}
+ */
+function isHiddenText(node) {
+    return hasChild(node, 'hide') || hasChild(child(node, 'effects'), 'hide')
 }
 
 /**
@@ -649,13 +670,11 @@ function parseTextNode(node, context) {
     const position = transformLocalPoint(localAt, context.transform)
     const font = child(child(node, 'effects'), 'font')
     const fontFace = textValue(child(font, 'face'))
-    const size = child(font, 'size') || ['size', 1, 1]
+    const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
-    const rotation = transformTextRotation(
-        localAt.rotation,
-        context.transform,
-        side
-    )
+    const rotation = context.keepUpright
+        ? keepUprightRotation(localAt.rotation)
+        : localAt.rotation
     const value = KicadPcbTextVariables.expand(context.value, {
         ...(context.textContext || {}),
         text: { layer }
@@ -667,16 +686,16 @@ function parseTextNode(node, context) {
         value,
         x: position.x,
         y: position.y,
-        rotation: context.keepUpright
-            ? keepUprightRotation(rotation)
-            : rotation,
+        // Texts on the bottom count their angle as their side is seen.
+        rotation: normalizeRotation(side === 'back' ? -rotation : rotation),
         layer,
         side,
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        sizeX: numberValue(size[1], 1),
-        sizeY: numberValue(size[2], numberValue(size[1], 1)),
+        // KiCad states the height of its letters before their width.
+        sizeX: numberValue(size[2], numberValue(size[1], 1)),
+        sizeY: numberValue(size[1], 1),
         thickness: numberValue(child(font, 'thickness')?.[1], 0.12),
         visible: context.visible !== false,
         excludeFromPositionFiles: context.excludeFromPositionFiles === true,
@@ -776,25 +795,6 @@ function transformLocalPoint(pointValue, transform) {
  */
 function footprintCoordinateRotation(transform) {
     return -transform.rotation
-}
-
-/**
- * Transforms text rotation into render coordinates.
- * @param {number} localRotation
- * @param {{ rotation: number, side?: string, x: number, y: number }} transform
- * @param {string} side
- * @returns {number}
- */
-function transformTextRotation(localRotation, transform, side) {
-    if (side !== 'back') {
-        return normalizeRotation(localRotation)
-    }
-
-    if (transform.side === 'back') {
-        return normalizeRotation(localRotation - transform.rotation * 2)
-    }
-
-    return normalizeRotation(-localRotation)
 }
 
 /**

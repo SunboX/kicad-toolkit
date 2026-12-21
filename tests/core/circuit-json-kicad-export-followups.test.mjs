@@ -607,6 +607,8 @@ test('CircuitJsonKicadProjectExporter emits filled copper pour polygons', () => 
     const zones = parsed.drawings.filter((drawing) => drawing.type === 'zone')
 
     assert.match(pcbText, /\(filled_polygon\s+\(layer "F\.Cu"\)/)
+    // Without this KiCad draws a line around the copper and enlarges it.
+    assert.match(pcbText, /\(filled_areas_thickness no\)/)
     assert.equal(zones.length, 1)
     assert.equal(zones[0].netName, 'GND')
     assert.equal(zones[0].contours.length, 1)

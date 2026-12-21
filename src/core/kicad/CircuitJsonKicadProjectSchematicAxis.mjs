@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectSchematicExtent as Extent } from './CircuitJsonKicadProjectSchematicExtent.mjs'
+import { CircuitJsonKicadProjectSoftware as Software } from './CircuitJsonKicadProjectSoftware.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 const DOWN = 'down'
@@ -10,11 +11,8 @@ const TOP_SIDES = new Set(['top', 'up', 'north'])
 const BOTTOM_SIDES = new Set(['bottom', 'down', 'south'])
 // Rounding must not decide which of two places lies higher.
 const SMALLEST_STEP = 0.001
-// Direction in the schematics of known software, as it names itself.
-const KNOWN_SOFTWARE = [
-    { name: /\btscircuit\b/iu, direction: UP },
-    { name: /^(?:kicad|altium designer)$/iu, direction: DOWN }
-]
+// Direction in the schematics of known software.
+const DIRECTIONS = { tscircuit: UP, kicad: DOWN, altium: DOWN }
 
 /**
  * Tells in which direction `y` counts in the schematic rows of a document.
@@ -35,9 +33,8 @@ export class CircuitJsonKicadProjectSchematicAxis {
      * @returns {'down' | 'up'}
      */
     static direction(elements) {
-        const software = Utils.softwareName(elements)
-        const known = KNOWN_SOFTWARE.find(({ name }) => name.test(software))
-        if (known) return known.direction
+        const known = DIRECTIONS[Software.known(elements)]
+        if (known) return known
 
         const balance = [
             ...CircuitJsonKicadProjectSchematicAxis.#symbolHints(elements),

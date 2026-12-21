@@ -99,6 +99,8 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
                 'min_thickness',
                 Utils.number(element.min_thickness ?? element.minThickness, 0.2)
             ],
+            // The filled area is the copper itself, without a line around it.
+            ['filled_areas_thickness', 'no'],
             ['fill', 'yes', ['island_removal_mode', 0]],
             ...[rings.outer, ...rings.inner].map((ring) => [
                 'polygon',

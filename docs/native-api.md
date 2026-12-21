@@ -140,8 +140,11 @@ rectangles are emitted as board graphics. Board outlines can come from
 or path geometry on `Edge.Cuts`. Copper pour and ground-plane rows emit KiCad
 zone outlines plus prefilled polygons, including inner rings from B-Rep-style
 shapes, while `pcb_keepout` rows emit KiCad keepout zones with track, via, pad,
-copper-pour, and footprint restrictions. Routed traces preserve via and
-through-pad layer transitions without duplicating colocated vias, and pad net
+copper-pour, and footprint restrictions. The software that a document names
+decides in which direction its boards count, see
+[Direction and unit](model-format.md#direction-and-unit). Routed traces preserve
+via and through-pad layer transitions without duplicating colocated vias, also
+when only one of two rows knows the net, and pad net
 names can resolve through PCB ports, source ports, and source-net connectivity
 keys. Footprint pad coordinates are converted through the owning component
 rotation so rotated footprints keep pad and artwork geometry aligned.

@@ -117,11 +117,34 @@ The KiCad exporter tells the two apart and turns only sheets over that count up:
    length do not count.
 3. A document without any of this counts down.
 
-This concerns the rows of schematics only. The board exporters read `y` as
-counting up, like the documents of tscircuit. The board rows of this toolkit and
-of `altium-toolkit` keep the direction of KiCad files and count it down, so
-their boards and footprints still come back turned over. A host that exports
-such a footprint has to turn `y` over first.
+Boards go by the name of the software alone, because nothing in their rows
+tells the direction. What the exporters read, seen from the top of the board:
+
+| Written by                      | `y`  | Angles                                                                    |
+| ------------------------------- | ---- | ------------------------------------------------------------------------- |
+| `kicad`                         | down | counter-clockwise; pads of bottom parts and texts on the bottom clockwise |
+| `Altium Designer`               | down | clockwise                                                                 |
+| tscircuit, other software, none | up   | counter-clockwise                                                         |
+
+Older rows of `Altium Designer` name the top for every surface pad. When no pad
+of such a document is on the bottom, the pads of a bottom part follow their part. A host that builds rows of its own must not name
+`kicad` or `Altium Designer` for them unless it keeps the frame of these files.
+
+### Pads of a board
+
+- A pad without a number has no `pcb_port`, no `source_port`, and empty
+  `port_hints`. The exporter writes no number for it either. A row
+  without `port_hints` takes the number or the names of its `source_port`, and a
+  running number only when it names no pin at all.
+- A pad without copper that opens the paste mask is a `pcb_solder_paste` and no
+  pad. One with a free outline states the box around it as `rect` and the
+  outline as `points`. Pads that open only the solder mask have no row.
+- `x` and `y` of a `pcb_plated_hole` are the place of the copper, and
+  `hole_offset_x` and `hole_offset_y` lead from there to the hole. The port
+  stands at the hole, which is the place of the pad in KiCad.
+- `source_layers` lists the KiCad layers of a pad that differ from the usual
+  ones, for example of a pad without paste.
+- `source_net_id` names the net of a pad to which no track leads.
 
 Coordinates of a KiCad sheet or symbol are millimeters. Other sources may count
 in another unit, for example `altium-toolkit` in steps of 10 mil. The option

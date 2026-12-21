@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPcbModelPlacement as Placement } from './CircuitJsonKicadProjectPcbModelPlacement.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadProjectMetadata.mjs'
 
@@ -147,13 +148,10 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
 
         return CircuitJsonKicadProjectPcbModelBuilder.#modelNode({
             path: modelPath,
-            offset: CircuitJsonKicadProjectPcbModelBuilder.#modelOffset(
+            ...CircuitJsonKicadProjectPcbModelBuilder.#placement(
                 context,
-                row.pcbComponent || {},
-                cadComponent
-            ),
-            rotate: CircuitJsonKicadProjectPcbModelBuilder.#modelRotation(
-                row.pcbComponent || {},
+                // Models lie in the footprint the same way in a library.
+                row.placedPcbComponent || row.pcbComponent || {},
                 cadComponent
             ),
             scale: CircuitJsonKicadProjectPcbModelBuilder.#modelScale(
@@ -329,34 +327,69 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
     }
 
     /**
-     * Resolves model offset relative to the footprint origin.
+     * Resolves how a model lies in its footprint. Rows of KiCad files state
+     * this themselves, in the way KiCad counts.
      * @param {object} context Export context.
      * @param {object} component PCB component row.
      * @param {object} cadComponent CAD component row.
+     * @returns {{ offset: { x: number, y: number, z: number }, rotate: { x: number, y: number, z: number } }}
+     */
+    static #placement(context, component, cadComponent) {
+        const Builder = CircuitJsonKicadProjectPcbModelBuilder
+        const center = Utils.point(component) || { x: 0, y: 0 }
+        const surface = Builder.#boardSurfaceZ(context, component)
+        const nothing = { x: 0, y: 0, z: 0 }
+        const footprint = {
+            ...center,
+            z: surface,
+            rotation: Utils.number(component.rotation, 0),
+            isBottom: Utils.side(component.layer || component.side) === 'bottom'
+        }
+        const statedOffset = Builder.#point3(cadComponent.model_offset)
+        const isStated = Boolean(statedOffset || cadComponent.model_rotation)
+        const placement = Placement.local(footprint, {
+            position: Builder.#point3(cadComponent.position) || {
+                ...center,
+                z: 0
+            },
+            origin:
+                Builder.#point3(
+                    cadComponent.model_origin_position ||
+                        cadComponent.modelOriginPosition
+                ) || nothing,
+            rotation: isStated
+                ? nothing
+                : Builder.#boardRotation(footprint, cadComponent.rotation)
+        })
+        if (!isStated) return placement
+        const offset = statedOffset || nothing
+        return {
+            offset: {
+                x: placement.offset.x + offset.x,
+                y: placement.offset.y + offset.y,
+                z: placement.offset.z + offset.z
+            },
+            rotate: Builder.#rotationObject(cadComponent.model_rotation)
+        }
+    }
+
+    /**
+     * Resolves the turn of a model on the board. Without a stated one the
+     * model follows its footprint.
+     * @param {{ rotation: number, isBottom: boolean }} footprint Footprint.
+     * @param {unknown} rotation Stated turn.
      * @returns {{ x: number, y: number, z: number }}
      */
-    static #modelOffset(context, component, cadComponent) {
-        const center = Utils.point(component) || { x: 0, y: 0 }
-        const position = CircuitJsonKicadProjectPcbModelBuilder.#point3(
-            cadComponent?.position
-        ) || { x: center.x, y: center.y, z: 0 }
-        const origin = CircuitJsonKicadProjectPcbModelBuilder.#point3(
-            cadComponent?.model_origin_position ||
-                cadComponent?.modelOriginPosition
-        ) || { x: 0, y: 0, z: 0 }
-
-        return {
-            x: Utils.round(position.x - center.x - origin.x),
-            y: Utils.round(position.y - center.y - origin.y),
-            z: Utils.round(
-                position.z -
-                    CircuitJsonKicadProjectPcbModelBuilder.#boardSurfaceZ(
-                        context,
-                        component
-                    ) -
-                    origin.z
-            )
-        }
+    static #boardRotation(footprint, rotation) {
+        return rotation === undefined || rotation === null
+            ? {
+                  x: footprint.isBottom ? 180 : 0,
+                  y: 0,
+                  z: footprint.isBottom
+                      ? -footprint.rotation
+                      : footprint.rotation
+              }
+            : CircuitJsonKicadProjectPcbModelBuilder.#rotationObject(rotation)
     }
 
     /**
@@ -373,45 +406,9 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
             0
         )
         if (!thickness) return 0
-        return CircuitJsonKicadProjectPcbModelBuilder.#side(
-            component.layer || component.side
-        ) === 'bottom'
+        return Utils.side(component.layer || component.side) === 'bottom'
             ? -thickness / 2
             : thickness / 2
-    }
-
-    /**
-     * Normalizes a top/bottom side value.
-     * @param {unknown} value Candidate side.
-     * @returns {'top' | 'bottom'}
-     */
-    static #side(value) {
-        const text = Utils.text(value).toLowerCase()
-        return text === 'bottom' ||
-            text === 'back' ||
-            text === 'b' ||
-            text === 'b.cu'
-            ? 'bottom'
-            : 'top'
-    }
-
-    /**
-     * Resolves model rotation relative to the footprint rotation.
-     * @param {object} component PCB component row.
-     * @param {object} cadComponent CAD component row.
-     * @returns {{ x: number, y: number, z: number }}
-     */
-    static #modelRotation(component, cadComponent) {
-        const rotation = CircuitJsonKicadProjectPcbModelBuilder.#rotationObject(
-            cadComponent?.rotation || cadComponent?.model_rotation
-        )
-        const footprintRotation = Utils.number(component?.rotation, 0)
-
-        return {
-            x: rotation.x,
-            y: rotation.y,
-            z: Utils.round(rotation.z - footprintRotation)
-        }
     }
 
     /**
@@ -421,7 +418,7 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
      */
     static #modelScale(cadComponent) {
         const objectScale = CircuitJsonKicadProjectPcbModelBuilder.#scaleObject(
-            cadComponent?.scale
+            cadComponent?.scale || cadComponent?.model_scale
         )
         if (objectScale) return objectScale
 

@@ -25,6 +25,9 @@ const graphicNodeNames = new Set([
 ])
 const textBoxNodeNames = new Set(['gr_text_box', 'fp_text_box'])
 
+// Size of KiCad texts, in millimeters, when a file states none.
+const DEFAULT_TEXT_SIZE = 1.524
+
 /**
  * Parses KiCad PCB graphics and routed copper primitives.
  */
@@ -249,15 +252,7 @@ function parseGraphicShape(node, index, context) {
         ]
     }
     if (node[0] === 'gr_arc' || node[0] === 'fp_arc') {
-        return [
-            {
-                ...base,
-                type: 'arc',
-                start: point(node, 'start', context),
-                mid: point(node, 'mid', context),
-                end: point(node, 'end', context)
-            }
-        ]
+        return [{ ...base, type: 'arc', ...arcPoints(node, context) }]
     }
     if (node[0] === 'gr_curve' || node[0] === 'fp_curve') {
         return [
@@ -668,7 +663,7 @@ function parseGeneratedItem(node, index, ownerId) {
 function parseTextLikeNode(node, context) {
     const font = child(child(node, 'effects'), 'font')
     const fontFace = textValue(child(font, 'face'))
-    const size = child(font, 'size') || ['size', 1, 1]
+    const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
     return {
         id: context.id,
@@ -686,8 +681,9 @@ function parseTextLikeNode(node, context) {
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        sizeX: numberValue(size[1], 1),
-        sizeY: numberValue(size[2], numberValue(size[1], 1)),
+        // KiCad states the height of its letters before their width.
+        sizeX: numberValue(size[2], numberValue(size[1], 1)),
+        sizeY: numberValue(size[1], 1),
         thickness: numberValue(child(font, 'thickness')?.[1], 0.12),
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
@@ -750,6 +746,41 @@ function point(node, name, context) {
         },
         context.transform
     )
+}
+
+/**
+ * Parses the three points of an arc. Files up to KiCad 5 state the center as
+ * the start, the first point as the end, and the angle between both ends.
+ * @param {Array} node Arc node.
+ * @param {{ transform: object }} context Parser context.
+ * @returns {{ start: object, mid: object, end: object }}
+ */
+function arcPoints(node, context) {
+    const angle = child(node, 'angle')
+    if (child(node, 'mid') || !angle) {
+        return {
+            start: point(node, 'start', context),
+            mid: point(node, 'mid', context),
+            end: point(node, 'end', context)
+        }
+    }
+    const center = child(node, 'start') || ['start', 0, 0]
+    const first = child(node, 'end') || ['end', 0, 0]
+    const x = numberValue(center[1], 0)
+    const y = numberValue(center[2], 0)
+    const turned = (degrees) =>
+        transformLocalPoint(
+            Geometry.transformPoint(
+                {
+                    x: numberValue(first[1], 0) - x,
+                    y: numberValue(first[2], 0) - y
+                },
+                { x, y, rotation: degrees }
+            ),
+            context.transform
+        )
+    const sweep = numberValue(angle[1], 0)
+    return { start: turned(0), mid: turned(sweep / 2), end: turned(sweep) }
 }
 
 /**

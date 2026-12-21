@@ -571,9 +571,15 @@ test('CircuitJsonKicadProjectExporter scopes CAD models to owning footprints', (
     )
 
     assert.match(u1Footprint, /\(model "\$\{KIPRJMOD\}\/models\/Sensor\.step"/)
-    assert.match(u1Footprint, /\(offset \(xyz 0\.75 -1\.75 0\.3\)\)/)
+    assert.match(
+        u1Footprint,
+        /\(offset \(xyz -1\.024735 -1\.936743 0\.406596\)\)/
+    )
     assert.match(u1Footprint, /\(scale \(xyz 0\.001 0\.001 0\.001\)\)/)
-    assert.match(u1Footprint, /\(rotate \(xyz 10 20 15\)\)/)
+    assert.match(
+        u1Footprint,
+        /\(rotate \(xyz -22\.24599 -1\.033002 -16\.970722\)\)/
+    )
     assert.doesNotMatch(u2Footprint, /Sensor\.step/)
 })
 
@@ -949,7 +955,7 @@ test('CircuitJsonKicadProjectExporter exports rich pad shapes for parse-back', (
     assert.match(pcbText, /\(pad "2" smd roundrect/)
     assert.match(pcbText, /\(roundrect_rratio 0\.2\)/)
     assert.match(pcbText, /\(pad "3" thru_hole oval/)
-    assert.match(pcbText, /\(drill oval 0\.7 1\.4 \(offset -0\.1 -0\.2\)\)/)
+    assert.match(pcbText, /\(drill oval 0\.7 1\.4 \(offset 0\.2 -0\.1\)\)/)
     assert.match(pcbText, /\(pad "" np_thru_hole circle/)
     assert.equal(parsed.footprints.length, 1)
     assert.equal(parsed.pads.length, 4)

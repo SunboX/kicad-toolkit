@@ -12,6 +12,7 @@ import { CircuitJsonPcbArtworkBuilder } from './CircuitJsonPcbArtworkBuilder.mjs
 import { CircuitJsonPcbCopperPourBuilder } from './CircuitJsonPcbCopperPourBuilder.mjs'
 import { CircuitJsonPcbCadComponentBuilder } from './CircuitJsonPcbCadComponentBuilder.mjs'
 import { CircuitJsonPcbLibraryBuilder } from './CircuitJsonPcbLibraryBuilder.mjs'
+import { CircuitJsonPcbPadBuilder } from './CircuitJsonPcbPadBuilder.mjs'
 import { CircuitJsonPcbTextBuilder } from './CircuitJsonPcbTextBuilder.mjs'
 import { CircuitJsonPcbTraceRouteBuilder } from './CircuitJsonPcbTraceRouteBuilder.mjs'
 import { CircuitJsonProjectMetadataBuilder } from './CircuitJsonProjectMetadataBuilder.mjs'
@@ -432,13 +433,17 @@ export class CircuitJsonModelAdapter {
         }
 
         for (const [padIndex, pad] of Primitives.array(pcb.pads).entries()) {
-            const portPlacement = CircuitJsonModelAdapter.#appendPcbPad(
+            const portPlacement = CircuitJsonPcbPadBuilder.append(
                 circuitJson,
                 idScope,
                 pad,
                 padIndex,
-                componentIds,
-                pcbComponentIds,
+                CircuitJsonModelAdapter.#padOwner(
+                    idScope,
+                    pad,
+                    componentIds,
+                    pcbComponentIds
+                ),
                 sourceNetIds
             )
             if (portPlacement) portPlacements.push(portPlacement)
@@ -522,7 +527,7 @@ export class CircuitJsonModelAdapter {
             width: Primitives.milNumber(widthMil, 0),
             height: Primitives.milNumber(heightMil, 0),
             thickness: Primitives.boardThickness(model),
-            num_layers: Primitives.number(model.summary?.layerCount, 2),
+            num_layers: CircuitJsonModelAdapter.#copperLayerCount(model),
             material: 'fr4',
             outline,
             shape: 'rect'
@@ -550,158 +555,45 @@ export class CircuitJsonModelAdapter {
     }
 
     /**
-     * Appends one PCB pad and related source port element.
-     * @param {object[]} circuitJson
-     * @param {string} idScope
-     * @param {Record<string, unknown>} pad
-     * @param {number} padIndex
-     * @param {Map<string, string>} componentIds
-     * @param {Map<string, string>} pcbComponentIds
-     * @param {Map<string, string>} sourceNetIds
-     * @returns {{ pcbPortId: string, sourcePortId: string, sourceNetId: string | undefined, center: object, layers: string[] }}
+     * Counts the copper layers of a board. The summary counts every layer of
+     * the document.
+     * @param {Record<string, unknown>} model Renderer model.
+     * @returns {number}
      */
-    static #appendPcbPad(
-        circuitJson,
-        idScope,
-        pad,
-        padIndex,
-        componentIds,
-        pcbComponentIds,
-        sourceNetIds
-    ) {
-        const sourceComponentId =
-            componentIds.get(String(pad.componentIndex)) ||
-            componentIds.get('0') ||
-            Primitives.id(idScope, ['source_component', 'unassigned'])
-        const sourcePortId = Primitives.sourcePortId(
-            idScope,
-            pad,
-            padIndex,
-            sourceComponentId
+    static #copperLayerCount(model) {
+        const copper = Primitives.array(model.pcb?.layers).filter(
+            (layer) => layer?.isCopper === true
         )
-        const pcbPortId = Primitives.id(idScope, ['pcb_port', sourcePortId])
-        const pcbComponentId =
-            [
-                pad.componentIndex,
-                pad.footprintId,
-                pad.footprintReference,
-                pad.designator
-            ]
-                .map((key) => pcbComponentIds.get(String(key ?? '')))
-                .find(Boolean) ||
-            Primitives.id(idScope, [
-                'pcb_component',
-                pad.componentIndex ?? 'unassigned'
-            ])
-        const isThroughHole = Primitives.isThroughHolePad(pad)
-        const center = isThroughHole
-            ? Primitives.milPoint(pad.x, pad.y)
-            : Primitives.smtPadCenter(pad)
-        const layer = Primitives.layerName(pad)
-        const layers = Primitives.layers(pad)
-        const rawPortHint = Primitives.string(
-            pad.name || pad.pinName || pad.pinNumber || pad.number,
-            String(padIndex + 1)
-        )
-        const portHint = Primitives.sourcePortName(rawPortHint)
-        const portHints = Primitives.sourcePortHints(portHint, rawPortHint)
-        const sourceNetId = Elements.sourceNetIdForPrimitive(
-            circuitJson,
-            idScope,
-            pad,
-            sourceNetIds
-        )
-        const sourcePort = {
-            type: 'source_port',
-            source_port_id: sourcePortId,
-            source_component_id: sourceComponentId,
-            name: portHint,
-            port_hints: portHints
-        }
-        const pinNumber = Primitives.pinNumber(rawPortHint)
-        if (pinNumber !== undefined) sourcePort.pin_number = pinNumber
+        return copper.length || Primitives.number(model.summary?.layerCount, 2)
+    }
 
-        circuitJson.push(sourcePort)
-        circuitJson.push({
-            type: 'pcb_port',
-            pcb_port_id: pcbPortId,
-            source_port_id: sourcePortId,
-            pcb_component_id: pcbComponentId,
-            x: center.x,
-            y: center.y,
-            layers
-        })
-
-        if (isThroughHole) {
-            Elements.appendPcbHole(circuitJson, idScope, pad, padIndex, {
-                center,
-                layers,
-                pcbComponentId,
-                pcbPortId,
-                portHint,
-                portHints
-            })
-            return {
-                pcbPortId,
-                sourcePortId,
-                sourceNetId,
-                center,
-                layers
-            }
-        }
-
-        const smtPad = {
-            type: 'pcb_smtpad',
-            pcb_smtpad_id: Primitives.id(idScope, ['pcb_smtpad', sourcePortId]),
-            pcb_component_id: pcbComponentId,
-            pcb_port_id: pcbPortId,
-            x: center.x,
-            y: center.y,
-            layer,
-            port_hints: portHints,
-            shape: Primitives.padShape(pad)
-        }
-        const geometry = Primitives.smtPadGeometry(pad)
-        const coveredWithSolderMask =
-            Primitives.smtPadCoveredWithSolderMask(pad)
-        const solderMaskMargin = Primitives.smtPadSolderMaskMargin(pad)
-
-        smtPad.shape = geometry.shape
-        if (coveredWithSolderMask !== undefined) {
-            smtPad.is_covered_with_solder_mask = coveredWithSolderMask
-        }
-        if (solderMaskMargin !== undefined) {
-            smtPad.soldermask_margin = solderMaskMargin
-        }
-        if (geometry.shape === 'polygon') {
-            smtPad.points = geometry.points
-        } else if (smtPad.shape === 'circle') {
-            smtPad.radius = Primitives.round(
-                Math.max(geometry.width, geometry.height) / 2
-            )
-        } else {
-            smtPad.width = geometry.width
-            smtPad.height = geometry.height
-            if (geometry.cornerRadius) {
-                smtPad.corner_radius = geometry.cornerRadius
-            }
-            if (smtPad.shape === 'pill') {
-                smtPad.radius = geometry.radius
-            }
-            if (geometry.rotation) {
-                smtPad.shape =
-                    smtPad.shape === 'pill' ? 'rotated_pill' : 'rotated_rect'
-                smtPad.ccw_rotation = geometry.rotation
-            }
-        }
-
-        circuitJson.push(smtPad)
+    /**
+     * Resolves the part that owns a pad.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @param {Map<string, string>} componentIds Source component lookup.
+     * @param {Map<string, string>} pcbComponentIds PCB component lookup.
+     * @returns {{ sourceComponentId: string, pcbComponentId: string }}
+     */
+    static #padOwner(idScope, pad, componentIds, pcbComponentIds) {
         return {
-            pcbPortId,
-            sourcePortId,
-            sourceNetId,
-            center,
-            layers
+            sourceComponentId:
+                componentIds.get(String(pad.componentIndex)) ||
+                componentIds.get('0') ||
+                Primitives.id(idScope, ['source_component', 'unassigned']),
+            pcbComponentId:
+                [
+                    pad.componentIndex,
+                    pad.footprintId,
+                    pad.footprintReference,
+                    pad.designator
+                ]
+                    .map((key) => pcbComponentIds.get(String(key ?? '')))
+                    .find(Boolean) ||
+                Primitives.id(idScope, [
+                    'pcb_component',
+                    pad.componentIndex ?? 'unassigned'
+                ])
         }
     }
 

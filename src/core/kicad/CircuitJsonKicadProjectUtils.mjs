@@ -80,6 +80,33 @@ export class CircuitJsonKicadProjectUtils {
     }
 
     /**
+     * Reads the points of an element from its common list fields.
+     * @param {object} element Candidate element.
+     * @param {string[]} [fields] Names of the list fields, best one first.
+     * @returns {{ x: number, y: number }[]}
+     */
+    static points(element, fields = ['points', 'outline', 'vertices']) {
+        const field = fields.find((name) => Array.isArray(element?.[name]))
+        return (field ? element[field] : [])
+            .map((point) => CircuitJsonKicadProjectUtils.point(point))
+            .filter(Boolean)
+    }
+
+    /**
+     * Resolves the side of the board that a layer value names.
+     * @param {unknown} value Layer, layer object, or side.
+     * @returns {'top' | 'bottom'}
+     */
+    static side(value) {
+        const name = value && typeof value === 'object' ? value.name : value
+        return /^(?:bottom|back|b$|b\.)/iu.test(
+            CircuitJsonKicadProjectUtils.text(name).trim()
+        )
+            ? 'bottom'
+            : 'top'
+    }
+
+    /**
      * Resolves board bounds.
      * @param {object | null} board Board element.
      * @returns {{ minX: number, minY: number, maxX: number, maxY: number } | null}

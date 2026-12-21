@@ -252,7 +252,9 @@ KiCad pad shapes such as `rect`, `circle`, `oval`, `trapezoid`, `roundrect`,
 and `custom`; unknown names remain preserved on the raw pad fields and map to a
 deterministic fallback shape hint. Parser helpers expose geometry-aware pad
 bound points for rectangular, circular, and oval pads so rotated pads contribute
-accurate lower-level footprint and board extents. Drill offsets are preserved
+accurate lower-level footprint and board extents. `rotation` is the angle of a
+pad relative to its part, and `shapeRotation` the clockwise angle with which its
+shape stands on the board. Drill offsets are preserved
 on raw pads and applied by the SVG drill renderer. Custom pad primitives can
 include line, circle, polygon, arc, and cubic curve geometry.
 Circuit JSON SMT pad projections map `roundrect` pads to rectangular pad

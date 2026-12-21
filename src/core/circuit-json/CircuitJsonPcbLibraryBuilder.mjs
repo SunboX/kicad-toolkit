@@ -5,6 +5,7 @@
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonPcbArtworkBuilder } from './CircuitJsonPcbArtworkBuilder.mjs'
+import { CircuitJsonPcbPadBuilder } from './CircuitJsonPcbPadBuilder.mjs'
 import { CircuitJsonPcbTextBuilder } from './CircuitJsonPcbTextBuilder.mjs'
 import { CircuitJsonSourceComponentFtype } from './CircuitJsonSourceComponentFtype.mjs'
 import { CircuitJsonSourceComponentMetadata } from './CircuitJsonSourceComponentMetadata.mjs'
@@ -115,13 +116,12 @@ export class CircuitJsonPcbLibraryBuilder {
         for (const [padIndex, pad] of Primitives.array(
             footprint.pads || rawFootprint.pads
         ).entries()) {
-            CircuitJsonPcbLibraryBuilder.#appendPad(
+            CircuitJsonPcbPadBuilder.append(
                 circuitJson,
                 idScope,
                 CircuitJsonPcbLibraryBuilder.#pad(pad, componentIndex),
                 padIndex,
-                sourceComponentId,
-                pcbComponentId,
+                { sourceComponentId, pcbComponentId },
                 sourceNetIds
             )
         }
@@ -174,148 +174,6 @@ export class CircuitJsonPcbLibraryBuilder {
                 rawFootprint.bounds?.height
             )
         })
-    }
-
-    /**
-     * Appends one footprint pad and its port/hole projection.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, unknown>} pad Normalized pad row.
-     * @param {number} padIndex Pad index.
-     * @param {string} sourceComponentId Source component id.
-     * @param {string} pcbComponentId PCB component id.
-     * @param {Map<string, string>} sourceNetIds Source net lookup.
-     * @returns {void}
-     */
-    static #appendPad(
-        circuitJson,
-        idScope,
-        pad,
-        padIndex,
-        sourceComponentId,
-        pcbComponentId,
-        sourceNetIds
-    ) {
-        const rawPortHint = Primitives.string(
-            pad.name || pad.pinName || pad.pinNumber || pad.number,
-            String(padIndex + 1)
-        )
-        const portHint = Primitives.sourcePortName(rawPortHint)
-        const portHints = Primitives.sourcePortHints(portHint, rawPortHint)
-        const sourcePortId = Primitives.sourcePortId(
-            idScope,
-            pad,
-            padIndex,
-            sourceComponentId
-        )
-        const pcbPortId = Primitives.id(idScope, ['pcb_port', sourcePortId])
-        const center = Primitives.milPoint(pad.x, pad.y)
-        const layers = Primitives.layers(pad)
-        const sourcePort = {
-            type: 'source_port',
-            source_port_id: sourcePortId,
-            source_component_id: sourceComponentId,
-            name: portHint,
-            port_hints: portHints
-        }
-        const pinNumber = Primitives.pinNumber(rawPortHint)
-
-        Elements.sourceNetIdForPrimitive(
-            circuitJson,
-            idScope,
-            pad,
-            sourceNetIds
-        )
-        if (pinNumber !== undefined) sourcePort.pin_number = pinNumber
-        circuitJson.push(sourcePort)
-        circuitJson.push({
-            type: 'pcb_port',
-            pcb_port_id: pcbPortId,
-            source_port_id: sourcePortId,
-            pcb_component_id: pcbComponentId,
-            x: center.x,
-            y: center.y,
-            layers
-        })
-
-        if (Primitives.isThroughHolePad(pad)) {
-            Elements.appendPcbHole(circuitJson, idScope, pad, padIndex, {
-                center,
-                layers,
-                pcbComponentId,
-                pcbPortId,
-                portHint,
-                portHints
-            })
-            return
-        }
-
-        CircuitJsonPcbLibraryBuilder.#appendSmtPad(
-            circuitJson,
-            idScope,
-            pad,
-            sourcePortId,
-            pcbComponentId,
-            pcbPortId,
-            portHints
-        )
-    }
-
-    /**
-     * Appends one SMT pad projection.
-     * @param {object[]} circuitJson Circuit JSON element sink.
-     * @param {string} idScope Deterministic id scope.
-     * @param {Record<string, unknown>} pad Normalized pad row.
-     * @param {string} sourcePortId Source port id.
-     * @param {string} pcbComponentId PCB component id.
-     * @param {string} pcbPortId PCB port id.
-     * @param {string[]} portHints Port hints.
-     * @returns {void}
-     */
-    static #appendSmtPad(
-        circuitJson,
-        idScope,
-        pad,
-        sourcePortId,
-        pcbComponentId,
-        pcbPortId,
-        portHints
-    ) {
-        const center = Primitives.milPoint(pad.x, pad.y)
-        const smtPad = {
-            type: 'pcb_smtpad',
-            pcb_smtpad_id: Primitives.id(idScope, ['pcb_smtpad', sourcePortId]),
-            pcb_component_id: pcbComponentId,
-            pcb_port_id: pcbPortId,
-            x: center.x,
-            y: center.y,
-            layer: Primitives.layerName(pad),
-            port_hints: portHints,
-            shape: Primitives.padShape(pad)
-        }
-        const geometry = Primitives.smtPadGeometry(pad)
-
-        smtPad.shape = geometry.shape
-        if (geometry.shape === 'polygon') {
-            smtPad.points = geometry.points
-        } else if (smtPad.shape === 'circle') {
-            smtPad.radius = Primitives.round(
-                Math.max(geometry.width, geometry.height) / 2
-            )
-        } else {
-            smtPad.width = geometry.width
-            smtPad.height = geometry.height
-            if (geometry.cornerRadius)
-                smtPad.corner_radius = geometry.cornerRadius
-            if (smtPad.shape === 'pill') smtPad.radius = geometry.radius
-            if (geometry.rotation) {
-                smtPad.shape =
-                    smtPad.shape === 'pill' ? 'rotated_pill' : 'rotated_rect'
-                smtPad.ccw_rotation = geometry.rotation
-            }
-        }
-
-        circuitJson.push(smtPad)
     }
 
     /**

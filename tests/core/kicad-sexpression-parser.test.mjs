@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SExpressionParser } from '../../src/core/kicad/SExpressionParser.mjs'
 import { SExpressionSchema } from '../../src/core/kicad/SExpressionSchema.mjs'
+import { SExpressionSerializer } from '../../src/core/kicad/SExpressionSerializer.mjs'
 import { SExpressionTree } from '../../src/core/kicad/SExpressionTree.mjs'
 
 test('SExpressionParser parses KiCad atoms, strings, comments, and nested lists', () => {
@@ -265,4 +266,16 @@ test('SExpressionSchema maps common node fields and reports unknown children', (
             }
         ]
     )
+})
+
+test('documents have a line for every entry of a long node', () => {
+    const points = Array.from({ length: 500 }, (_, index) => ['xy', index, -1])
+    const root = ['root', ['at', 1, 2], ['poly', ['pts', ...points]]]
+    const text = SExpressionSerializer.serializeDocument(root)
+    const lines = text.trimEnd().split('\n')
+
+    assert.equal(lines[0], '(root (at 1 2) (poly (pts')
+    assert.equal(lines.length, points.length + 1)
+    assert.deepEqual(SExpressionParser.parse(text), root)
+    assert.equal(SExpressionSerializer.serialize(root).includes('\n'), false)
 })

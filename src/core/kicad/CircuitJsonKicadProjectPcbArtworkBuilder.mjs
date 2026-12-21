@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
+import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
+import { CircuitJsonKicadProjectPcbRowTransform as RowTransform } from './CircuitJsonKicadProjectPcbRowTransform.mjs'
+import { CircuitJsonKicadProjectPcbShapeBuilder as ShapeBuilder } from './CircuitJsonKicadProjectPcbShapeBuilder.mjs'
+import { CircuitJsonKicadProjectPcbTextBuilder as TextBuilder } from './CircuitJsonKicadProjectPcbTextBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 const ARTWORK_TYPES = new Set([
@@ -24,7 +29,8 @@ const ARTWORK_TYPES = new Set([
     'pcb_courtyard_line',
     'pcb_courtyard_circle',
     'pcb_courtyard_rect',
-    'pcb_courtyard_outline'
+    'pcb_courtyard_outline',
+    'pcb_courtyard_polygon'
 ])
 
 /**
@@ -39,40 +45,91 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
      */
     static nodes(context, row) {
         const component = row.pcbComponent || {}
-        const componentId = Utils.text(component.pcb_component_id)
-        if (!componentId) return []
+        const fieldTexts = CircuitJsonKicadProjectPcbArtworkBuilder.fieldTexts(
+            context,
+            row
+        )
+        const isFieldText = new Set(Object.values(fieldTexts))
 
-        return context.elements.flatMap((element, index) => {
-            if (!ARTWORK_TYPES.has(element?.type)) return []
-            if (
-                Utils.text(element.pcb_component_id) !== componentId &&
-                Utils.text(element.source_component_id) !== row.sourceId
-            ) {
-                return []
-            }
-            return CircuitJsonKicadProjectPcbArtworkBuilder.#elementNodes(
-                component,
-                row,
-                element,
-                index
+        return PcbRows.owned(context, row).flatMap(({ element, index }) =>
+            ARTWORK_TYPES.has(element.type) && !isFieldText.has(element)
+                ? CircuitJsonKicadProjectPcbArtworkBuilder.#elementNodes(
+                      component,
+                      element,
+                      index
+                  )
+                : []
+        )
+    }
+
+    /**
+     * Finds the texts that show the reference and the value of a part. KiCad
+     * keeps both as fields, which exist once, so any further text with the
+     * same words stays a text of its own.
+     * @param {object} context Export context.
+     * @param {object} row Component row.
+     * @returns {{ reference?: object, value?: object }}
+     */
+    static fieldTexts(context, row) {
+        const texts = PcbRows.owned(context, row)
+            .map(({ element }) => element)
+            .filter(
+                (element) =>
+                    ARTWORK_TYPES.has(element.type) &&
+                    element.type.endsWith('_text') &&
+                    TextBuilder.footprintPlace(row.pcbComponent || {}, element)
             )
-        })
+        const statesKind = texts.some((element) => element.source_text_kind)
+        const find = (kind, words) =>
+            texts.find((element) =>
+                statesKind
+                    ? Utils.text(element.source_text_kind).toLowerCase() ===
+                      kind
+                    : words.has(TextBuilder.value(element))
+            )
+        const reference = find(
+            'reference',
+            new Set(
+                [
+                    row.sourceComponent?.name,
+                    row.sourceComponent?.reference,
+                    row.referenceDesignator,
+                    row.reference
+                ].filter(Boolean)
+            )
+        )
+        const value = find('value', new Set([row.value].filter(Boolean)))
+        return {
+            ...(reference ? { reference } : {}),
+            ...(value && value !== reference ? { value } : {})
+        }
+    }
+
+    /**
+     * Resolves the KiCad layer of a text.
+     * @param {object} component PCB component row.
+     * @param {object} element Text element.
+     * @returns {string}
+     */
+    static layer(component, element) {
+        return CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
+            component,
+            element
+        )
     }
 
     /**
      * Builds KiCad nodes for one artwork element.
      * @param {object} component PCB component row.
-     * @param {object} row Component row.
      * @param {object} element Artwork element.
      * @param {number} index Fallback index.
      * @returns {Array[]}
      */
-    static #elementNodes(component, row, element, index) {
+    static #elementNodes(component, element, index) {
         if (element.type.endsWith('_text')) {
             return [
                 CircuitJsonKicadProjectPcbArtworkBuilder.#textNode(
                     component,
-                    row,
                     element,
                     index
                 )
@@ -96,21 +153,50 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                 )
             ].filter(Boolean)
         }
-        if (element.type.endsWith('_outline')) {
-            return [
-                CircuitJsonKicadProjectPcbArtworkBuilder.#polyNode(
-                    component,
-                    element,
-                    index
-                )
-            ].filter(Boolean)
-        }
         if (element.type === 'pcb_courtyard') {
             return CircuitJsonKicadProjectPcbArtworkBuilder.#genericShapeNodes(
                 component,
                 element,
                 index
             )
+        }
+        const shape = ShapeBuilder.node(element, {
+            prefix: 'fp',
+            place: (point) => PcbRows.localPoint(component, point),
+            tail: [
+                CircuitJsonKicadProjectPcbArtworkBuilder.#strokeNode(element),
+                [
+                    'layer',
+                    CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
+                        component,
+                        element
+                    )
+                ],
+                [
+                    'uuid',
+                    Utils.uuid(
+                        'art:shape:' +
+                            CircuitJsonKicadProjectPcbArtworkBuilder.#elementId(
+                                element,
+                                index
+                            )
+                    )
+                ]
+            ]
+        })
+        if (shape) return [shape]
+        if (
+            /_(?:outline|polygon)$/u.test(element.type) &&
+            CircuitJsonKicadProjectPcbArtworkBuilder.#points(element).length >=
+                3
+        ) {
+            return [
+                CircuitJsonKicadProjectPcbArtworkBuilder.#polyNode(
+                    component,
+                    element,
+                    index
+                )
+            ]
         }
         return CircuitJsonKicadProjectPcbArtworkBuilder.#lineNodes(
             component,
@@ -173,37 +259,21 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
     /**
      * Builds one footprint text node.
      * @param {object} component PCB component row.
-     * @param {object} row Component row.
      * @param {object} element Text element.
      * @param {number} index Fallback index.
      * @returns {Array | null}
      */
-    static #textNode(component, row, element, index) {
-        const point = Utils.point(
-            element.anchor_position || element.position || element
-        )
-        if (!point) return null
-        const text = Utils.text(element.text || element.value)
-        if (!text) return null
-        const at = CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-            component,
-            point
-        )
-        const size = Utils.number(
-            element.font_size || element.fontSize || element.size,
-            1
-        )
+    static #textNode(component, element, index) {
+        const at = TextBuilder.footprintPlace(component, element)
+        const text = TextBuilder.value(element)
+        if (!at || !text) return null
 
         return [
             'fp_text',
-            CircuitJsonKicadProjectPcbArtworkBuilder.#textKind(row, text),
+            'user',
             text,
-            [
-                'at',
-                at.x,
-                at.y,
-                Utils.number(element.rotation ?? element.ccw_rotation, 0)
-            ],
+            ['at', at.x, at.y, at.rotation],
+            ...(TextBuilder.isUnlocked(element) ? [['unlocked', 'yes']] : []),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
@@ -221,39 +291,93 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                         )
                 )
             ],
+            TextBuilder.effectsNode(element)
+        ]
+    }
+
+    /**
+     * Builds one footprint rectangle node. A rectangle that does not follow
+     * the axes of its footprint is drawn by its corners.
+     * @param {object} component PCB component row.
+     * @param {object} element Rectangle element.
+     * @param {number} index Fallback index.
+     * @returns {Array | null}
+     */
+    static #rectNode(component, element, index) {
+        const center = Utils.point(element.center || element)
+        if (!center) return null
+        const corners = CircuitJsonKicadProjectPcbArtworkBuilder.#rectCorners(
+            element,
+            center
+        ).map((point) => PcbRows.localPoint(component, point))
+        const [first, second, opposite] = corners
+        const isUpright = isSame(first.x, second.x) || isSame(first.y, second.y)
+
+        return [
+            ...(isUpright
+                ? [
+                      'fp_rect',
+                      [
+                          'start',
+                          Math.min(first.x, opposite.x),
+                          Math.min(first.y, opposite.y)
+                      ],
+                      [
+                          'end',
+                          Math.max(first.x, opposite.x),
+                          Math.max(first.y, opposite.y)
+                      ]
+                  ]
+                : [
+                      'fp_poly',
+                      [
+                          'pts',
+                          ...corners.map((point) => ['xy', point.x, point.y])
+                      ]
+                  ]),
+            CircuitJsonKicadProjectPcbArtworkBuilder.#strokeNode(element),
+            ShapeBuilder.fillNode(element),
             [
-                'effects',
-                [
-                    'font',
-                    ['size', size, size],
-                    [
-                        'thickness',
-                        Utils.number(
-                            element.thickness || element.stroke_width,
-                            0.15
+                'layer',
+                CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
+                    component,
+                    element
+                )
+            ],
+            [
+                'uuid',
+                Utils.uuid(
+                    'art:rect:' +
+                        CircuitJsonKicadProjectPcbArtworkBuilder.#elementId(
+                            element,
+                            index
                         )
-                    ]
-                ]
+                )
             ]
         ]
     }
 
     /**
-     * Resolves the footprint text kind.
-     * @param {object} row Component row.
-     * @param {string} text Text value.
-     * @returns {string}
+     * Resolves the corners of a rectangle on the board.
+     * @param {object} element Rectangle element.
+     * @param {{ x: number, y: number }} center Rectangle center.
+     * @returns {{ x: number, y: number }[]}
      */
-    static #textKind(row, text) {
-        const referenceTexts = new Set([
-            Utils.text(row.sourceComponent?.name),
-            Utils.text(row.sourceComponent?.reference),
-            Utils.text(row.referenceDesignator),
-            Utils.text(row.reference)
-        ])
-        if (referenceTexts.has(text)) return 'reference'
-        if (text === Utils.text(row.value)) return 'value'
-        return 'user'
+    static #rectCorners(element, center) {
+        const x = Utils.number(element.width, 1) / 2
+        const y = Utils.number(element.height, 1) / 2
+        const turn = new RowTransform({
+            turn: Utils.number(element.ccw_rotation ?? element.rotation, 0)
+        })
+        return [
+            [-x, -y],
+            [x, -y],
+            [x, y],
+            [-x, y]
+        ].map((corner) => {
+            const vector = turn.vector(...corner)
+            return { x: center.x + vector.x, y: center.y + vector.y }
+        })
     }
 
     /**
@@ -294,14 +418,8 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
      * @returns {Array}
      */
     static #lineNode(component, element, start, end, index, pointIndex) {
-        const localStart = CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-            component,
-            start
-        )
-        const localEnd = CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-            component,
-            end
-        )
+        const localStart = PcbRows.localPoint(component, start)
+        const localEnd = PcbRows.localPoint(component, end)
 
         return [
             'fp_line',
@@ -344,18 +462,14 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
             element.radius,
             Utils.number(element.diameter, 1) / 2
         )
-        const localCenter =
-            CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-                component,
-                center
-            )
+        const localCenter = PcbRows.localPoint(component, center)
 
         return [
             'fp_circle',
             ['center', localCenter.x, localCenter.y],
             ['end', Utils.round(localCenter.x + radius), localCenter.y],
             CircuitJsonKicadProjectPcbArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
+            ShapeBuilder.fillNode(element),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
@@ -367,57 +481,6 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                 'uuid',
                 Utils.uuid(
                     'art:circle:' +
-                        CircuitJsonKicadProjectPcbArtworkBuilder.#elementId(
-                            element,
-                            index
-                        )
-                )
-            ]
-        ]
-    }
-
-    /**
-     * Builds one footprint rectangle node.
-     * @param {object} component PCB component row.
-     * @param {object} element Rectangle element.
-     * @param {number} index Fallback index.
-     * @returns {Array | null}
-     */
-    static #rectNode(component, element, index) {
-        const center = Utils.point(element.center || element)
-        if (!center) return null
-        const width = Utils.number(element.width, 1)
-        const height = Utils.number(element.height, 1)
-        const point = CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-            component,
-            center
-        )
-
-        return [
-            'fp_rect',
-            [
-                'start',
-                Utils.round(point.x - width / 2),
-                Utils.round(point.y - height / 2)
-            ],
-            [
-                'end',
-                Utils.round(point.x + width / 2),
-                Utils.round(point.y + height / 2)
-            ],
-            CircuitJsonKicadProjectPcbArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
-            [
-                'layer',
-                CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
-                    component,
-                    element
-                )
-            ],
-            [
-                'uuid',
-                Utils.uuid(
-                    'art:rect:' +
                         CircuitJsonKicadProjectPcbArtworkBuilder.#elementId(
                             element,
                             index
@@ -443,16 +506,12 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
             [
                 'pts',
                 ...points.map((point) => {
-                    const localPoint =
-                        CircuitJsonKicadProjectPcbArtworkBuilder.#localPoint(
-                            component,
-                            point
-                        )
+                    const localPoint = PcbRows.localPoint(component, point)
                     return ['xy', localPoint.x, localPoint.y]
                 })
             ],
             CircuitJsonKicadProjectPcbArtworkBuilder.#strokeNode(element),
-            ['fill', 'none'],
+            ShapeBuilder.fillNode(element),
             [
                 'layer',
                 CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
@@ -534,56 +593,23 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
     }
 
     /**
-     * Converts a board point to footprint-local coordinates.
-     * @param {object} component PCB component row.
-     * @param {{ x: number, y: number }} point Board point.
-     * @returns {{ x: number, y: number }}
-     */
-    static #localPoint(component, point) {
-        const center = Utils.point(component.center) || { x: 0, y: 0 }
-        const dx = point.x - center.x
-        const dy = point.y - center.y
-        const radians = (-Utils.number(component.rotation, 0) * Math.PI) / 180
-        const cos = Math.cos(radians)
-        const sin = Math.sin(radians)
-        return {
-            x: Utils.round(dx * cos - dy * sin),
-            y: Utils.round(-(dx * sin + dy * cos))
-        }
-    }
-
-    /**
      * Resolves a KiCad footprint layer for an artwork element.
      * @param {object} component PCB component row.
      * @param {object} element Artwork element.
      * @returns {string}
      */
     static #layer(component, element) {
+        const stated = Layers.stated(element)
+        if (stated) return stated
         const side =
-            CircuitJsonKicadProjectPcbArtworkBuilder.#side(
-                element.layer || element.side || component.layer
-            ) === 'bottom'
+            Utils.side(element.layer || element.side || component.layer) ===
+            'bottom'
                 ? 'B'
                 : 'F'
         const type = Utils.text(element.type).toLowerCase()
         if (type.includes('courtyard')) return side + '.CrtYd'
         if (type.includes('silkscreen')) return side + '.SilkS'
         return side + '.Fab'
-    }
-
-    /**
-     * Normalizes a top/bottom side value.
-     * @param {unknown} value Candidate side.
-     * @returns {'top' | 'bottom'}
-     */
-    static #side(value) {
-        const text = Utils.text(value).toLowerCase()
-        return text === 'bottom' ||
-            text === 'back' ||
-            text === 'b' ||
-            text === 'b.cu'
-            ? 'bottom'
-            : 'top'
     }
 
     /**
@@ -621,4 +647,14 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
             ) || element.type + '_' + (index + 1)
         )
     }
+}
+
+/**
+ * Returns whether two coordinates name the same line.
+ * @param {number} left First coordinate.
+ * @param {number} right Second coordinate.
+ * @returns {boolean}
+ */
+function isSame(left, right) {
+    return Math.abs(left - right) < 0.0001
 }

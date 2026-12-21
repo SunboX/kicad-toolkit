@@ -142,6 +142,8 @@ export class CircuitJsonPcbArtworkBuilder {
         const side = CircuitJsonPcbArtworkBuilder.#side(element.layer)
         delete element.pcb_courtyard_id
         element.layer = side
+        // The width of a rectangle row is the width of the rectangle.
+        element.stroke_width = Number(element.width) || 0
 
         if (element.shape === 'circle') {
             element.type = 'pcb_courtyard_circle'

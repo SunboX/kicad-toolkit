@@ -866,6 +866,7 @@ export class CircuitJsonKicadProjectMetadata {
             Utils.text(property.value),
             ['at', at.x, at.y, at.rotation]
         ]
+        if (property.unlocked === true) node.push(['unlocked', 'yes'])
         if (layer) node.push(['layer', layer])
         node.push(CircuitJsonKicadProjectMetadata.#effectsNode(property))
         return node

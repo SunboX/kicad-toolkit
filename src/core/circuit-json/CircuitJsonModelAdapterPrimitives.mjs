@@ -171,6 +171,18 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
+     * Converts a millimeter value to mils.
+     * @param {unknown} value Length in millimeters.
+     * @returns {number}
+     */
+    static milLength(value) {
+        return (
+            (CircuitJsonModelAdapterPrimitives.number(value, 0) || 0) *
+            MILS_PER_MM
+        )
+    }
+
+    /**
      * Returns an unscaled point.
      * @param {unknown} x
      * @param {unknown} y
@@ -567,41 +579,41 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
-     * Returns an SMT pad center with its rotated active-face offset applied.
+     * Resolves the place of the copper of a surface pad.
      * @param {Record<string, unknown>} pad Renderer-model pad.
      * @returns {{ x: number, y: number }}
      */
     static smtPadCenter(pad) {
-        const center = CircuitJsonModelAdapterPrimitives.milPoint(pad.x, pad.y)
-        const layer = CircuitJsonModelAdapterPrimitives.layerName(pad)
-        const offsetMil = CircuitJsonModelAdapterPadFace.offset(pad, layer)
-        const offsetX = CircuitJsonModelAdapterPrimitives.milNumber(
-            offsetMil.x,
-            0
+        const Primitives = CircuitJsonModelAdapterPrimitives
+        const center = Primitives.milPoint(pad.x, pad.y)
+        const offset = CircuitJsonModelAdapterPadFace.offset(
+            pad,
+            Primitives.layerName(pad)
         )
-        const offsetY = CircuitJsonModelAdapterPrimitives.milNumber(
-            offsetMil.y,
-            0
+        const face = CircuitJsonModelAdapterPadFace.turned(pad, {
+            x: Primitives.milNumber(offset.x, 0),
+            y: Primitives.milNumber(offset.y, 0)
+        })
+        const drill = Primitives.drillOffset(pad)
+        return Primitives.point(
+            center.x + face.x + drill.x,
+            center.y + face.y + drill.y
         )
-        const rotation =
-            (CircuitJsonModelAdapterPrimitives.normalizedRotation(
-                pad.rotation ?? pad.holeRotation ?? 0
-            ) *
-                Math.PI) /
-            180
+    }
 
-        return {
-            x: CircuitJsonModelAdapterPrimitives.round(
-                center.x +
-                    offsetX * Math.cos(rotation) -
-                    offsetY * Math.sin(rotation)
-            ),
-            y: CircuitJsonModelAdapterPrimitives.round(
-                center.y +
-                    offsetX * Math.sin(rotation) +
-                    offsetY * Math.cos(rotation)
-            )
-        }
+    /**
+     * Resolves how far the copper of a pad lies beside the place of the pad.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @returns {{ x: number, y: number }} Distance on the board in millimeters.
+     */
+    static drillOffset(pad) {
+        const Primitives = CircuitJsonModelAdapterPrimitives
+        const offset = pad.drillOffset || pad.kicadPad?.drillOffset
+        const vector = CircuitJsonModelAdapterPadFace.turned(pad, {
+            x: Primitives.number(offset?.x, 0) || 0,
+            y: Primitives.number(offset?.y, 0) || 0
+        })
+        return Primitives.point(vector.x, vector.y)
     }
 
     /**
@@ -908,34 +920,19 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
-     * Projects one custom primitive point from pad-local coordinates.
+     * Converts one point of a pad into board coordinates.
      * @param {Record<string, unknown>} pad Renderer-model pad.
-     * @param {Record<string, unknown>} point Local primitive point.
+     * @param {Record<string, unknown>} point Point in the frame of the pad.
      * @returns {{ x: number, y: number }}
      */
     static #padLocalPoint(pad, point) {
-        const center = CircuitJsonModelAdapterPrimitives.smtPadCenter(pad)
-        const localX = CircuitJsonModelAdapterPrimitives.number(point.x, 0) || 0
-        const localY = CircuitJsonModelAdapterPrimitives.number(point.y, 0) || 0
-        const rotation =
-            (CircuitJsonModelAdapterPrimitives.normalizedRotation(
-                pad.rotation
-            ) *
-                Math.PI) /
-            180
-
-        return {
-            x: CircuitJsonModelAdapterPrimitives.round(
-                center.x +
-                    localX * Math.cos(rotation) -
-                    localY * Math.sin(rotation)
-            ),
-            y: CircuitJsonModelAdapterPrimitives.round(
-                center.y +
-                    localX * Math.sin(rotation) +
-                    localY * Math.cos(rotation)
-            )
-        }
+        const Primitives = CircuitJsonModelAdapterPrimitives
+        const center = Primitives.smtPadCenter(pad)
+        const vector = CircuitJsonModelAdapterPadFace.turned(pad, {
+            x: Primitives.number(point.x, 0) || 0,
+            y: Primitives.number(point.y, 0) || 0
+        })
+        return Primitives.point(center.x + vector.x, center.y + vector.y)
     }
 
     /**

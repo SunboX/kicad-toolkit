@@ -83,7 +83,7 @@ test('CircuitJsonKicadProjectExporter rotates footprint pad positions into footp
     assert.doesNotMatch(pcbText, /\(pad "1" smd rect \(at 1 0 0\)/)
 })
 
-test('CircuitJsonKicadProjectExporter rotates drill offsets with footprint rotation', () => {
+test('CircuitJsonKicadProjectExporter states drill offsets in the frame of the pad', () => {
     const result = CircuitJsonKicadProjectExporter.export(
         [
             {
@@ -121,9 +121,8 @@ test('CircuitJsonKicadProjectExporter rotates drill offsets with footprint rotat
 
     assert.match(
         pcbText,
-        /\(pad "1" thru_hole circle[\s\S]*?\(drill 0\.8 \(offset 0 -0\.2\)\)/
+        /\(pad "1" thru_hole circle \(at 0 0\.2 0\)[\s\S]*?\(drill 0\.8 \(offset -0\.2 0\)\)/
     )
-    assert.doesNotMatch(pcbText, /\(drill 0\.8 \(offset -0\.2 0\)\)/)
 })
 
 test('CircuitJsonKicadProjectExporter emits type-aware default component metadata', () => {

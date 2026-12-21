@@ -610,7 +610,9 @@ test('CircuitJsonKicadProjectExporter emits component-owned footprint artwork', 
         findEntry(result, 'kicad/Artwork_Footprint.kicad_pcb')
     )
 
-    assert.match(footprintText, /\(fp_text reference "U1"/)
+    assert.match(footprintText, /\(property "Reference" "U" \(at 0 2 0\)/)
+    assert.match(pcbText, /\(property "Reference" "U1" \(at 0 2 0\)/)
+    assert.doesNotMatch(pcbText, /\(fp_text user "U1"/)
     assert.match(footprintText, /\(fp_text user "LOCK"/)
     assert.equal(countMatches(footprintText, /\(fp_line /gu), 2)
     assert.match(footprintText, /\(fp_circle .*?\(layer "F\.SilkS"\)/)

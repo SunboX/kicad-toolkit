@@ -304,7 +304,7 @@ test('KicadPcbParser applies KiCad bottom-footprint transforms and text alignmen
     assert.deepEqual(roundedPoint(referenceText), {
         x: 21.866,
         y: 21.232,
-        rotation: 345
+        rotation: 315
     })
 
     const valueText = board.texts.find((text) => text.value === 'BOTTOM_VALUE')
@@ -314,7 +314,7 @@ test('KicadPcbParser applies KiCad bottom-footprint transforms and text alignmen
     assert.deepEqual(roundedPoint(valueText), {
         x: 18.768,
         y: 21.866,
-        rotation: 315
+        rotation: 345
     })
 })
 
