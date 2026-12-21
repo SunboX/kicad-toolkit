@@ -87,6 +87,56 @@ test('CircuitJsonKicadProjectExporter derives anonymous standalone footprint nam
     assert.match(pcbText, /\(footprint "Board_Geometry:fid_1"/)
 })
 
+test('CircuitJsonKicadProjectExporter keeps the copper ring of round plated holes', () => {
+    const result = CircuitJsonKicadProjectExporter.export(
+        [
+            {
+                type: 'source_component',
+                source_component_id: 'source_j1',
+                name: 'J1'
+            },
+            {
+                type: 'pcb_component',
+                pcb_component_id: 'pcb_j1',
+                source_component_id: 'source_j1',
+                center: { x: 0, y: 0 },
+                layer: 'top'
+            },
+            {
+                type: 'pcb_plated_hole',
+                pcb_plated_hole_id: 'plated_j1_1',
+                pcb_component_id: 'pcb_j1',
+                shape: 'circle',
+                x: -2,
+                y: 0,
+                outer_diameter: 1.6,
+                hole_diameter: 0.8,
+                port_hints: ['1']
+            },
+            {
+                type: 'pcb_hole',
+                pcb_hole_id: 'hole_j1',
+                pcb_component_id: 'pcb_j1',
+                hole_shape: 'circle',
+                x: 2,
+                y: 0,
+                hole_diameter: 1.1
+            }
+        ],
+        { projectName: 'Ring' }
+    )
+    const board = decodeEntry(findEntry(result, 'kicad/Ring.kicad_pcb'))
+
+    assert.match(
+        board,
+        /\(pad "1" thru_hole circle \(at -2 0 0\) \(size 1\.6 1\.6\) \(drill 0\.8\)/
+    )
+    assert.match(
+        board,
+        /np_thru_hole circle \(at 2 0 0\) \(size 1\.1 1\.1\) \(drill 1\.1\)/
+    )
+})
+
 test('CircuitJsonKicadProjectModelResolver routes model sources by generic rules', async () => {
     const result = await CircuitJsonKicadProjectModelResolver.resolve({
         model3dSourcePaths: [

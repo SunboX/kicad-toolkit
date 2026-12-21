@@ -395,6 +395,7 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
             pad.width ??
                 pad.outer_width ??
                 pad.rect_pad_width ??
+                pad.outer_diameter ??
                 pad.diameter ??
                 pad.hole_diameter ??
                 pad.hole_width,
@@ -418,6 +419,7 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
             pad.height ??
                 pad.outer_height ??
                 pad.rect_pad_height ??
+                pad.outer_diameter ??
                 pad.diameter ??
                 pad.hole_diameter ??
                 pad.hole_height,

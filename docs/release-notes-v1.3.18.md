@@ -64,7 +64,8 @@ fields, and the origin of their symbols.
 - Parser and exporter options, document envelopes, and method signatures are
   unchanged. Boards and footprints give the same files as before, except that a
   part keeps a reference such as `REF**` or `5V`, which came back as `REF` and
-  `U`.
+  `U`, and that round plated holes keep their copper ring. They used to be as
+  wide as their drill.
 
 ## Not carried over
 
