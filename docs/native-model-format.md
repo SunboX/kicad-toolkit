@@ -288,14 +288,37 @@ Schematic root graphics, symbol graphics, wires, text boxes, and table cells
 preserve authored KiCad style fields when present. Optional `strokeStyle`,
 `strokeColor`, and `fillColor` values carry the source stroke type and CSS-ready
 RGBA colors; renderers fall back to theme colors when these fields are absent.
-KiCad stores a stroke without a color of its own as `(color 0 0 0 0)`, so that
-value leaves `strokeColor` absent and never means a transparent stroke.
-`fill` holds the KiCad fill type as stored, and `none` when the file names no
-type: `outline` fills with the color of the stroke, `background` with the body
-color, and `color` with `fillColor`. KiCad 10 adds `hatch`, `reverse_hatch`,
-and `cross_hatch`. Arcs and Bezier curves are filled up to the straight line
-through their ends, and their stroke stays open there. A Bezier curve with a
-hatch stays empty, because KiCad hatches closed shapes only.
+KiCad stores `(color 0 0 0 0)` where no color was chosen, so that value leaves
+`strokeColor` or `fillColor` absent and never means a transparent stroke or
+fill. `fill` holds the KiCad fill type as stored, and `none` when the file names
+no type:
+
+| `fill`                                  | Area in the drawing                                      |
+| --------------------------------------- | -------------------------------------------------------- |
+| `none`                                  | empty                                                    |
+| `background`                            | color of symbol bodies                                   |
+| `outline`                               | color of the stroke                                      |
+| `color`                                 | `fillColor`, or the color of the layer when it is absent |
+| `hatch`, `reverse_hatch`, `cross_hatch` | thin lines on rectangles and circles of a sheet          |
+
+The hatches came with KiCad 10. Their lines have the color of the stroke with an
+opacity of 0.4 and half its width. All other shapes with a hatch stay empty, and
+so do rectangles and circles of a symbol.
+
+Polylines, arcs, and Bezier curves are filled up to the straight line through
+their ends, and their stroke stays open there. The stroke of a polyline is closed
+only where its last point meets the first one.
+
+`schematic.regions` holds the rule areas of a sheet with the `points` of the
+file. KiCad always closes their outline, also when the file does not repeat the
+first point, and draws it red unless `strokeColor` names another color. A rule
+area is filled with `background` and with a color that the file names. It stays
+empty with `color` or `outline` when `fillColor` or `strokeColor` is absent.
+
+The SVG renderer paints the fills and the hatches of all these shapes of a sheet
+below the symbols. The outlines of rule areas lie above the symbols and below
+the wires.
+
 Schematic text boxes and table cells preserve frame geometry, margins, fill,
 font, text, and UUID metadata for deterministic SVG rendering.
 

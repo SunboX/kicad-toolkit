@@ -77,7 +77,8 @@ export class SchematicSvgRenderer {
             resolveFillColor: resolveSchematicFillColor,
             resolveInkColor: resolveSchematicInkColor
         }
-        const shapePrimitives = schematicShapePrimitives(schematic)
+        const shapes = schematicShapePrimitives(schematic)
+        const ruleAreas = shapePrimitivesOfType(schematic.regions, 'ruleArea')
         const connectionLines = (schematic.lines || []).filter(
             (line) => !isShapeLine(line)
         )
@@ -106,14 +107,20 @@ export class SchematicSvgRenderer {
                     renderStrokeText
                 }
             ),
-            SchematicSvgShapeRenderer.renderShapeBackgrounds(
-                shapePrimitives,
-                shapeTheme
+            // KiCad fills rule areas first and draws their outlines above the
+            // symbols that they surround.
+            ...[ruleAreas, shapes].map((primitives) =>
+                SchematicSvgShapeRenderer.renderShapeBackgrounds(
+                    primitives,
+                    shapeTheme
+                )
             ),
             SchematicSvgImageRenderer.renderImages(schematic.images || []),
-            SchematicSvgShapeRenderer.renderShapeForegrounds(
-                shapePrimitives,
-                shapeTheme
+            ...[shapes, ruleAreas].map((primitives) =>
+                SchematicSvgShapeRenderer.renderShapeForegrounds(
+                    primitives,
+                    shapeTheme
+                )
             ),
             SchematicSvgFrameRenderer.renderFrames(schematic, {
                 renderStrokeText,

@@ -3,6 +3,7 @@
 
 import { Geometry } from './Geometry.mjs'
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 
 const defaultInkColor = '#1f2430'
@@ -250,6 +251,7 @@ function parseSymbolPolyline(node, index, ownerIndex, transform, polygonsOnly) {
     const fillFields = KicadSchematicStyleParser.fillFields(node)
     const fill = fillType(node)
     const isFilled = fill !== 'none'
+    const isSolid = KicadSchematicFill.isFilled({ fill })
     if (polygonsOnly) {
         return isFilled
             ? [
@@ -259,8 +261,8 @@ function parseSymbolPolyline(node, index, ownerIndex, transform, polygonsOnly) {
                       fill,
                       ...strokeFields,
                       ...fillFields,
-                      isSolid: true,
-                      transparent: false,
+                      isSolid,
+                      transparent: !isSolid,
                       lineWidth: strokeWidth(node),
                       ownerIndex,
                       renderOrder: index

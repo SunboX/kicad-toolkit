@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSchematicFill } from '../kicad/KicadSchematicFill.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicImageBuilder } from './CircuitJsonSchematicImageBuilder.mjs'
 
@@ -337,16 +338,16 @@ export class CircuitJsonSchematicDocumentGraphicsBuilder {
      * @returns {object} Fill fields.
      */
     static #fill(primitive) {
-        const fill = String(primitive.fill || '').toLowerCase()
-        const isFilled =
-            Boolean(primitive.isSolid) || !['', 'none'].includes(fill)
-        const fillColor =
-            primitive.fillColor ||
-            (fill === 'outline'
-                ? CircuitJsonSchematicDocumentGraphicsBuilder.#ink(primitive)
-                : '')
+        const fillColor = KicadSchematicFill.color(primitive, {
+            stroke: CircuitJsonSchematicDocumentGraphicsBuilder.#ink(primitive),
+            layer: CircuitJsonSchematicDocumentGraphicsBuilder.#ink({
+                color: primitive.color
+            })
+        })
         return {
-            is_filled: isFilled,
+            is_filled:
+                Boolean(primitive.isSolid) ||
+                KicadSchematicFill.isFilled(primitive),
             ...(fillColor ? { fill_color: String(fillColor) } : {})
         }
     }

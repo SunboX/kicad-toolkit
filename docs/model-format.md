@@ -43,9 +43,10 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 - unequal ellipses use 48 deterministic path points, while cubic Beziers use
   24 segments, on sheets, in placed symbols, and in symbol library previews;
 - rectangles, circles, and paths state `is_filled` as `true` or `false`, also
-  when the KiCad file names no fill. The area of a filled Bezier ends at the
-  straight line through its ends. A Bezier with a hatch of KiCad 10 is not
-  filled, because KiCad hatches closed shapes only;
+  when the KiCad file names no fill. The area of a filled polyline or Bezier
+  ends at the straight line through its ends. A shape with a hatch of KiCad 10
+  is not filled, because a hatch consists of lines. A fill for which no color
+  was chosen states the color of the layer as `fill_color`;
 - arcs retain canonical center/radius/angle/direction geometry;
 - previews of symbol libraries have the direction of sheets, with `y` pointing
   down. A polyline, an arc, or a Bezier with a fill gives two kinds of rows
@@ -53,7 +54,8 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
   the open line. Areas in line color follow the other areas, as KiCad paints
   them;
 - polygons, rule areas, text boxes, tables, and standalone text retain their
-  representable geometry and style;
+  representable geometry and style. The path of a rule area ends at its first
+  point, and it is red where the file names no color;
 - hierarchical child boxes use `schematic_sheet_symbol`, retain their name,
   `source_file_name`, and the width of their outline as `stroke_width`, and
   own their ports through `schematic_sheet_symbol_id`. They are not emitted

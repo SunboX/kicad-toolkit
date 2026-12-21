@@ -3,6 +3,8 @@
 
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
+import { KicadSchematicFill } from '../kicad/KicadSchematicFill.mjs'
+import { KicadSchematicPolyline } from '../kicad/KicadSchematicPolyline.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonSchematicDocumentGraphicsBuilder } from './CircuitJsonSchematicDocumentGraphicsBuilder.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -366,12 +368,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
             CircuitJsonSchematicGraphicsBuilder.#appendPath(
                 circuitJson,
                 idScope,
-                {
-                    ...bezier,
-                    fill: KicadSchematicBezier.isFilled(bezier.fill)
-                        ? bezier.fill
-                        : 'none'
-                },
+                bezier,
                 index,
                 CircuitJsonSchematicGraphicsBuilder.#bezierPoints(bezier),
                 componentIds,
@@ -380,7 +377,12 @@ export class CircuitJsonSchematicGraphicsBuilder {
         }
         const polygons = [
             ...Primitives.array(schematic.polygons),
-            ...Primitives.array(schematic.regions)
+            ...Primitives.array(schematic.regions).map((region) => ({
+                ...region,
+                points: KicadSchematicPolyline.closed(
+                    Primitives.array(region.points)
+                )
+            }))
         ]
         for (const [index, polygon] of polygons.entries()) {
             CircuitJsonSchematicGraphicsBuilder.#appendPath(
@@ -483,16 +485,16 @@ export class CircuitJsonSchematicGraphicsBuilder {
      * @returns {object} Fill fields.
      */
     static #fill(primitive) {
-        const fill = String(primitive.fill || '').toLowerCase()
-        const isFilled =
-            Boolean(primitive.isSolid) || !['', 'none'].includes(fill)
-        const fillColor =
-            primitive.fillColor ||
-            (fill === 'outline'
-                ? CircuitJsonSchematicGraphicsBuilder.#ink(primitive)
-                : '')
+        const fillColor = KicadSchematicFill.color(primitive, {
+            stroke: CircuitJsonSchematicGraphicsBuilder.#ink(primitive),
+            layer: CircuitJsonSchematicGraphicsBuilder.#ink({
+                color: primitive.color
+            })
+        })
         return {
-            is_filled: isFilled,
+            is_filled:
+                Boolean(primitive.isSolid) ||
+                KicadSchematicFill.isFilled(primitive),
             ...(fillColor ? { fill_color: String(fillColor) } : {})
         }
     }

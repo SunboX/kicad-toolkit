@@ -7,8 +7,6 @@ import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
-// KiCad stores four zeros where no color was chosen.
-const UNCHOSEN_COLOR = 'rgba(0,0,0,0)'
 const graphicTypes = Object.freeze([
     'polyline',
     'rectangle',
@@ -371,7 +369,7 @@ function parseFill(node) {
         type: SExpressionTree.textValue(
             SExpressionTree.child(SExpressionTree.child(node, 'fill'), 'type')
         ),
-        ...(color && color !== UNCHOSEN_COLOR ? { color } : {})
+        ...(color ? { color } : {})
     }
 }
 

@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
-import { KicadSchematicBezier } from '../core/kicad/KicadSchematicBezier.mjs'
+import { KicadSchematicHatch } from '../core/kicad/KicadSchematicHatch.mjs'
+import { KicadSchematicPolyline } from '../core/kicad/KicadSchematicPolyline.mjs'
+
+// Lengths of a stroke pattern in stroke widths. Rule areas have those of KiCad,
+// whose dashes and dots have round ends.
+const patternLengths = { dash: 4, gap: 2, dot: 1 }
+const ruleAreaPatternLengths = { dash: 11, gap: 4, dot: 0.2 }
 
 /**
  * Renders non-text KiCad schematic SVG shapes that share primitive styling.
@@ -38,14 +44,24 @@ export class SchematicSvgShapeRenderer {
     }
 
     /**
-     * Renders KiCad schematic shape background fills.
+     * Renders KiCad schematic shape background fills and hatches. Those of the
+     * sheet lie below the symbols.
      * @param {object[]} primitives Shape primitives.
      * @param {object} theme Color resolver callbacks.
      * @returns {string}
      */
     static renderShapeBackgrounds(primitives, theme) {
-        return sortedPrimitives(primitives)
-            .map((primitive) => renderShapeFill(primitive, theme, 'background'))
+        const sorted = sortedPrimitives(primitives)
+        return [
+            ...sorted.filter((primitive) => !primitive.ownerIndex),
+            ...sorted.filter((primitive) => primitive.ownerIndex)
+        ]
+            .map((primitive) =>
+                [
+                    renderShapeFill(primitive, theme, 'background'),
+                    renderShapeHatch(primitive, theme)
+                ].join('')
+            )
             .join('')
     }
 
@@ -170,6 +186,20 @@ function renderShapeFill(primitive, theme, phase) {
 }
 
 /**
+ * Renders the hatch of one primitive in the color of its stroke. One path for
+ * all lines keeps their crossings as light as the lines.
+ * @param {object} primitive Shape primitive.
+ * @param {object} theme Color resolver callbacks.
+ * @returns {string}
+ */
+function renderShapeHatch(primitive, theme) {
+    const lines = KicadSchematicHatch.lines(primitive)
+    if (lines.length === 0) return ''
+    const strokeWidth = effectiveStrokeWidth(primitive.lineWidth) / 2
+    return `<path class="schematic-hatch schematic-shape-hatch" d="${lines.map(pathFromPoints).join(' ')}" fill="none" stroke="${theme.resolveInkColor(primitive)}" stroke-opacity="0.4" stroke-width="${formatNumber(strokeWidth)}"/>`
+}
+
+/**
  * Renders one primitive stroke pass.
  * @param {object} primitive Shape primitive.
  * @param {object} theme Color resolver callbacks.
@@ -212,9 +242,18 @@ function renderShapePrimitive(primitive, paint) {
         return `<rect class="schematic-rect schematic-shape-${paint.classSuffix}" x="${formatNumber(primitive.x)}" y="${formatNumber(primitive.y)}" width="${formatNumber(primitive.width)}" height="${formatNumber(primitive.height)}"${rectangleRadiusAttributes(primitive)} fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}"${paint.strokeAttributes || ''}/>`
     }
     if (primitive.shapeType === 'polygon') {
-        const points = primitive.points || []
-        if (points.length === 0) return ''
-        return `<path class="schematic-polygon schematic-shape-${paint.classSuffix}" d="${pathFromPoints(points)} Z" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linejoin="round"${paint.strokeAttributes || ''}/>`
+        return renderPolygonPrimitive(
+            'schematic-polygon',
+            primitive.points || [],
+            paint
+        )
+    }
+    if (primitive.shapeType === 'ruleArea') {
+        return renderPolygonPrimitive(
+            'schematic-rule-area',
+            KicadSchematicPolyline.closed(primitive.points || []),
+            paint
+        )
     }
     if (primitive.shapeType === 'ellipse') {
         return `<ellipse class="schematic-ellipse schematic-shape-${paint.classSuffix}" cx="${formatNumber(primitive.x)}" cy="${formatNumber(primitive.y)}" rx="${formatNumber(primitive.radiusX || 0)}" ry="${formatNumber(primitive.radiusY || primitive.radiusX || 0)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}"${paint.strokeAttributes || ''}/>`
@@ -226,6 +265,24 @@ function renderShapePrimitive(primitive, paint) {
         return `<path class="schematic-bezier schematic-shape-${paint.classSuffix}" d="${openShapePath(bezierPath(primitive), paint)}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linecap="round"${paint.strokeAttributes || ''}/>`
     }
     return ''
+}
+
+/**
+ * Renders one polygon primitive. Its stroke stays open unless its line ends
+ * where it starts.
+ * @param {string} className Class of the shape.
+ * @param {{ x: number, y: number }[]} points Points of the outline.
+ * @param {{ classSuffix: string, fill: string, stroke: string, strokeWidth: number, strokeAttributes?: string }} paint Paint attributes.
+ * @returns {string}
+ */
+function renderPolygonPrimitive(className, points, paint) {
+    if (points.length === 0) return ''
+    const isClosed = KicadSchematicPolyline.isClosed(points)
+    const outline = pathFromPoints(points)
+    const path = isClosed ? `${outline} Z` : openShapePath(outline, paint)
+    const lineCap =
+        isClosed || paint.stroke === 'none' ? '' : ' stroke-linecap="round"'
+    return `<path class="${className} schematic-shape-${paint.classSuffix}" d="${path}" fill="${paint.fill}" stroke="${paint.stroke}" stroke-width="${formatNumber(paint.strokeWidth)}" stroke-linejoin="round"${lineCap}${paint.strokeAttributes || ''}/>`
 }
 
 /**
@@ -256,25 +313,32 @@ function renderLinePrimitive(line, paint) {
  * @returns {string}
  */
 function strokeStyleAttributes(primitive, strokeWidth) {
-    const pattern = strokePattern(primitive?.strokeStyle, strokeWidth)
+    const isRuleArea = primitive?.sourceType === 'rule_area'
+    const pattern = strokePattern(
+        primitive?.strokeStyle,
+        strokeWidth,
+        isRuleArea ? ruleAreaPatternLengths : patternLengths
+    )
     if (!pattern) return ''
-    return ` stroke-dasharray="${pattern}"`
+    const lineCap = isRuleArea ? ' stroke-linecap="round"' : ''
+    return ` stroke-dasharray="${pattern}"${lineCap}`
 }
 
 /**
  * Resolves a KiCad stroke style to an SVG dash pattern.
  * @param {string | undefined} style KiCad stroke type.
  * @param {number} strokeWidth Effective stroke width.
+ * @param {{ dash: number, gap: number, dot: number }} lengths Lengths in stroke widths.
  * @returns {string}
  */
-function strokePattern(style, strokeWidth) {
+function strokePattern(style, strokeWidth, lengths) {
     const normalized = String(style || '')
         .toLowerCase()
         .replaceAll('-', '_')
     const width = Math.max(Number(strokeWidth) || 0.15, 0.001)
-    const dot = formatNumber(width)
-    const gap = formatNumber(width * 2)
-    const dash = formatNumber(width * 4)
+    const dot = formatNumber(width * lengths.dot)
+    const gap = formatNumber(width * lengths.gap)
+    const dash = formatNumber(width * lengths.dash)
 
     if (!normalized || ['default', 'solid'].includes(normalized)) return ''
     if (normalized === 'dot') return `${dot} ${gap}`
@@ -292,12 +356,14 @@ function strokePattern(style, strokeWidth) {
  * @returns {boolean}
  */
 function canFillPrimitive(primitive) {
-    if (primitive?.shapeType === 'bezier') {
-        return KicadSchematicBezier.isFilled(primitive.fill)
-    }
-    return ['rectangle', 'polygon', 'ellipse', 'arc'].includes(
-        primitive?.shapeType
-    )
+    return [
+        'rectangle',
+        'polygon',
+        'ellipse',
+        'arc',
+        'bezier',
+        'ruleArea'
+    ].includes(primitive?.shapeType)
 }
 
 /**
@@ -392,8 +458,9 @@ function arcPath(arc) {
 }
 
 /**
- * Builds the paint-specific path of an arc or a curve. KiCad fills such a shape
- * up to the straight line through its ends and leaves its stroke open there.
+ * Builds the paint-specific path of a shape with two ends. KiCad fills such a
+ * shape up to the straight line through its ends and leaves its stroke open
+ * there.
  * @param {string} path Path along the shape.
  * @param {{ fill: string }} paint Paint attributes.
  * @returns {string}

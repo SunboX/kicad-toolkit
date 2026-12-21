@@ -39,7 +39,7 @@ const FILLS = [
         painted: GREEN
     }
 ]
-// KiCad 10 hatches closed shapes only.
+// KiCad 10 hatches only the rectangles and circles of a sheet.
 const HATCHES = ['hatch', 'reverse_hatch', 'cross_hatch'].map(
     (type) => `(fill (type ${type}) (color 40 160 60 1))`
 )
@@ -189,11 +189,9 @@ test('curves read their fill like the other shapes', () => {
 
 test('CircuitJSON keeps the fill of every other shape', () => {
     for (const { source, filled, color } of FILLS) {
-        const ruleArea = `(rule_area (polyline
-            (pts (xy 1 1) (xy 5 1) (xy 5 5) (xy 1 1)) ${STROKE} ${source}))`
         for (const model of [
             canonical(symbolSheet(otherShapes(source))),
-            canonical(plainSheet(otherShapes(source) + ruleArea))
+            canonical(plainSheet(otherShapes(source)))
         ]) {
             const areas = model.filter((row) =>
                 [

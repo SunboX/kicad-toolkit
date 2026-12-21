@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 
 const defaultInkColor = '#1f2430'
 const defaultAccentColor = '#0f6b7a'
+const defaultRuleAreaColor = '#ff0000'
 const defaultFillColor = 'none'
 
 /**
@@ -256,6 +258,7 @@ function parsePolylineShape(node, index) {
     const strokeFields = KicadSchematicStyleParser.strokeFields(node)
     const fillFields = KicadSchematicStyleParser.fillFields(node)
     const fill = fillType(node)
+    const isSolid = KicadSchematicFill.isFilled({ fill })
     if (points.length <= 2) {
         return {
             lines: points.slice(0, -1).map((point, pointIndex) => ({
@@ -281,8 +284,8 @@ function parsePolylineShape(node, index) {
                 fill,
                 ...strokeFields,
                 ...fillFields,
-                isSolid: fill !== 'none',
-                transparent: fill === 'none',
+                isSolid,
+                transparent: !isSolid,
                 lineWidth: strokeWidth(node),
                 sourceType: 'polyline',
                 renderOrder: index
@@ -396,7 +399,7 @@ function parseRuleArea(node, index) {
     const polyline = child(node, 'polyline')
     return {
         points: parsePoints(child(polyline, 'pts')),
-        color: defaultInkColor,
+        color: defaultRuleAreaColor,
         fill: fillType(polyline),
         ...KicadSchematicStyleParser.strokeFields(polyline),
         ...KicadSchematicStyleParser.fillFields(polyline),

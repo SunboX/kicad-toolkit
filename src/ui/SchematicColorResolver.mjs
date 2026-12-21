@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSchematicFill } from '../core/kicad/KicadSchematicFill.mjs'
+
 const wireColor = 'var(--schematic-default-ink-color)'
 const symbolColor = 'var(--schematic-power-color)'
 const sheetGraphicColor = 'var(--schematic-accent-ink-color)'
 const labelColor = 'var(--schematic-text-color)'
 const globalLabelColor = 'var(--schematic-alert-color)'
+const ruleAreaColor = 'var(--schematic-alert-color)'
 const symbolFillColor = 'var(--schematic-fill-color)'
 
 /**
@@ -20,6 +23,7 @@ export class SchematicColorResolver {
     static resolveInkColor(primitive = {}) {
         if (primitive.strokeColor) return primitive.strokeColor
         if (primitive.ownerIndex) return symbolColor
+        if (primitive.sourceType === 'rule_area') return ruleAreaColor
         if (primitive.sourceType === 'polyline') return sheetGraphicColor
         if (primitive.isBus) return sheetGraphicColor
         if (primitive.labelKind === 'global') return globalLabelColor
@@ -34,16 +38,15 @@ export class SchematicColorResolver {
      * @returns {string}
      */
     static resolveFillColor(primitive = {}) {
-        if (primitive.fill === 'outline') {
-            return (
-                primitive.fillColor ||
-                SchematicColorResolver.resolveInkColor(primitive)
-            )
-        }
-        if (primitive.fill && primitive.fill !== 'none') {
-            return primitive.fillColor || symbolFillColor
-        }
-        return 'none'
+        const color = KicadSchematicFill.color(primitive, {
+            stroke: SchematicColorResolver.resolveInkColor(primitive),
+            layer: SchematicColorResolver.resolveInkColor({
+                ...primitive,
+                strokeColor: undefined
+            }),
+            body: symbolFillColor
+        })
+        return color || 'none'
     }
 
     /**
@@ -52,10 +55,9 @@ export class SchematicColorResolver {
      * @returns {string}
      */
     static resolveBackgroundFillColor(primitive = {}) {
-        if (primitive.fill && !['none', 'outline'].includes(primitive.fill)) {
-            return primitive.fillColor || symbolFillColor
-        }
-        return 'none'
+        return isForegroundFill(primitive)
+            ? 'none'
+            : SchematicColorResolver.resolveFillColor(primitive)
     }
 
     /**
@@ -64,13 +66,9 @@ export class SchematicColorResolver {
      * @returns {string}
      */
     static resolveForegroundFillColor(primitive = {}) {
-        if (primitive.fill === 'outline') {
-            return (
-                primitive.fillColor ||
-                SchematicColorResolver.resolveInkColor(primitive)
-            )
-        }
-        return 'none'
+        return isForegroundFill(primitive)
+            ? SchematicColorResolver.resolveFillColor(primitive)
+            : 'none'
     }
 
     /**
@@ -85,4 +83,15 @@ export class SchematicColorResolver {
         if (text.labelKind === 'hierarchical') return sheetGraphicColor
         return labelColor
     }
+}
+
+/**
+ * Checks whether a fill is painted together with the outlines. An area in line
+ * color covers the body of its symbol, while the areas of a sheet lie below the
+ * symbols.
+ * @param {object} primitive Primitive row.
+ * @returns {boolean}
+ */
+function isForegroundFill(primitive) {
+    return primitive.fill === 'outline' && Boolean(primitive.ownerIndex)
 }

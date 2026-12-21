@@ -58,6 +58,10 @@ The tests cover:
   KiCad, hatches, the line of the curve, every orientation of its symbol against
   the places where KiCad draws it, the closed area and the open stroke in the
   native SVG, and the same fills on every other shape
+- Shapes of made-up sheets: the outline, the color, the fill, and the paint
+  order of rule areas, polylines that end where they start and others, fills
+  without a chosen color, and the hatches of KiCad 10 with the places of their
+  lines in the export of KiCad, each in the native SVG and in Circuit JSON
 - Previews of made-up symbol libraries: their direction, the side and distance
   of every pin, turned and aligned texts, rows of symbols from top to bottom,
   every fill of KiCad on every shape, shapes without a line, the order of
