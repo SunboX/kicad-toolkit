@@ -9,6 +9,7 @@ import { KicadPcbDrawingParser } from './KicadPcbDrawingParser.mjs'
 import { KicadPcbModelParser } from './KicadPcbModelParser.mjs'
 import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
+import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { KicadPcbLayerNames } from './KicadPcbLayerNames.mjs'
@@ -541,7 +542,7 @@ function parseFootprintPropertyText(
         value: String(node[2] || ''),
         transform,
         fallbackSide,
-        keepUpright: hasKeepUprightTextRotation(node),
+        keepUpright: KicadPcbUprightText.isKept(node),
         // Up to KiCad 7 most properties state a value and no place. KiCad
         // does not draw them.
         visible: hasChild(node, 'at') && !isHiddenText(node),
@@ -578,7 +579,7 @@ function parseFootprintText(
         value: rawValue,
         transform,
         fallbackSide,
-        keepUpright: hasKeepUprightTextRotation(node),
+        keepUpright: KicadPcbUprightText.isKept(node),
         visible: !isHiddenText(node),
         excludeFromPositionFiles,
         textContext: footprintTextContext
@@ -662,7 +663,7 @@ function parseTextNode(node, context) {
     const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
     const rotation = context.keepUpright
-        ? keepUprightRotation(localAt.rotation)
+        ? KicadPcbUprightText.rotation(localAt.rotation)
         : localAt.rotation
     const value = KicadPcbTextVariables.expand(context.value, {
         ...(context.textContext || {}),
@@ -788,20 +789,6 @@ function footprintCoordinateRotation(transform) {
 }
 
 /**
- * Mirrors KiCad PCB_TEXT::GetDrawRotation() for footprint text.
- * @param {number} rotation
- * @returns {number}
- */
-function keepUprightRotation(rotation) {
-    let value = normalizeSignedRotation(rotation)
-
-    while (value > 90) value -= 180
-    while (value <= -90) value += 180
-
-    return normalizeRotation(value)
-}
-
-/**
  * Parses an at node.
  * @param {Array | undefined} node
  * @returns {{ x: number, y: number, rotation: number }}
@@ -881,23 +868,6 @@ function hasMirrorJustify(node) {
 }
 
 /**
- * Checks KiCad footprint text keep-upright state.
- * @param {Array | undefined} node
- * @returns {boolean}
- */
-function hasKeepUprightTextRotation(node) {
-    const unlocked = child(node, 'unlocked')
-    if (!unlocked && child(node, 'at')?.map(String).includes('unlocked')) {
-        return false
-    }
-
-    if (!unlocked) return true
-    if (unlocked.length === 1) return false
-
-    return !booleanValue(unlocked[1], true)
-}
-
-/**
  * Parses KiCad text justification.
  * @param {Array | undefined} node
  * @returns {{ mirrored: boolean, hAlign: string, vAlign: string }}
@@ -965,14 +935,4 @@ function booleanValue(value, fallback) {
 function normalizeRotation(rotation) {
     const value = Number(rotation) || 0
     return ((value % 360) + 360) % 360
-}
-
-/**
- * Normalizes a rotation into [-180, 180).
- * @param {number} rotation
- * @returns {number}
- */
-function normalizeSignedRotation(rotation) {
-    const value = normalizeRotation(rotation)
-    return value >= 180 ? value - 360 : value
 }

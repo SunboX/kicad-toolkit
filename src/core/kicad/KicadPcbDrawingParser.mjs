@@ -7,6 +7,7 @@ import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
+import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 
 const graphicNodeNames = new Set([
@@ -71,7 +72,10 @@ export class KicadPcbDrawingParser {
      */
     static parseFootprintItems(node, context) {
         const parsed = children(node).flatMap((entry, index) => {
-            return parseVisibleItem(entry, index, context)
+            return parseVisibleItem(entry, index, {
+                ...context,
+                isInFootprint: true
+            })
         })
 
         return {
@@ -521,6 +525,12 @@ function parseDimension(node, index, context) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const textNode = child(node, 'gr_text')
     const at = parseAt(child(textNode, 'at'))
+    const rotation = KicadPcbUprightText.isKeptInDimension(
+        node,
+        context.isInFootprint === true
+    )
+        ? KicadPcbUprightText.rotation(at.rotation)
+        : at.rotation
     const texts = textNode
         ? [
               parseTextLikeNode(textNode, {
@@ -532,8 +542,8 @@ function parseDimension(node, index, context) {
                       // As for other texts, the angle counts as seen from
                       // the side of a mirrored text.
                       rotation: parseJustify(textNode).mirrored
-                          ? -at.rotation
-                          : at.rotation
+                          ? -rotation
+                          : rotation
                   },
                   layer: textValue(child(textNode, 'layer')) || layer,
                   side

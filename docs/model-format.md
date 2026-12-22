@@ -183,6 +183,9 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   `pcb_trace` rows, and the bars of a barcode are `pcb_copper_pour` rows. A pour with
   holes has the shape `brep` with a `brep_shape`; its `points` are the outline. The
   text of a dimension is a text row. Images have no rows, as KiCad does not make them.
+- The text of a dimension has the angle that KiCad draws. In a footprint it is kept
+  readable, so it never stands on its head, unless the file unlocks it. On a board this holds
+  only for texts that follow their dimension.
 - A shape on several layers, such as copper without solder mask, has rows for
   each of them. Its copper states `is_covered_with_solder_mask: false`, a pour also
   `covered_with_solder_mask: false`, and `solder_mask_margin` if the opening is wider.
