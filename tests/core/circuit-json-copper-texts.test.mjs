@@ -6,9 +6,11 @@ import test from 'node:test'
 import {
     CircuitJsonKicadModExporter,
     CircuitJsonKicadProjectExporter,
+    KicadParser,
     SExpressionParser,
     SExpressionTree
 } from '../../src/extensions.mjs'
+import { FakeKicadBoard } from '../helpers/FakeKicadBoard.mjs'
 
 const { child, children } = SExpressionTree
 
@@ -209,4 +211,41 @@ test('letters that are holes in a filled frame stay so', () => {
     assert.deepEqual(layersOf(board, 'gr_text', 1), {
         FREE: ['F.Cu', 'knockout']
     })
+})
+
+test('texts of KiCad boards tell that their letters are holes', () => {
+    const font = '(effects (font (size 1 1) (thickness 0.15)))'
+    const layers = ['F.Cu', 'F.SilkS', 'B.SilkS', 'F.Fab']
+    const text = (kind, name, layer, more) =>
+        `(${kind} "${name}" (at 0 0) (layer "${layer}"${more}) ${font})`
+    const texts = layers.flatMap((layer, index) => [
+        text('fp_text user', 'H' + index, layer, ' knockout'),
+        text('fp_text user', 'P' + index, layer, '')
+    ])
+    const rows = [
+        ...KicadParser.parseArrayBuffer(
+            'made.kicad_pcb',
+            FakeKicadBoard.bytes(
+                FakeKicadBoard.withNodes(
+                    [
+                        `(footprint "Made:Mark" (layer "F.Cu") (at 10 20)
+                            (property "Reference" "H9" (at 0 -3)
+                                (layer "F.SilkS" knockout) ${font})
+                            ${texts.join(' ')})`,
+                        text('gr_text', 'H8', 'F.SilkS', ' knockout'),
+                        text('gr_text', 'P8', 'F.SilkS', '')
+                    ].join('\n')
+                )
+            )
+        )
+    ].filter((row) => /^[HP]\d$/u.test(row.text))
+
+    assert.equal(rows.length, 11)
+    for (const row of rows) {
+        assert.equal(
+            row.is_knockout,
+            row.text.startsWith('H') ? true : undefined,
+            row.text
+        )
+    }
 })

@@ -183,7 +183,7 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   `source_layer` or `layer` names, also on inner layers. A text with
   `pcb_component_id` belongs to the footprint, any other to the board.
 - `is_knockout` marks a text whose letters are holes in a filled frame. The
-  exporter keeps this for every text on a board.
+  rows of a KiCad board state it, and the exporter keeps it for every text.
 
 ### Pads of a board
 

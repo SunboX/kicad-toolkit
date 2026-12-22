@@ -626,6 +626,18 @@ function expandTextModel(text, textContext) {
 }
 
 /**
+ * Reads whether a text is cut out of a filled frame, which KiCad notes beside
+ * the layer.
+ * @param {Array} node Text node.
+ * @returns {{ isKnockout: true } | {}}
+ */
+function knockoutField(node) {
+    return (child(node, 'layer') || []).slice(2).includes('knockout')
+        ? { isKnockout: true }
+        : {}
+}
+
+/**
  * Parses shared text node fields.
  * @param {Array} node
  * @param {object} context
@@ -658,6 +670,7 @@ function parseTextNode(node, context) {
         rotation: normalizeRotation(side === 'back' ? -rotation : rotation),
         layer,
         side,
+        ...knockoutField(node),
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,

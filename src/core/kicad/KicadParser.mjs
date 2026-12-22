@@ -963,6 +963,7 @@ function normalizeBoardText(text) {
         ownerIndex: text.ownerId || undefined,
         sourceType: text.sourceType,
         propertyName: text.propertyName,
+        ...(text.isKnockout ? { isKnockout: true } : {}),
         ...(text.fontFace ? { fontFace: text.fontFace } : {})
     }
 }

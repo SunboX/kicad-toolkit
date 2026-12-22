@@ -78,7 +78,9 @@ export class CircuitJsonPcbTextBuilder {
             ...(type === 'pcb_note_text'
                 ? { is_mirrored_from_top_view: text.mirrored === true }
                 : { is_mirrored: text.mirrored === true }),
-            is_hidden: Primitives.isHiddenText(text)
+            is_hidden: Primitives.isHiddenText(text),
+            // The letters are holes in a filled frame.
+            ...(text.isKnockout === true ? { is_knockout: true } : {})
         }
         const strokeWidth = Primitives.pcbTextStrokeWidth(text)
         const sourceTextKind = Primitives.string(
