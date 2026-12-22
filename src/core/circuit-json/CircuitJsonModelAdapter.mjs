@@ -11,8 +11,10 @@ import { CircuitJsonGeneratedAssetContext } from './CircuitJsonGeneratedAssetCon
 import { CircuitJsonPcbArtworkBuilder } from './CircuitJsonPcbArtworkBuilder.mjs'
 import { CircuitJsonPcbCopperPourBuilder } from './CircuitJsonPcbCopperPourBuilder.mjs'
 import { CircuitJsonPcbCadComponentBuilder } from './CircuitJsonPcbCadComponentBuilder.mjs'
+import { CircuitJsonPcbKeepoutBuilder } from './CircuitJsonPcbKeepoutBuilder.mjs'
 import { CircuitJsonPcbLibraryBuilder } from './CircuitJsonPcbLibraryBuilder.mjs'
 import { CircuitJsonPcbPadBuilder } from './CircuitJsonPcbPadBuilder.mjs'
+import { CircuitJsonPcbPartIdentity } from './CircuitJsonPcbPartIdentity.mjs'
 import { CircuitJsonPcbTextBuilder } from './CircuitJsonPcbTextBuilder.mjs'
 import { CircuitJsonPcbTraceRouteBuilder } from './CircuitJsonPcbTraceRouteBuilder.mjs'
 import { CircuitJsonProjectMetadataBuilder } from './CircuitJsonProjectMetadataBuilder.mjs'
@@ -344,8 +346,6 @@ export class CircuitJsonModelAdapter {
      */
     static #appendPcb(circuitJson, model, idScope, options) {
         const pcb = model.pcb || {}
-        const componentIds = new Map()
-        const pcbComponentIds = new Map()
         const sourceNetIds = new Map()
         const portPlacements = []
         const boardId = Primitives.id(idScope, ['pcb_board'])
@@ -375,28 +375,22 @@ export class CircuitJsonModelAdapter {
             Elements.appendMissingSourceNet(circuitJson, sourceNetId, netName)
         }
 
-        for (const [componentIndex, component] of Primitives.array(
-            pcb.components
-        ).entries()) {
-            const sourceComponentId = Primitives.id(idScope, [
-                'source_component',
-                component.designator || component.name || componentIndex
-            ])
-            const pcbComponentId = Primitives.id(idScope, [
-                'pcb_component',
-                component.designator || component.name || componentIndex
-            ])
-            const componentKey = Primitives.componentKey(
-                component,
-                componentIndex
-            )
-            componentIds.set(componentKey, sourceComponentId)
-            pcbComponentIds.set(componentKey, pcbComponentId)
-            CircuitJsonModelAdapter.#indexPcbComponentOwner(
-                pcbComponentIds,
-                component,
-                pcbComponentId
-            )
+        const parts = CircuitJsonPcbPartIdentity.of(pcb.components, idScope)
+        const componentIds = CircuitJsonPcbPartIdentity.index(
+            parts,
+            'sourceComponentId'
+        )
+        const pcbComponentIds = CircuitJsonPcbPartIdentity.index(
+            parts,
+            'pcbComponentId'
+        )
+        for (const {
+            component,
+            componentIndex,
+            name,
+            sourceComponentId,
+            pcbComponentId
+        } of parts) {
             circuitJson.push(
                 CircuitJsonModelAdapter.#sourceComponent(
                     sourceComponentId,
@@ -423,7 +417,7 @@ export class CircuitJsonModelAdapter {
             CircuitJsonPcbCadComponentBuilder.append(circuitJson, {
                 ...options,
                 component,
-                componentIndex,
+                componentName: name,
                 idScope,
                 pcbComponentId,
                 sourceComponentId,
@@ -465,6 +459,12 @@ export class CircuitJsonModelAdapter {
             idScope,
             pcb,
             sourceNetIds
+        )
+        CircuitJsonPcbKeepoutBuilder.append(
+            circuitJson,
+            idScope,
+            pcb,
+            pcbComponentIds
         )
         CircuitJsonPcbArtworkBuilder.append(
             circuitJson,
@@ -622,26 +622,6 @@ export class CircuitJsonModelAdapter {
             hole_diameter: Primitives.milNumber(via.holeDiameter, 0),
             layers: Primitives.copperLayers(via)
         })
-    }
-
-    /**
-     * Indexes component owner keys for footprint-owned graphics.
-     * @param {Map<string, string>} pcbComponentIds Owner lookup.
-     * @param {Record<string, unknown>} component Parsed component row.
-     * @param {string} pcbComponentId PCB component id.
-     * @returns {void}
-     */
-    static #indexPcbComponentOwner(pcbComponentIds, component, pcbComponentId) {
-        for (const key of [
-            component.componentIndex,
-            component.footprintId,
-            component.designator,
-            component.name,
-            component.reference
-        ]) {
-            const value = String(key || '').trim()
-            if (value) pcbComponentIds.set(value, pcbComponentId)
-        }
     }
 
     /**

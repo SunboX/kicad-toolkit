@@ -307,6 +307,14 @@ contour in `segments` and expose additive contour segment groups on `contours`.
 Circuit JSON output also emits copper-layer zone projections as
 `pcb_copper_pour` polygon elements. Via layer spans are preserved when the
 source declares explicit start and end copper layers.
+`pcb.zoneSemantics` lists every zone and rule area with its outline in
+millimeters, whether it is filled or not. Those of footprints follow the ones of
+the board and state the position of their footprint as `footprintIndex`.
+`layerKey` names a single layer, `layerKeys` the layers of a zone on several.
+Rule areas that forbid something state `isKeepout` and `keepoutTargets`, and
+become `pcb_keepout` rows, see
+[Model Format](model-format.md#keepouts-and-zones-of-a-board).
+Components state the `uuid` of their footprint.
 
 Text entries preserve value, transform, layer, side, mirroring, alignment, font
 size, stroke thickness, visibility, and position-file exclusion metadata.

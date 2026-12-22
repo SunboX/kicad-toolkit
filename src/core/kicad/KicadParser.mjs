@@ -115,6 +115,7 @@ export class KicadParser {
                 ),
                 designator: footprint.reference,
                 footprintId: footprint.id,
+                uuid: footprint.uuid,
                 x: toMil(footprint.x),
                 y: toMil(footprint.y),
                 layer: footprint.side === 'back' ? 'BOTTOM' : 'TOP',

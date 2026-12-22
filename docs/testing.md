@@ -73,6 +73,12 @@ The tests cover:
   vias that two rows describe; pads whose part is missing
 - Pads of made-up boards: turned free outlines, pads without a number, openings
   of the paste mask, holes beside their copper, and round corners
+- Parts of made-up boards that repeat a reference: ids of all their rows, with
+  and without unique ids in the file, references that look like positions, and
+  the way back to KiCad
+- Keepouts of made-up boards: rectangles and other outlines, layer lists, rule
+  areas that forbid nothing or leave words out, areas inside of footprints, and
+  the way back to KiCad; zones without a fill
 - Boards of KiCad 7 and older: properties without a place, arcs with an angle,
   and copper layers with names of their own
 - Previews of made-up symbol libraries: their direction, the side and distance

@@ -167,6 +167,9 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ...Metadata.footprintEmbeddedFontNodes(row),
             ...CircuitJsonKicadProjectPcbBuilder.padNodes(context, row),
             ...ArtworkBuilder.nodes(context, row),
+            ...ZoneBuilder.footprintKeepoutNodes(PcbRows.owned(context, row), {
+                copperLayer: Layers.copper
+            }),
             ...ModelBuilder.modelNodes(context, row)
         ]
     }

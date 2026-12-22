@@ -81,7 +81,8 @@ export class KicadArcGeometry {
     }
 
     /**
-     * Approximates a three-point arc with deterministic polyline points.
+     * Approximates a three-point arc with deterministic polyline points. An arc
+     * that ends where it starts is a full circle with `mid` on the far side.
      * @param {{ x: number, y: number }} start Start point.
      * @param {{ x: number, y: number }} mid Mid point.
      * @param {{ x: number, y: number }} end End point.
@@ -89,7 +90,16 @@ export class KicadArcGeometry {
      * @returns {{ x: number, y: number }[]}
      */
     static toPolyline(start, mid, end, options = {}) {
-        const arc = KicadArcGeometry.fromThreePoints(start, mid, end)
+        const arc = KicadArcGeometry.#isFullCircle(start, mid, end)
+            ? {
+                  center: {
+                      x: (start.x + mid.x) / 2,
+                      y: (start.y + mid.y) / 2
+                  },
+                  radius: Geometry.distance(start, mid) / 2,
+                  sweepAngle: 360
+              }
+            : KicadArcGeometry.fromThreePoints(start, mid, end)
         if (!arc) return [start, mid, end]
 
         const startRadians = Math.atan2(
@@ -112,6 +122,20 @@ export class KicadArcGeometry {
                 y: arc.center.y + Math.sin(angle) * arc.radius
             }
         })
+    }
+
+    /**
+     * Tells whether three points describe a full circle.
+     * @param {{ x: number, y: number }} start Start point.
+     * @param {{ x: number, y: number }} mid Mid point.
+     * @param {{ x: number, y: number }} end End point.
+     * @returns {boolean}
+     */
+    static #isFullCircle(start, mid, end) {
+        return (
+            Geometry.distance(start, end) < circleEpsilon &&
+            Geometry.distance(start, mid) >= circleEpsilon
+        )
     }
 }
 

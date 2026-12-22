@@ -23,7 +23,7 @@ export class CircuitJsonPcbCadComponentBuilder {
     /**
      * Appends every visible model for one PCB component.
      * @param {object[]} circuitJson CircuitJSON target.
-     * @param {{ component: object, componentIndex: number, idScope: string, pcbComponentId: string, sourceComponentId: string, sourceFileName?: string, modelAssetNames?: string[], projectRoot?: string | null, rendererModel?: object }} context Projection context.
+     * @param {{ component: object, componentName: unknown, idScope: string, pcbComponentId: string, sourceComponentId: string, sourceFileName?: string, modelAssetNames?: string[], projectRoot?: string | null, rendererModel?: object }} context Projection context.
      * @returns {object[]} Model-reference diagnostics.
      */
     static append(circuitJson, context) {
@@ -81,7 +81,7 @@ export class CircuitJsonPcbCadComponentBuilder {
                 type: 'cad_component',
                 cad_component_id: Primitives.id(context.idScope, [
                     'cad_component',
-                    context.component.designator || context.componentIndex,
+                    context.componentName,
                     modelIndex,
                     model.path
                 ]),

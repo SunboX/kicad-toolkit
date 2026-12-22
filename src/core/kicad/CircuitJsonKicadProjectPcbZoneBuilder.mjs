@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
+import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 
 const ZONE_TYPES = [
     'pcb_copper_pour',
     'pcb_ground_plane',
     'pcb_ground_plane_region'
 ]
-const KEEPOUT_TYPES = ['pcb_keepout']
+const KEEPOUT_TYPE = 'pcb_keepout'
 const KEEPOUT_TARGETS = ['tracks', 'vias', 'pads', 'copperpour', 'footprints']
 
 /**
@@ -38,24 +39,47 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
     }
 
     /**
-     * Builds all PCB keepout zone nodes.
+     * Builds the keepout zone nodes of the board. Keepouts of parts belong
+     * into their footprints.
      * @param {object} context Export context.
      * @param {{ copperLayer: Function }} options Builder hooks.
      * @returns {Array[]}
      */
     static keepoutNodes(context, options) {
-        return KEEPOUT_TYPES.flatMap((type) =>
-            context.elements
-                .filter((element) => element?.type === type)
-                .map((element, index) =>
-                    CircuitJsonKicadProjectPcbZoneBuilder.keepoutNode(
-                        element,
-                        index,
-                        options
-                    )
+        return context.elements
+            .filter(
+                (element) =>
+                    element?.type === KEEPOUT_TYPE &&
+                    !Utils.text(element.pcb_component_id)
+            )
+            .map((element, index) =>
+                CircuitJsonKicadProjectPcbZoneBuilder.keepoutNode(
+                    element,
+                    index,
+                    options
                 )
-                .filter(Boolean)
-        )
+            )
+            .filter(Boolean)
+    }
+
+    /**
+     * Builds the keepout zone nodes of one footprint. KiCad states them in
+     * places of the board, not of the footprint.
+     * @param {{ element: object, index: number }[]} rows PCB rows of the part.
+     * @param {{ copperLayer: Function }} options Builder hooks.
+     * @returns {Array[]}
+     */
+    static footprintKeepoutNodes(rows, options) {
+        return rows
+            .filter(({ element }) => element?.type === KEEPOUT_TYPE)
+            .map(({ element, index }) =>
+                CircuitJsonKicadProjectPcbZoneBuilder.keepoutNode(
+                    element,
+                    index,
+                    options
+                )
+            )
+            .filter(Boolean)
     }
 
     /**
@@ -130,15 +154,18 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
             element,
             index
         )
-        const layer = options.copperLayer(
-            CircuitJsonKicadProjectPcbZoneBuilder.keepoutLayer(element)
+        const targets =
+            CircuitJsonKicadProjectPcbZoneBuilder.keepoutTargets(element)
+        const layers = CircuitJsonKicadProjectPcbZoneBuilder.keepoutLayers(
+            element,
+            options
         )
 
         return [
             'zone',
             ['net', 0],
             ['net_name', ''],
-            ['layer', layer],
+            [layers.length > 1 ? 'layers' : 'layer', ...layers],
             ['uuid', Utils.uuid('keepout:' + id)],
             ...CircuitJsonKicadProjectPcbZoneBuilder.keepoutNameNode(element),
             ['hatch', 'edge', Utils.number(element.hatch_pitch, 0.5)],
@@ -160,9 +187,11 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
             ],
             [
                 'keepout',
-                ...CircuitJsonKicadProjectPcbZoneBuilder.keepoutTargets(
-                    element
-                ).map((target) => [target, 'not_allowed'])
+                // KiCad fills in its own answer for a target that is missing.
+                ...KEEPOUT_TARGETS.map((target) => [
+                    target,
+                    targets.includes(target) ? 'not_allowed' : 'allowed'
+                ])
             ],
             ...[rings.outer, ...rings.inner].map((ring) => [
                 'polygon',
@@ -177,7 +206,9 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
      * @returns {{ outer: { x: number, y: number }[], inner: { x: number, y: number }[][] }}
      */
     static rings(element) {
-        const shape = Utils.text(element.shape).toLowerCase()
+        const shape = Utils.text(
+            element.legacy_shape || element.shape
+        ).toLowerCase()
         if (shape === 'brep') {
             return CircuitJsonKicadProjectPcbZoneBuilder.brepRings(element)
         }
@@ -198,15 +229,30 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
     }
 
     /**
-     * Resolves the source layer for a keepout.
+     * Resolves the layers of a keepout: the copper layers, and the further
+     * ones that a KiCad file named.
      * @param {object} element Keepout element.
-     * @returns {string}
+     * @param {{ copperLayer: Function }} options Builder hooks.
+     * @returns {string[]}
      */
-    static keepoutLayer(element) {
-        if (Array.isArray(element.layers) && element.layers.length) {
-            return Utils.text(element.layers[0], 'top')
-        }
-        return Utils.text(element.layer || element.side, 'top')
+    static keepoutLayers(element, options) {
+        const copper =
+            Array.isArray(element.layers) && element.layers.length
+                ? element.layers
+                : [element.layer || element.side || 'top']
+        const further = (
+            Array.isArray(element.source_layers) ? element.source_layers : []
+        ).filter(
+            (layer) =>
+                !KicadLayerResolver.isCopperLayer(layer) &&
+                KicadLayerResolver.metadataForLayer(layer).isKnownStandard
+        )
+        return [
+            ...new Set([
+                ...copper.map((layer) => options.copperLayer(layer)),
+                ...further
+            ])
+        ]
     }
 
     /**
@@ -296,7 +342,10 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
         const halfWidth = Utils.number(element.width, 0) / 2
         const halfHeight = Utils.number(element.height, 0) / 2
         if (halfWidth <= 0 || halfHeight <= 0) return []
-        const radians = (Utils.number(element.rotation, 0) * Math.PI) / 180
+        const radians =
+            (Utils.number(element.rotation ?? element.ccw_rotation, 0) *
+                Math.PI) /
+            180
         const cos = Math.cos(radians)
         const sin = Math.sin(radians)
         const corners = [

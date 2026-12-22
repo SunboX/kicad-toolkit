@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
+import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 /**
@@ -10,13 +12,27 @@ import { SExpressionTree } from './SExpressionTree.mjs'
 export class KicadPcbZoneParser {
     /**
      * Parses zone-level semantic metadata without projecting it into copper.
+     * The zones of the board come first. Those of footprints follow and name
+     * the position of their footprint; KiCad states them in places of the board.
      * @param {Array} root KiCad board root node.
      * @param {object} netResolver Net resolver.
      * @returns {object[]}
      */
     static parseZoneSemantics(root, netResolver) {
-        return SExpressionTree.children(root, 'zone').map((node, zoneIndex) =>
-            parseZoneSemanticRow(node, zoneIndex, netResolver)
+        const partZones = SExpressionTree.children(root, [
+            'footprint',
+            'module'
+        ]).flatMap((footprint, footprintIndex) =>
+            SExpressionTree.children(footprint, 'zone').map((node) => ({
+                node,
+                footprintIndex
+            }))
+        )
+        return [
+            ...SExpressionTree.children(root, 'zone').map((node) => ({ node })),
+            ...partZones
+        ].map(({ node, footprintIndex }, zoneIndex) =>
+            parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver)
         )
     }
 
@@ -75,10 +91,11 @@ export class KicadPcbZoneParser {
  * Builds one zone semantic row.
  * @param {Array} node Zone node.
  * @param {number} zoneIndex Zone index.
+ * @param {number | undefined} footprintIndex Position of the footprint that owns the zone.
  * @param {object} netResolver Net resolver.
  * @returns {object}
  */
-function parseZoneSemanticRow(node, zoneIndex, netResolver) {
+function parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver) {
     const layerKey = SExpressionTree.textValue(
         SExpressionTree.child(node, 'layer')
     )
@@ -92,9 +109,11 @@ function parseZoneSemanticRow(node, zoneIndex, netResolver) {
 
     return stripEmpty({
         zoneIndex,
-        uuid: SExpressionTree.textValue(SExpressionTree.child(node, 'uuid')),
+        footprintIndex,
+        uuid: KicadItemId.of(node),
         name: SExpressionTree.textValue(SExpressionTree.child(node, 'name')),
         layerKey,
+        layerKeys: parseLayerKeys(SExpressionTree.child(node, 'layers')),
         netName: net.netName || '',
         netIndex: net.netIndex,
         hatch: parseHatch(SExpressionTree.child(node, 'hatch')),
@@ -113,6 +132,18 @@ function parseZoneSemanticRow(node, zoneIndex, netResolver) {
         keepoutTargets,
         isKeepout: Object.values(keepoutTargets).some(Boolean)
     })
+}
+
+/**
+ * Lists the layers of a zone that names several.
+ * @param {Array | undefined} node Layers node.
+ * @returns {string[] | undefined}
+ */
+function parseLayerKeys(node) {
+    if (!node) return undefined
+    return scalarStrings(node).flatMap((layer) =>
+        layer === 'F&B.Cu' ? ['F.Cu', 'B.Cu'] : [layer]
+    )
 }
 
 /**
@@ -186,18 +217,26 @@ function scalarStrings(node) {
 }
 
 /**
- * Parses keepout target flags.
+ * Parses keepout target flags. KiCad forbids tracks and vias in a rule area
+ * whose file does not mention them, and allows everything else.
  * @param {Array | undefined} node Keepout node.
  * @returns {Record<string, boolean>}
  */
 function parseKeepoutTargets(node) {
     if (!node) return {}
-    return Object.fromEntries(
-        SExpressionTree.children(node).map((entry) => [
-            String(entry[0] || ''),
-            String(entry[1] || '') === 'not_allowed'
-        ])
-    )
+    return {
+        tracks: true,
+        vias: true,
+        pads: false,
+        copperpour: false,
+        footprints: false,
+        ...Object.fromEntries(
+            SExpressionTree.children(node).map((entry) => [
+                String(entry[0] || ''),
+                String(entry[1] || '') === 'not_allowed'
+            ])
+        )
+    }
 }
 
 /**
@@ -206,7 +245,9 @@ function parseKeepoutTargets(node) {
  * @returns {{ x: number, y: number }[]}
  */
 function parseOutlinePoints(polygonNode) {
-    return parsePoints(SExpressionTree.child(polygonNode, 'pts'))
+    return KicadPcbPointListParser.parsePoints(
+        SExpressionTree.child(polygonNode, 'pts')
+    )
 }
 
 /**

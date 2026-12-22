@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Geometry } from './Geometry.mjs'
+import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadNetResolver } from './KicadNetResolver.mjs'
 import { KicadPcbBoardMetadataParser } from './KicadPcbBoardMetadataParser.mjs'
 import { KicadPcbDrawingParser } from './KicadPcbDrawingParser.mjs'
+import { KicadPcbModelParser } from './KicadPcbModelParser.mjs'
 import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
@@ -408,7 +410,7 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
         ...parseAt(child(node, 'at')),
         side
     }
-    const models = parseFootprintModels(children(node, 'model'))
+    const models = KicadPcbModelParser.parse(node)
     const pads = children(node, 'pad').map((padNode, padIndex) => {
         return KicadPcbPadParser.parsePad(padNode, {
             footprintId: id,
@@ -479,6 +481,7 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
 
     return {
         id,
+        uuid: KicadItemId.of(node),
         sourceType: String(node[0] || 'footprint'),
         libraryName: String(node[1] || ''),
         reference,
@@ -499,41 +502,6 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
         groups: graphicItems.groups,
         generatedItems: graphicItems.generatedItems,
         bounds
-    }
-}
-
-/**
- * Parses footprint 3D model metadata.
- * @param {Array[]} modelNodes Model nodes.
- * @returns {{ path: string, name: string, offset: { x: number, y: number, z: number }, scale: { x: number, y: number, z: number }, rotation: { x: number, y: number, z: number }, visible: boolean }[]}
- */
-function parseFootprintModels(modelNodes) {
-    return modelNodes.map((modelNode) => {
-        const path = String(modelNode?.[1] || '')
-        return {
-            path,
-            name: basename(path),
-            offset: parseNestedXyz(modelNode, 'offset', 0),
-            scale: parseNestedXyz(modelNode, 'scale', 1),
-            rotation: parseNestedXyz(modelNode, 'rotate', 0),
-            visible: !hasChild(modelNode, 'hide')
-        }
-    })
-}
-
-/**
- * Reads one nested `(name (xyz ...))` coordinate.
- * @param {Array | undefined} node Parent node.
- * @param {string} name Child node name.
- * @param {number} fallback Fallback coordinate value.
- * @returns {{ x: number, y: number, z: number }}
- */
-function parseNestedXyz(node, name, fallback) {
-    const xyz = child(child(node, name), 'xyz')
-    return {
-        x: numberValue(xyz?.[1], fallback),
-        y: numberValue(xyz?.[2], fallback),
-        z: numberValue(xyz?.[3], fallback)
     }
 }
 
@@ -944,18 +912,6 @@ function isNode(node, name) {
  */
 function textValue(node) {
     return SExpressionTree.textValue(node)
-}
-
-/**
- * Returns a slash-normalized path basename.
- * @param {string} path Path value.
- * @returns {string}
- */
-function basename(path) {
-    return String(path || '')
-        .replace(/\\/g, '/')
-        .split('/')
-        .at(-1)
 }
 
 /**

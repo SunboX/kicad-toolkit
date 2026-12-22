@@ -130,6 +130,36 @@ Older rows of `Altium Designer` name the top for every surface pad. When no pad
 of such a document is on the bottom, the pads of a bottom part follow their part. A host that builds rows of its own must not name
 `kicad` or `Altium Designer` for them unless it keeps the frame of these files.
 
+### Parts of a board
+
+- Every footprint is a `pcb_component` with a `source_component` of its own, also
+  where a board repeats a reference, for example for logos, mounting holes, and
+  placeholders such as `REF**`. Their `name` stays the reference as written.
+- The first footprint with a reference has the plain ids of it, for example
+  `…_pcb_component_ref`. Every further one adds its KiCad `uuid` (`tstamp` in
+  older files), and a number where the file has none or repeats it. Ids of
+  references that occur once never change. Among repeated ones, the plain id
+  belongs to the one that the file lists first.
+
+### Keepouts and zones of a board
+
+- A rule area that forbids something on a copper layer is a `pcb_keepout`.
+  `keepout_targets` tells what it forbids: `tracks`, `vias`, `pads`,
+  `copperpour`, and `footprints`. Most rule areas forbid only some of them, so a
+  reader that treats every keepout as closed is stricter than KiCad.
+- CircuitJSON has keepouts as rectangles and circles only. Any other outline
+  states the box around it as `rect`, and the outline as `points` with
+  `legacy_shape: 'polygon'`, which the shared renderer draws.
+- `layers` lists the copper layers, `source_layers` all KiCad layers where some
+  have no copper. `name` is the name of the area. The keepout of a footprint
+  names it as `pcb_component_id` and comes back inside of it.
+- Rule areas that allow everything and those without a copper layer have no row.
+- A `pcb_copper_pour` is copper that exists, so a zone has one for each of its
+  filled areas and none without a fill. CircuitJSON has no row for a zone that is
+  yet to be filled, and one with its outline would show copper that the board
+  does not have. The native model lists the outlines of all zones as
+  `pcb.zoneSemantics`.
+
 ### Pads of a board
 
 - A pad without a number has no `pcb_port`, no `source_port`, and empty
