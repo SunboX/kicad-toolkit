@@ -121,7 +121,7 @@ The tests cover:
   everything that tells it, wires that miss their pin, junctions, crossing
   wires, parts of a net that do not touch, nets with the same name, labels
   beside their net, lines with and without traces, and parts without a drawing
-- Units of 3D models: VRML and other formats in the rows of a board, and their
+- Units of 3D models: VRML, glTF, and other formats in the rows of a board, and their
   scale on the way to KiCad and back
 - Texts of made-up sheets against the places where KiCad draws them: fields of
   turned and mirrored symbols, texts at every angle and alignment, and text

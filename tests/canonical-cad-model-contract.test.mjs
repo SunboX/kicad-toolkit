@@ -314,7 +314,7 @@ test('KIPRJMOD keeps reporting models missing from every enclosing directory', (
     )
 })
 
-test('CAD rows state the unit KiCad counts each model format in', () => {
+test('CAD rows state the unit each model format counts in', () => {
     for (const [reference, millimeters] of [
         ['parts/body.wrl', 2.54],
         ['parts/BODY.WRL', 2.54],
@@ -323,7 +323,11 @@ test('CAD rows state the unit KiCad counts each model format in', () => {
         ['parts/body.step', 1],
         ['parts/body.stp', 1],
         ['parts/body.wrl.step', 1],
-        ['parts/body.glb', 1],
+        ['parts/body.glb', 1000],
+        ['parts/BODY.GLB', 1000],
+        ['parts/body.gltf', 1000],
+        ['https://models.example/body.glb?download=1', 1000],
+        ['parts/body.glb.step', 1],
         ['parts/body.obj', 1],
         ['parts/body.stl', 1]
     ]) {

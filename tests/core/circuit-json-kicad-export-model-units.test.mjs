@@ -79,6 +79,18 @@ test('models keep their size when KiCad counts their format in its own unit', ()
         ],
         [{ model_step_url: 'body.step' }, '1 1 1'],
         [
+            { model_glb_url: 'body.glb', model_unit_to_mm_scale_factor: 1000 },
+            '1 1 1'
+        ],
+        [
+            {
+                model_gltf_url: 'body.gltf',
+                model_unit_to_mm_scale_factor: 1000
+            },
+            '1 1 1'
+        ],
+        [{ model_glb_url: 'body.glb' }, '0.001 0.001 0.001'],
+        [
             {
                 model_wrl_url: 'body.wrl',
                 model_scale: { x: 0.5, y: 1, z: 2 },
@@ -91,7 +103,18 @@ test('models keep their size when KiCad counts their format in its own unit', ()
     }
 })
 
-test('the scale of VRML models survives the way to CircuitJSON and back', () => {
+test('the scale of models survives the way to CircuitJSON and back', () => {
+    for (const name of ['body.wrl', 'body.glb', 'body.gltf', 'body.step']) {
+        assert.deepEqual(returnedScales(name), ['1 2 0.5'], name)
+    }
+})
+
+/**
+ * Brings a made-up board to CircuitJSON and back and lists its scales.
+ * @param {string} modelName File name of the model.
+ * @returns {string[]}
+ */
+function returnedScales(modelName) {
     const document = Parser.parse({
         fileName: 'units.kicad_pcb',
         data: `(kicad_pcb (version 20241229)
@@ -99,7 +122,7 @@ test('the scale of VRML models survives the way to CircuitJSON and back', () => 
                 (fill none) (layer "Edge.Cuts"))
             (footprint "Made:Body" (layer "F.Cu") (at 10 10)
                 (property "Reference" "U1" (at 0 -3 0) (layer "F.SilkS"))
-                (model "body.wrl" (offset (xyz 0 0 0)) (scale (xyz 1 2 0.5))
+                (model "${modelName}" (offset (xyz 0 0 0)) (scale (xyz 1 2 0.5))
                     (rotate (xyz 0 0 0)))))`
     })
     const result = CircuitJsonKicadProjectExporter.export(document.model, {
@@ -109,8 +132,5 @@ test('the scale of VRML models survives the way to CircuitJSON and back', () => 
         entry.path.endsWith('.kicad_pcb')
     )
 
-    assert.deepEqual(
-        [...new Set(modelScales(new TextDecoder().decode(board.bytes)))],
-        ['1 2 0.5']
-    )
-})
+    return [...new Set(modelScales(new TextDecoder().decode(board.bytes)))]
+}

@@ -275,8 +275,8 @@ Board and model-local transforms remain independent:
 - `model_offset`, `model_rotation`, and `model_scale` contain the model node's
   local offset in millimeters, rotation in degrees, and axis scale.
 - `model_unit_to_mm_scale_factor` states the millimeters of one unit in the
-  model file: 2.54 for VRML files, which KiCad counts in tenths of an inch, and
-  1 for all others. It comes on top of `model_scale`.
+  model file: 2.54 for VRML files, which KiCad counts in tenths of an inch, 1000
+  for GLB and GLTF files, which count in meters, and 1 for all others. It comes on top of `model_scale`.
 - `model_asset.project_relative_path`, `model_asset.url`, and the matching
   `model_*_url` field contain the exact canonical project asset path.
 
