@@ -82,6 +82,7 @@ export class CircuitJsonPcbTextBuilder {
             // The letters are holes in a filled frame.
             ...(text.isKnockout === true ? { is_knockout: true } : {})
         }
+        const fontFace = Primitives.string(text.fontFace, '')
         const strokeWidth = Primitives.pcbTextStrokeWidth(text)
         const sourceTextKind = Primitives.string(
             text.textKind || text.sourceType || text.propertyName || text.kind,
@@ -94,6 +95,8 @@ export class CircuitJsonPcbTextBuilder {
         )
 
         if (strokeWidth !== undefined) element.stroke_width = strokeWidth
+        // Texts without one take the stroke font of KiCad.
+        if (fontFace) element.source_font_face = fontFace
         if (sourceTextKind) element.source_text_kind = sourceTextKind
         if (sourceLayer) element.source_layer = sourceLayer
         if (sourceType) element.source_type = sourceType

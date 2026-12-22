@@ -249,3 +249,39 @@ test('texts of KiCad boards tell that their letters are holes', () => {
         )
     }
 })
+
+test('texts of KiCad boards name a font of their own', () => {
+    const text = (kind, name, face) =>
+        `(${kind} "${name}" (at 0 0) (layer "F.SilkS")
+            (effects (font ${face} (size 1 1) (thickness 0.15))))`
+    const rows = [
+        ...KicadParser.parseArrayBuffer(
+            'made.kicad_pcb',
+            FakeKicadBoard.bytes(
+                FakeKicadBoard.withNodes(
+                    [
+                        `(footprint "Made:Mark" (layer "F.Cu") (at 10 20)
+                            ${text('property "Reference"', 'T1', '(face "Made Sans")')}
+                            ${text('fp_text user', 'T2', '(face "Made Sans")')}
+                            ${text('fp_text user', 'T3', '')})`,
+                        text('gr_text', 'T4', '(face "Made Sans")'),
+                        text('gr_text', 'T5', '')
+                    ].join('\n')
+                )
+            )
+        )
+    ].filter((row) => /^T\d$/u.test(row.text))
+
+    assert.deepEqual(
+        rows
+            .map((row) => [row.text, row.source_font_face])
+            .sort(([left], [right]) => left.localeCompare(right)),
+        [
+            ['T1', 'Made Sans'],
+            ['T2', 'Made Sans'],
+            ['T3', undefined],
+            ['T4', 'Made Sans'],
+            ['T5', undefined]
+        ]
+    )
+})
