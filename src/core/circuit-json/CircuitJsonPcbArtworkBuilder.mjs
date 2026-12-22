@@ -3,17 +3,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonPcbPartCopperBuilder } from './CircuitJsonPcbPartCopperBuilder.mjs'
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
+
+/** Drawn shapes that are copper on a copper layer. */
+const COPPER_SHAPES = new Set([
+    'line',
+    'arc',
+    'circle',
+    'polygon',
+    'rect',
+    'curve'
+])
 
 /**
  * Builds Circuit JSON PCB artwork elements from parsed graphic drawings.
  */
 export class CircuitJsonPcbArtworkBuilder {
     /**
-     * Appends artwork elements for non-copper PCB graphics.
+     * Appends artwork elements for PCB graphics. On copper only those of
+     * footprints have rows.
      * @param {object[]} circuitJson Circuit JSON element sink.
      * @param {string} idScope Deterministic id scope.
      * @param {unknown[]} drawings Parsed drawing rows.
@@ -31,7 +43,72 @@ export class CircuitJsonPcbArtworkBuilder {
                 options
             )
             if (element) circuitJson.push(element)
+            else {
+                circuitJson.push(
+                    ...CircuitJsonPcbArtworkBuilder.#partCopper(
+                        idScope,
+                        drawing,
+                        drawingIndex,
+                        options
+                    )
+                )
+            }
         }
+    }
+
+    /**
+     * Builds the rows of a shape that a footprint draws on copper.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, unknown>} drawing Parsed drawing row.
+     * @param {number} drawingIndex Drawing index.
+     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
+     * @returns {object[]}
+     */
+    static #partCopper(idScope, drawing, drawingIndex, options) {
+        if (
+            drawing?.material !== 'copper' ||
+            !COPPER_SHAPES.has(String(drawing.type || ''))
+        ) {
+            return []
+        }
+        const units = options.coordinateUnits || 'mil'
+        const componentId = CircuitJsonPcbArtworkBuilder.#ownerComponentId(
+            drawing,
+            options.ownerComponentIds
+        )
+        const shape = componentId
+            ? CircuitJsonPcbArtworkBuilder.#shape(drawing, units)
+            : null
+        if (!shape) return []
+
+        return CircuitJsonPcbPartCopperBuilder.rows(
+            {
+                ...shape,
+                route: CircuitJsonPcbArtworkBuilder.#route(shape).map(
+                    ({ x, y }) => Primitives.point(x, y)
+                ),
+                strokeWidth: CircuitJsonPcbArtworkBuilder.#length(
+                    drawing.strokeWidth ?? drawing.width,
+                    units,
+                    0
+                ),
+                isFilled: drawing.fill === true
+            },
+            {
+                layer: String(drawing.layer),
+                componentId,
+                idOf: (type) =>
+                    Primitives.id(idScope, [
+                        type,
+                        ...(options.idParts || []),
+                        drawing.id || drawing.uuid || drawingIndex
+                    ]),
+                source: {
+                    source_layer: String(drawing.layer),
+                    source_type: String(drawing.sourceType || drawing.type)
+                }
+            }
+        )
     }
 
     /**

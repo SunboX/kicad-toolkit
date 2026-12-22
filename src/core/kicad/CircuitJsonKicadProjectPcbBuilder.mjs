@@ -5,6 +5,7 @@ import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadP
 import { CircuitJsonKicadProjectPcbArtworkBuilder as ArtworkBuilder } from './CircuitJsonKicadProjectPcbArtworkBuilder.mjs'
 import { CircuitJsonKicadProjectPcbBoardArtworkBuilder as BoardArtworkBuilder } from './CircuitJsonKicadProjectPcbBoardArtworkBuilder.mjs'
 import { CircuitJsonKicadProjectPcbBoardGeometryBuilder as BoardGeometryBuilder } from './CircuitJsonKicadProjectPcbBoardGeometryBuilder.mjs'
+import { CircuitJsonKicadProjectPcbCopperBuilder as CopperBuilder } from './CircuitJsonKicadProjectPcbCopperBuilder.mjs'
 import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
 import { CircuitJsonKicadProjectPcbModelBuilder as ModelBuilder } from './CircuitJsonKicadProjectPcbModelBuilder.mjs'
 import { CircuitJsonKicadProjectPcbNetResolver as NetResolver } from './CircuitJsonKicadProjectPcbNetResolver.mjs'
@@ -118,51 +119,41 @@ export class CircuitJsonKicadProjectPcbBuilder {
                 name,
                 ...FILE_FORMAT,
                 ...content,
-                ...CircuitJsonKicadProjectPcbBuilder.#copperLines(
+                ...CircuitJsonKicadProjectPcbBuilder.#copperNodes(
                     context,
-                    libraryRow
+                    libraryRow,
+                    true
                 )
             ]
         }
-        return CircuitJsonKicadProjectPcbBuilder.#footprint(
-            context,
-            row,
-            Metadata.footprintLibId(context, row),
-            row.referenceDesignator || row.reference
-        )
+        return [
+            ...CircuitJsonKicadProjectPcbBuilder.#footprint(
+                context,
+                row,
+                Metadata.footprintLibId(context, row),
+                row.referenceDesignator || row.reference
+            ),
+            ...CircuitJsonKicadProjectPcbBuilder.#copperNodes(
+                context,
+                row,
+                false
+            )
+        ]
     }
 
     /**
-     * Builds the traces that belong to a part as lines of its footprint. On a
-     * board they are traces, which have a net.
+     * Builds the copper that a footprint draws besides its pads.
      * @param {object} context Export context.
-     * @param {object} row Component row as a library lays it out.
+     * @param {object} row Component row.
+     * @param {boolean} isLibrary Whether the footprint lies in a library.
      * @returns {Array[]}
      */
-    static #copperLines(context, row) {
-        return PcbRows.owned(context, row)
-            .filter(({ element }) => element.type === 'pcb_trace')
-            .flatMap(({ element }) =>
-                CircuitJsonKicadProjectPcbBuilder.traceSegments(
-                    context,
-                    element
-                ).map(([, start, end, width, layer], index) => [
-                    'fp_line',
-                    start,
-                    end,
-                    ['stroke', width, ['type', 'solid']],
-                    layer,
-                    [
-                        'uuid',
-                        Utils.uuid(
-                            'art:trace:' +
-                                Utils.text(element.pcb_trace_id) +
-                                ':' +
-                                index
-                        )
-                    ]
-                ])
-            )
+    static #copperNodes(context, row, isLibrary) {
+        return CopperBuilder.nodes(context, row, {
+            isLibrary,
+            segments: (trace) =>
+                CircuitJsonKicadProjectPcbBuilder.traceSegments(context, trace)
+        })
     }
 
     /**
@@ -289,7 +280,9 @@ export class CircuitJsonKicadProjectPcbBuilder {
     static pcbSegments(context) {
         const segments = []
         for (const trace of context.elements.filter(
-            (element) => element?.type === 'pcb_trace'
+            (element) =>
+                element?.type === 'pcb_trace' &&
+                !CopperBuilder.isDrawn(context, element)
         )) {
             segments.push(
                 ...CircuitJsonKicadProjectPcbBuilder.traceSegments(
@@ -545,6 +538,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static copperZones(context) {
         return ZoneBuilder.nodes(context, {
+            isIncluded: (element) => !CopperBuilder.isDrawn(context, element),
             copperLayer: Layers.copper,
             netName: NetResolver.netName
         })

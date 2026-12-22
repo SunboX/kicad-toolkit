@@ -19,14 +19,16 @@ export class CircuitJsonKicadProjectPcbShapeBuilder {
      * @returns {Array | null} Node, or nothing for a path that is only a route.
      */
     static node(element, options) {
-        if (!/_(?:path|outline)$/u.test(element.type)) return null
+        if (!/_(?:path|outline|trace|copper_pour)$/u.test(element.type)) {
+            return null
+        }
         const points = CircuitJsonKicadProjectPcbShapeBuilder.#points(
             element
         ).map((point) => options.place(point))
         if (!points.length) return null
 
         const [stroke, ...identity] = options.tail
-        const shape = element.shape
+        const shape = CircuitJsonKicadProjectPcbShapeBuilder.#shapeOf(element)
         const names =
             shape === 'arc'
                 ? ['start', 'mid', 'end']
@@ -191,18 +193,31 @@ export class CircuitJsonKicadProjectPcbShapeBuilder {
     }
 
     /**
+     * Names the shape of a path. Copper pours know no circles, so a round one
+     * is a polygon that states its center and its radius.
+     * @param {object} element Path element.
+     * @returns {string | undefined}
+     */
+    static #shapeOf(element) {
+        return element.type === 'pcb_copper_pour' && element.radius > 0
+            ? 'circle'
+            : element.shape
+    }
+
+    /**
      * Resolves the points that define the shape of a path.
      * @param {object} element Path element.
      * @returns {{ x: number, y: number }[]} Points, or none without a shape.
      */
     static #points(element) {
-        if (element.shape === 'arc') {
+        const shape = CircuitJsonKicadProjectPcbShapeBuilder.#shapeOf(element)
+        if (shape === 'arc') {
             const points = [element.start, element.mid, element.end].map(
                 (point) => Utils.point(point)
             )
             return points.every(Boolean) ? points : []
         }
-        if (element.shape === 'circle') {
+        if (shape === 'circle') {
             const center = Utils.point(element.center)
             const radius = Utils.number(element.radius, 0)
             return center && radius > 0
@@ -210,7 +225,7 @@ export class CircuitJsonKicadProjectPcbShapeBuilder {
                 : []
         }
         const points =
-            element.shape === 'polygon'
+            shape === 'polygon'
                 ? Utils.points(element, ['points', 'route'])
                 : []
         return points.length >= 3 ? points : []

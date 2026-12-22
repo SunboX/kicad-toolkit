@@ -19,13 +19,16 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
     /**
      * Builds all copper zone nodes.
      * @param {object} context Export context.
-     * @param {{ netName: Function, copperLayer: Function }} options Builder hooks.
+     * @param {{ netName: Function, copperLayer: Function, isIncluded: (element: object) => boolean }} options Builder hooks.
      * @returns {Array[]}
      */
     static nodes(context, options) {
         return ZONE_TYPES.flatMap((type) =>
             context.elements
-                .filter((element) => element?.type === type)
+                .filter(
+                    (element) =>
+                        element?.type === type && options.isIncluded(element)
+                )
                 .map((element, index) =>
                     CircuitJsonKicadProjectPcbZoneBuilder.node(
                         context,

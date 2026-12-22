@@ -7,8 +7,21 @@ const { child } = SExpressionTree
 const POLYGONS = new Set(['gr_poly', 'fp_poly'])
 const CLOSED_SHAPES = new Set(['gr_circle', 'fp_circle', 'gr_rect', 'fp_rect'])
 
-/** Tells the lines and the filling of drawings of a board or a footprint. */
+/** Tells the layers, the lines, and the filling of drawings of a board or a footprint. */
 export class KicadPcbShapeStyle {
+    /**
+     * Names the layers of a shape. Copper without solder mask on it lies on a
+     * copper layer and on a mask layer at once.
+     * @param {Array} node Shape node.
+     * @returns {string[]} One layer or more, an empty name if none is stated.
+     */
+    static layers(node) {
+        const names = (child(node, 'layers') || child(node, 'layer') || [])
+            .slice(1)
+            .map(String)
+        return names.length ? names : ['']
+    }
+
     /**
      * Resolves stroke width from modern or legacy syntax.
      * @param {Array} node Item node.

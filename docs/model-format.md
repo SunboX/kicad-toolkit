@@ -162,6 +162,16 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   yet to be filled, and one with its outline would show copper that the board
   does not have. The native model lists the outlines of all zones as
   `pcb.zoneSemantics`.
+- Lines, arcs, circles, rectangles, polygons, and curves that a footprint draws
+  on copper are copper of its part, and each row names it as `pcb_component_id`.
+  A line is a `pcb_trace`, which states an arc or a circle as `shape` beside its
+  `route`. A filled shape is a `pcb_copper_pour`. If KiCad draws a line around
+  it, a polygon has a further `pcb_trace` for that line, and the area of a circle
+  includes it; a round pour states its `center` and `radius`. These rows have no
+  net, as in KiCad, and the exporter writes them back as drawings of the
+  footprint.
+- A shape on several layers, such as copper without solder mask, has rows for
+  each of them.
 
 ### Pads of a board
 

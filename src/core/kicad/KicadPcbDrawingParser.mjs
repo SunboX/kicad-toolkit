@@ -177,7 +177,12 @@ export class KicadPcbDrawingParser {
 function parseVisibleItem(node, index, context) {
     const type = String(node?.[0] || '')
     if (graphicNodeNames.has(type)) {
-        return { drawings: parseGraphicShape(node, index, context), texts: [] }
+        return {
+            drawings: KicadPcbShapeStyle.layers(node).flatMap((layer, place) =>
+                parseGraphicShape(node, index, context, layer, place)
+            ),
+            texts: []
+        }
     }
     if (textBoxNodeNames.has(type)) return parseTextBox(node, index, context)
     if (type === 'table') return parseTable(node, index, context)
@@ -196,18 +201,20 @@ function parseVisibleItem(node, index, context) {
 }
 
 /**
- * Parses one graphical shape.
+ * Parses one graphical shape on one of its layers.
  * @param {Array} node Shape node.
  * @param {number} index Shape index.
  * @param {object} context Parser context.
+ * @param {string} layer Layer name.
+ * @param {number} place Position of the layer in the shape.
  * @returns {object[]}
  */
-function parseGraphicShape(node, index, context) {
-    const layer = textValue(child(node, 'layer')) || ''
+function parseGraphicShape(node, index, context, layer, place) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const fill = KicadPcbShapeStyle.isFilled(node, layer)
     const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, fill ? 0 : 0.12)
-    const id = `${context.ownerId}:drawing:${index}`
+    const id =
+        `${context.ownerId}:drawing:${index}` + (place ? ':' + layer : '')
     const base = {
         id,
         ownerId: context.ownerId,
