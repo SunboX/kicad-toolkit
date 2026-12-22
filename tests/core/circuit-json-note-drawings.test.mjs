@@ -89,7 +89,7 @@ test('drawings on layers for notes, masks, and paste are notes', () => {
     assert.equal(CircuitJsonConformanceChecker.check(model).valid, true)
 })
 
-/** Verifies that a measure, whose lines are not known, adds no wrong line. */
+/** Verifies that a measure draws its own lines and not the one it measures. */
 test('dimensions add no line between the points they measure', () => {
     const model = parse(
         '',
@@ -98,7 +98,10 @@ test('dimensions add no line between the points they measure', () => {
             (gr_text "10 mm" (at 5 4) (layer "Dwgs.User")))`
     )
 
-    assert.equal(rowsOf(model, 'pcb_note_path').length, 0)
+    const rows = rowsOf(model, 'pcb_note_path')
+    // Two reach out, the text splits the third, and four are arrows.
+    assert.equal(rows.length, 8)
+    assert.ok(rows.every(({ route }) => route.some(({ y }) => y !== 0)))
     assert.equal(rowsOf(model, 'pcb_note_text').length, 1)
 })
 

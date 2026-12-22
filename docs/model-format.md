@@ -188,6 +188,10 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   `covered_with_solder_mask: false`, and `solder_mask_margin` if the opening is wider.
   The row of the mask layer has `is_mask_opening`, and the exporter writes both back as
   one shape on both layers.
+- Dashes, dimensions, targets, and barcodes on layers without copper are split in the same
+  way. Each piece is a `pcb_silkscreen_path`, `pcb_fabrication_note_path`, or `pcb_note_path`
+  with an id of its own. A path has no holes, so a bar with holes is one outline with slits
+  that have no width. A courtyard is never split.
 - The exporter writes a `pcb_copper_text` as a text on the copper layer that its
   `source_layer` or `layer` names, also on inner layers. A text with
   `pcb_component_id` belongs to the footprint, any other to the board.

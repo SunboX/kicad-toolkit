@@ -5,6 +5,7 @@
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonPcbDrawnCopperBuilder } from './CircuitJsonPcbDrawnCopperBuilder.mjs'
+import { CircuitJsonKicadProjectPcbSlitOutline as SlitOutline } from '../kicad/CircuitJsonKicadProjectPcbSlitOutline.mjs'
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 
@@ -46,25 +47,47 @@ export class CircuitJsonPcbArtworkBuilder {
         for (const [drawingIndex, drawing] of Primitives.array(
             drawings
         ).entries()) {
-            const element = CircuitJsonPcbArtworkBuilder.#element(
-                idScope,
-                drawing,
-                drawingIndex,
-                options
-            )
-            if (element) circuitJson.push(element)
-            else {
-                circuitJson.push(
-                    ...CircuitJsonPcbArtworkBuilder.#drawnCopper(
-                        circuitJson,
+            const elements = CircuitJsonPcbArtworkBuilder.#drawnPieces(drawing)
+                .map((piece) =>
+                    CircuitJsonPcbArtworkBuilder.#element(
                         idScope,
-                        drawing,
+                        piece,
                         drawingIndex,
                         options
                     )
                 )
-            }
+                .filter(Boolean)
+            circuitJson.push(
+                ...(elements.length
+                    ? elements
+                    : CircuitJsonPcbArtworkBuilder.#drawnCopper(
+                          circuitJson,
+                          idScope,
+                          drawing,
+                          drawingIndex,
+                          options
+                      ))
+            )
         }
+    }
+
+    /**
+     * Splits a drawing into the lines and areas that it draws. A courtyard
+     * stays whole, since its outline states the place that a part takes.
+     * @param {unknown} drawing Parsed drawing row.
+     * @returns {unknown[]}
+     */
+    static #drawnPieces(drawing) {
+        if (
+            !drawing ||
+            typeof drawing !== 'object' ||
+            CircuitJsonPcbArtworkBuilder.#isSkippedDrawing(drawing) ||
+            CircuitJsonPcbArtworkBuilder.#elementType(drawing) ===
+                'pcb_courtyard'
+        ) {
+            return [drawing]
+        }
+        return CircuitJsonPcbDrawnCopperBuilder.pieces(drawing)
     }
 
     /**
@@ -203,7 +226,7 @@ export class CircuitJsonPcbArtworkBuilder {
             source_type: String(drawing.sourceType || drawing.type || ''),
             // The copper of the same shape tells that no mask covers it.
             ...(drawing.isMaskOpening ? { is_mask_opening: true } : {}),
-            ...shape
+            ...CircuitJsonPcbArtworkBuilder.#withoutHoles(shape)
         }
         const ownerComponentId = CircuitJsonPcbArtworkBuilder.#ownerComponentId(
             drawing,
@@ -212,6 +235,24 @@ export class CircuitJsonPcbArtworkBuilder {
 
         if (ownerComponentId) element.pcb_component_id = ownerComponentId
         return CircuitJsonPcbArtworkBuilder.#canonicalElement(element)
+    }
+
+    /**
+     * Turns an area with holes into one outline, since a path has no holes.
+     * @param {{ points?: { x: number, y: number }[], holes?: { x: number, y: number }[][] }} shape Shape in millimeters.
+     * @returns {object}
+     */
+    static #withoutHoles({ holes, ...shape }) {
+        if (!holes?.length) return shape
+        const [outline, ...inner] = [shape.points, ...holes].map((ring) =>
+            ring.slice(0, -1)
+        )
+        return {
+            ...shape,
+            points: CircuitJsonPcbArtworkBuilder.#closedPoints(
+                SlitOutline.points(outline, inner)
+            )
+        }
     }
 
     /**
