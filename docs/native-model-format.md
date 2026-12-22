@@ -257,6 +257,11 @@ pad relative to its part, and `shapeRotation` the clockwise angle with which its
 shape stands on the board. Drill offsets are preserved
 on raw pads and applied by the SVG drill renderer. Custom pad primitives can
 include line, circle, polygon, arc, and cubic curve geometry.
+Each has a `strokeWidth` in millimeters, from `(width N)` or
+`(stroke (width N))`, and `fill`. `isTemplate` marks `gr_vector` and `gr_bbox`,
+which are marks for spokes and for the number and no copper. The copper of such
+a pad is its anchor, round unless the pad states `rect`, and all other shapes.
+`KicadPcbPadParser.geometryForPad` returns the polygon around it.
 Circuit JSON SMT pad projections map `roundrect` pads to rectangular pad
 elements with `corner_radius`. Exact 90, 180, and 270 degree rotations are folded
 into width/height so simple right-angle pads stay unrotated in serialized

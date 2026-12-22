@@ -219,6 +219,10 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 - `x` and `y` of a `pcb_plated_hole` are the place of the copper, and
   `hole_offset_x` and `hole_offset_y` lead from there to the hole. The port
   stands at the hole, which is the place of the pad in KiCad.
+- The outline of a KiCad pad with a form of its own surrounds its anchor and all
+  of its shapes with the width of their lines. An outline has no holes, so free
+  areas inside and pieces apart from each other are joined with it by slits and
+  bridges that have no width. Marks for spokes and for the number are no copper.
 - `source_layers` lists the KiCad layers of a pad that differ from the usual
   ones, for example of a pad without paste.
 - `source_net_id` names the net of a pad to which no track leads.

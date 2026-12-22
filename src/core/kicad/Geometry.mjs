@@ -151,6 +151,11 @@ export class Geometry {
                 pointValue
             )
         }
+        if (geometry.kind === 'compound') {
+            return (
+                Array.isArray(geometry.parts) ? geometry.parts : []
+            ).flatMap(Geometry.pointsForGeometryBounds)
+        }
         return []
     }
 
@@ -299,6 +304,14 @@ function roundMetric(value) {
 function analyticClearance(first, second) {
     const firstKind = String(first?.kind || '')
     const secondKind = String(second?.kind || '')
+    if (firstKind === 'compound') {
+        const clearances = (first.parts || [])
+            .map((part) => analyticClearance(part, second))
+            .filter((clearance) => clearance !== null)
+        return clearances.length ? Math.min(...clearances) : null
+    }
+    if (secondKind === 'compound') return analyticClearance(second, first)
+
     const firstSegment = segmentLike(first)
     const secondSegment = segmentLike(second)
 

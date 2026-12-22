@@ -57,16 +57,16 @@ test('the outline of a turned free pad on the top turns as KiCad draws it', () =
     const [pad] = ofType(
         rowsWithPads(
             `(pad "1" smd custom (at 2 0 90) (size 0.2 0.2) (layers "F.Cu")
-                (primitives (gr_poly (pts (xy 0 0) (xy 1 0) (xy 0 0.5)) (width 0) (fill yes))))`
+                (primitives (gr_poly (pts (xy -0.2 -0.2) (xy 1 -0.2) (xy -0.2 0.8)) (width 0) (fill yes))))`
         ),
         'pcb_smtpad'
     )
 
     // A quarter turn counter-clockwise brings the long side up, to a lower y.
     assert.deepEqual(pad.points, [
-        { x: 12, y: 10 },
-        { x: 12, y: 9 },
-        { x: 12.5, y: 10 }
+        { x: 11.8, y: 10.2 },
+        { x: 11.8, y: 9 },
+        { x: 12.8, y: 10.2 }
     ])
 })
 
@@ -99,7 +99,7 @@ test('an opening in the paste mask is no copper pad', () => {
     const rows = rowsWithPads(
         `(pad "" smd roundrect (at 1 2 30) (size 0.8 0.4) (layers "F.Paste") (roundrect_rratio 0.25))
          (pad "" smd custom (at 4 0) (size 0.1 0.1) (layers "F.Paste")
-            (primitives (gr_poly (pts (xy 0 0) (xy 1 0) (xy 0 2)) (width 0) (fill yes))))`
+            (primitives (gr_poly (pts (xy -0.2 -0.2) (xy 1 -0.2) (xy -0.2 1.8)) (width 0) (fill yes))))`
     )
     const [turned, free] = ofType(rows, 'pcb_solder_paste')
 
@@ -111,12 +111,12 @@ test('an opening in the paste mask is no copper pad', () => {
     assert.deepEqual([turned.x, turned.y, turned.layer], [11, 12, 'top'])
     assert.deepEqual(
         [free.shape, free.x, free.y, free.width, free.height],
-        ['rect', 14.5, 11, 1, 2]
+        ['rect', 14.4, 10.8, 1.2, 2]
     )
     assert.deepEqual(free.points, [
-        { x: 14, y: 10 },
-        { x: 15, y: 10 },
-        { x: 14, y: 12 }
+        { x: 13.8, y: 9.8 },
+        { x: 15, y: 9.8 },
+        { x: 13.8, y: 11.8 }
     ])
     assert.deepEqual(CircuitJsonDocument.validateModel(rows), [])
 })

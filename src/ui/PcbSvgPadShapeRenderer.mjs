@@ -3,6 +3,7 @@
 
 import { pathFromPoints } from './PcbSvgPathBuilder.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
 
 /**
  * Renders pad copper and drill shapes.
@@ -16,7 +17,7 @@ export class PcbSvgPadShapeRenderer {
      * @returns {string}
      */
     static renderPadShape(pad, attributes, transform) {
-        if (pad.shape === 'custom' && pad.customPrimitives?.length) {
+        if (KicadPcbPadCopper.hasOwnShapes(pad)) {
             return renderCustomPad(pad, attributes)
         }
 
@@ -59,18 +60,57 @@ export class PcbSvgPadShapeRenderer {
 }
 
 /**
- * Renders a custom pad from local primitive geometry.
+ * Renders a custom pad from its anchor and its local primitive geometry.
  * @param {object} pad Pad model.
  * @param {string} attributes SVG attributes.
  * @returns {string}
  */
 function renderCustomPad(pad, attributes) {
-    const customAttributes = attributes.replace(
-        'class="pcb-pad"',
-        'class="pcb-pad pcb-pad--custom"'
+    const shapes = KicadPcbPadCopper.shapes(pad)
+    const customAttributes = strokedPadAttributes(
+        attributes.replace(
+            'class="pcb-pad"',
+            'class="pcb-pad pcb-pad--custom"'
+        ),
+        shapes
     )
     const transform = `translate(${formatNumber(pad.x)} ${formatNumber(pad.y)}) rotate(${formatNumber(pad.shapeRotation ?? pad.rotation ?? 0)})`
-    return `<g ${customAttributes} transform="${transform}">${pad.customPrimitives.map(renderCustomPrimitive).join('')}</g>`
+    return `<g ${customAttributes} transform="${transform}">${renderCustomAnchor(pad)}${shapes.map(renderCustomPrimitive).join('')}</g>`
+}
+
+/**
+ * Gives lines that are copper the color of the pad instead of the color of its
+ * border, and the round ends that KiCad gives them. Both stand on the pad, so
+ * that style sheets still color all of it at once.
+ * @param {string} attributes SVG attributes of the pad.
+ * @param {object[]} shapes Shapes of the pad.
+ * @returns {string}
+ */
+function strokedPadAttributes(attributes, shapes) {
+    if (!shapes.some((shape) => Number(shape.strokeWidth) > 0)) {
+        return attributes
+    }
+    const fill = /(?:^|\s)fill="([^"]*)"/u.exec(attributes)?.[1]
+    const colored = fill
+        ? attributes.replace(/(^|\s)stroke="[^"]*"/u, `$1stroke="${fill}"`)
+        : attributes
+    return `${colored} stroke-linecap="round" stroke-linejoin="round"`
+}
+
+/**
+ * Renders the anchor, the piece of copper that every custom pad has, below the
+ * other shapes. An anchor that an area covers is left out, since colors that
+ * let light through would show both.
+ * @param {object} pad Pad model.
+ * @returns {string}
+ */
+function renderCustomAnchor(pad) {
+    const anchor = KicadPcbPadCopper.anchor(pad)
+    if (!anchor || KicadPcbPadCopper.coversAnchor(pad)) return ''
+    const className = 'pcb-pad-primitive pcb-pad-primitive--anchor'
+    return anchor.isRound
+        ? `<circle class="${className}" cx="0" cy="0" r="${formatNumber(anchor.width / 2)}"/>`
+        : `<rect class="${className}" x="${formatNumber(-anchor.width / 2)}" y="${formatNumber(-anchor.height / 2)}" width="${formatNumber(anchor.width)}" height="${formatNumber(anchor.height)}"/>`
 }
 
 /**

@@ -3,7 +3,8 @@
 
 import { Geometry } from './Geometry.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
-import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
+import { KicadPcbPadCopper } from './KicadPcbPadCopper.mjs'
+import { KicadPcbPadPrimitiveParser } from './KicadPcbPadPrimitiveParser.mjs'
 
 /**
  * Parses KiCad PCB pad geometry, drill, custom primitive, and padstack detail.
@@ -66,24 +67,32 @@ export class KicadPcbPadParser {
      */
     static pointsForPad(pad) {
         return Geometry.pointsForGeometryBounds(
-            KicadPcbPadParser.geometryForPad(pad)
+            KicadPcbPadCopper.hasOwnShapes(pad)
+                ? KicadPcbPadCopper.geometry(pad)
+                : KicadPcbPadParser.geometryForPad(pad)
         )
     }
 
     /**
-     * Returns the copper geometry descriptor for a pad.
+     * Returns the copper geometry descriptor for a pad. A pad with shapes of
+     * its own is the polygon around all of its copper.
      * @param {object} pad Pad.
      * @returns {object}
      */
     static geometryForPad(pad) {
-        const center = {
-            x: numberValue(pad?.x, 0),
-            y: numberValue(pad?.y, 0)
-        }
+        const { rotation, ...center } = KicadPcbPadCopper.place(pad)
         const width = Math.max(0, numberValue(pad?.width, 0))
         const height = Math.max(0, numberValue(pad?.height, width))
-        const rotation = numberValue(pad?.shapeRotation ?? pad?.rotation, 0)
         const shape = String(pad?.shape || '')
+
+        if (KicadPcbPadCopper.hasOwnShapes(pad)) {
+            return Geometry.polygonGeometry(
+                KicadPcbPadCopper.outline({ kicadPad: pad, ...pad }).map(
+                    (point) =>
+                        Geometry.transformPoint(point, { ...center, rotation })
+                )
+            )
+        }
 
         if (shape === 'circle' || (shape === 'oval' && width === height)) {
             return Geometry.circleGeometry(center, Math.max(width, height) / 2)
@@ -163,7 +172,9 @@ function parsePadDetail(node) {
         chamfers: parseScalarList(child(node, 'chamfer')),
         padProperties: parseScalarList(child(node, 'property')),
         options: parseOptions(child(node, 'options')),
-        customPrimitives: parsePrimitives(child(node, 'primitives')),
+        customPrimitives: KicadPcbPadPrimitiveParser.parse(
+            child(node, 'primitives')
+        ),
         removeUnusedLayers: optionalBool(child(node, 'remove_unused_layers')),
         keepEndLayers: optionalBool(child(node, 'keep_end_layers')),
         tenting: parseFrontBack(child(node, 'tenting')),
@@ -273,7 +284,7 @@ function parsePadstackLayer(node) {
         clearance: optionalNumber(child(node, 'clearance')),
         tenting: parseFrontBack(child(node, 'tenting')),
         options: parseOptions(child(node, 'options')),
-        primitives: parsePrimitives(child(node, 'primitives'))
+        primitives: KicadPcbPadPrimitiveParser.parse(child(node, 'primitives'))
     }
 }
 
@@ -340,71 +351,6 @@ function parseFrontBack(node) {
         }
     }
     return result
-}
-
-/**
- * Parses custom primitive nodes.
- * @param {Array | undefined} node Primitives node.
- * @returns {object[]}
- */
-function parsePrimitives(node) {
-    return children(node).map(parsePrimitive)
-}
-
-/**
- * Parses one custom primitive node.
- * @param {Array} node Primitive node.
- * @returns {object}
- */
-function parsePrimitive(node) {
-    const sourceType = String(node[0] || '')
-    const layer = textValue(child(node, 'layer'))
-    const base = {
-        sourceType,
-        type: primitiveType(sourceType),
-        layer,
-        strokeWidth: numberValue(child(child(node, 'stroke'), 'width')?.[1], 0),
-        fill: ['yes', 'solid'].includes(String(child(node, 'fill')?.[1] || ''))
-    }
-    if (base.type === 'line') {
-        return {
-            ...base,
-            start: parseVector(child(node, 'start'), { x: 0, y: 0 }),
-            end: parseVector(child(node, 'end'), { x: 0, y: 0 })
-        }
-    }
-    if (base.type === 'circle') {
-        return {
-            ...base,
-            center: parseVector(child(node, 'center'), { x: 0, y: 0 }),
-            end: parseVector(child(node, 'end'), { x: 0, y: 0 })
-        }
-    }
-    if (base.type === 'arc') {
-        return {
-            ...base,
-            start: parseVector(child(node, 'start'), { x: 0, y: 0 }),
-            mid: parseVector(child(node, 'mid'), { x: 0, y: 0 }),
-            end: parseVector(child(node, 'end'), { x: 0, y: 0 })
-        }
-    }
-    return {
-        ...base,
-        points: KicadPcbPointListParser.parsePoints(child(node, 'pts'))
-    }
-}
-
-/**
- * Maps primitive source names to normalized types.
- * @param {string} sourceType Source type.
- * @returns {string}
- */
-function primitiveType(sourceType) {
-    if (sourceType === 'gr_line' || sourceType === 'gr_vector') return 'line'
-    if (sourceType === 'gr_circle') return 'circle'
-    if (sourceType === 'gr_arc') return 'arc'
-    if (sourceType === 'gr_curve') return 'curve'
-    return 'polygon'
 }
 
 /**

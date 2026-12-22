@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbPadCopper } from '../kicad/KicadPcbPadCopper.mjs'
 import { CircuitJsonModelAdapterPadFace } from './CircuitJsonModelAdapterPadFace.mjs'
 
 const MILS_PER_MM = 39.37007874015748
@@ -437,20 +438,8 @@ export class CircuitJsonModelAdapterPrimitives {
             )
         }
 
-        const primitive = CircuitJsonModelAdapterPrimitives.array(
-            pad.customPrimitives
-        ).find((candidate) => {
-            return (
-                String(candidate?.type || '').toLowerCase() === 'polygon' &&
-                CircuitJsonModelAdapterPrimitives.array(candidate.points)
-                    .length >= 3
-            )
-        })
-        if (!primitive) return []
-
-        return CircuitJsonModelAdapterPrimitives.array(primitive.points).map(
-            (point) =>
-                CircuitJsonModelAdapterPrimitives.#padLocalPoint(pad, point)
+        return KicadPcbPadCopper.outline(pad).map((point) =>
+            CircuitJsonModelAdapterPrimitives.#padLocalPoint(pad, point)
         )
     }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from '../core/kicad/Geometry.mjs'
+import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
 import { KicadPcbPadParser } from '../core/kicad/KicadPcbPadParser.mjs'
 import { PcbInteractionItemRegistry } from './PcbInteractionItemRegistry.mjs'
 
@@ -187,7 +188,9 @@ export class PcbInteractionIndex {
             componentKey: PcbInteractionIndex.#componentKeyForPad(pad),
             componentId: String(pad?.footprintId || ''),
             side: PcbInteractionIndex.#side(pad),
-            geometry: KicadPcbPadParser.geometryForPad(pad),
+            geometry: KicadPcbPadCopper.hasOwnShapes(pad)
+                ? KicadPcbPadCopper.geometry(pad)
+                : KicadPcbPadParser.geometryForPad(pad),
             source: pad
         }))
     }
