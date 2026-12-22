@@ -10,13 +10,19 @@ import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
  */
 export class PcbSvgPadShapeRenderer {
     /**
-     * Renders pad geometry by shape.
-     * @param {object} pad Pad model.
+     * Renders the copper of a pad by its shape.
+     * @param {object} source Pad model.
      * @param {string} attributes SVG attributes.
-     * @param {string} transform SVG rotation transform.
      * @returns {string}
      */
-    static renderPadShape(pad, attributes, transform) {
+    static renderPadShape(source, attributes) {
+        const {
+            x: centerX,
+            y: centerY,
+            rotation
+        } = KicadPcbPadCopper.place(source)
+        const pad = { ...source, x: centerX, y: centerY }
+        const transform = `transform="rotate(${formatNumber(rotation)} ${formatNumber(pad.x)} ${formatNumber(pad.y)})"`
         if (KicadPcbPadCopper.hasOwnShapes(pad)) {
             return renderCustomPad(pad, attributes)
         }
@@ -46,7 +52,8 @@ export class PcbSvgPadShapeRenderer {
     static renderPadDrillShape(pad, attributes) {
         const width = Number(pad.drillWidth || pad.drill || 0)
         const height = Number(pad.drillHeight || pad.drill || width)
-        const center = drillCenter(pad)
+        // The hole marks the place of the pad, its copper can lie beside it.
+        const center = { x: Number(pad.x || 0), y: Number(pad.y || 0) }
         const isOval = pad.drillShape === 'oval' && width > 0 && height > 0
         if (!isOval || Math.abs(width - height) < Number.EPSILON) {
             return `<circle ${attributes} cx="${formatNumber(center.x)}" cy="${formatNumber(center.y)}" r="${formatNumber(width / 2)}"/>`
@@ -136,18 +143,6 @@ function renderCustomPrimitive(primitive) {
         return `<path class="${className}" d="${curvePath(primitive.points || [])}"${fill}${strokeWidth}/>`
     }
     return `<path class="${className}" d="${pathFromPoints(primitive.points || [], true)}"${fill}${strokeWidth}/>`
-}
-
-/**
- * Calculates a pad drill center including local drill offsets.
- * @param {object} pad Pad model.
- * @returns {{ x: number, y: number }}
- */
-function drillCenter(pad) {
-    return {
-        x: Number(pad.x || 0) + Number(pad.drillOffset?.x || 0),
-        y: Number(pad.y || 0) + Number(pad.drillOffset?.y || 0)
-    }
 }
 
 /**

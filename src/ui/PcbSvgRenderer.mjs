@@ -517,8 +517,7 @@ function renderPad(pad, layerStyles, semanticContext) {
     ]
         .filter(Boolean)
         .join(' ')
-    const transform = `transform="rotate(${formatNumber(pad.shapeRotation ?? pad.rotation)} ${formatNumber(pad.x)} ${formatNumber(pad.y)})"`
-    return PcbSvgPadShapeRenderer.renderPadShape(pad, attributes, transform)
+    return PcbSvgPadShapeRenderer.renderPadShape(pad, attributes)
 }
 
 /**

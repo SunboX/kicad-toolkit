@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcbSvgRenderer } from '../../src/ui/PcbSvgRenderer.mjs'
 
-test('PcbSvgRenderer offsets pad drills and renders custom arc and curve primitives', () => {
+test('PcbSvgRenderer offsets pads from their drills and renders custom arc and curve primitives', () => {
     const svg = PcbSvgRenderer.render({
         title: 'Custom pad drill and curves',
         bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10, width: 10, height: 10 },
@@ -56,7 +56,11 @@ test('PcbSvgRenderer offsets pad drills and renders custom arc and curve primiti
 
     assert.match(
         svg,
-        /<rect class="pcb-pad-drill"(?=[^>]+x="4\.9")(?=[^>]+y="4\.3")(?=[^>]+width="0\.6")(?=[^>]+height="1\.2")(?=[^>]+transform="rotate\(0 5\.2 4\.9\)")/
+        /<rect class="pcb-pad-drill"(?=[^>]+x="4\.7")(?=[^>]+y="4\.4")(?=[^>]+width="0\.6")(?=[^>]+height="1\.2")(?=[^>]+transform="rotate\(0 5 5\)")/
+    )
+    assert.match(
+        svg,
+        /<g class="pcb-pad pcb-pad--custom"[^>]+transform="translate\(5\.2 4\.9\) rotate\(0\)"/
     )
     assert.match(
         svg,

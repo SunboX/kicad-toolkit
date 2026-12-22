@@ -88,16 +88,26 @@ export class KicadPcbPadCopper {
     }
 
     /**
-     * Returns where a pad is on the board and how its shape is turned.
-     * @param {object | undefined} pad Pad.
+     * Returns where the copper of a pad is on the board and how it is turned.
+     * The place of the pad is the place of its hole. The offset that stands
+     * beside the drill moves the copper away from it, in the frame of the pad,
+     * also on pads without a hole.
+     * @param {object | undefined} pad Pad in millimeters.
      * @returns {{ x: number, y: number, rotation: number }}
      */
     static place(pad) {
-        return {
+        const place = {
             x: Number(pad?.x) || 0,
             y: Number(pad?.y) || 0,
             rotation: Number(pad?.shapeRotation ?? pad?.rotation) || 0
         }
+        const offset = {
+            x: Number(pad?.drillOffset?.x) || 0,
+            y: Number(pad?.drillOffset?.y) || 0
+        }
+        return offset.x || offset.y
+            ? { ...place, ...Geometry.transformPoint(offset, place) }
+            : place
     }
 
     /**
