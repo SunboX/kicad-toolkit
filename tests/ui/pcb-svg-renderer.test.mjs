@@ -706,6 +706,8 @@ test('PcbSvgRenderer applies KiCad stroke-font bottom text offset', async () => 
     assert.match(svg, /data-line="BOTTOM" data-x="5\.0987" data-y="14\.8222"/)
 })
 
+// The expected places of the following texts are those of KiCad 10, which states
+// the height of a font before its width.
 test('PcbSvgRenderer renders labels as KiCad stroke geometry', () => {
     const svg = PcbSvgRenderer.render(
         textOnlyBoard('CLKI\n+VCC', {
@@ -722,8 +724,8 @@ test('PcbSvgRenderer renders labels as KiCad stroke geometry', () => {
     assert.doesNotMatch(svg, /<text\b/)
     assert.match(svg, /class="pcb-label-stroke"/)
     assert.match(svg, /stroke-width="0\.2"/)
-    assert.match(svg, /data-line="CLKI" data-x="5\.1316" data-y="7\.1416"/)
-    assert.match(svg, /data-line="\+VCC" data-x="5\.1316" data-y="9\.7176"/)
+    assert.match(svg, /data-line="CLKI" data-x="5\.1316" data-y="7\.8536"/)
+    assert.match(svg, /data-line="\+VCC" data-x="5\.1316" data-y="9\.7856"/)
 })
 
 test('PcbSvgRenderer uses KiCad text height for multiline row spacing', () => {
@@ -739,8 +741,8 @@ test('PcbSvgRenderer uses KiCad text height for multiline row spacing', () => {
         })
     )
 
-    assert.match(svg, /data-line="WIDE" data-x="5\.1316" data-y="6\.4296"/)
-    assert.match(svg, /data-line="ROWS" data-x="5\.1316" data-y="9\.6496"/)
+    assert.match(svg, /data-line="WIDE" data-x="5\.1316" data-y="8\.2096"/)
+    assert.match(svg, /data-line="ROWS" data-x="5\.1316" data-y="9\.8196"/)
 })
 
 test('PcbSvgRenderer uses KiCad horizontal stroke size for right alignment', () => {
@@ -756,7 +758,7 @@ test('PcbSvgRenderer uses KiCad horizontal stroke size for right alignment', () 
         })
     )
 
-    assert.match(svg, /data-line="MISO" data-x="5\.5256" data-y="9\.7176"/)
+    assert.match(svg, /data-line="MISO" data-x="4\.0779" data-y="9\.7856"/)
 })
 
 test('PcbSvgRenderer preserves KiCad text sizes below 0.6 mm', () => {
@@ -788,7 +790,7 @@ test('PcbSvgRenderer places center-justified text on KiCad baseline', () => {
         })
     )
 
-    assert.match(svg, /data-line="CENTER" data-x="-0\.619" data-y="10\.4046"/)
+    assert.match(svg, /data-line="CENTER" data-x="2\.1905" data-y="10\.8196"/)
 })
 
 test('PcbSvgRenderer uses KiCad text thickness for stroke width', async () => {

@@ -683,7 +683,7 @@ function textLineSpacing(text) {
  * @returns {number}
  */
 function textHeight(text) {
-    return positiveTextSize(text.sizeX, text.sizeY)
+    return positiveTextSize(text.sizeY, text.sizeX)
 }
 
 /**
@@ -692,7 +692,7 @@ function textHeight(text) {
  * @returns {number}
  */
 function textWidth(text) {
-    return positiveTextSize(text.sizeY, text.sizeX)
+    return positiveTextSize(text.sizeX, text.sizeY)
 }
 
 /**
