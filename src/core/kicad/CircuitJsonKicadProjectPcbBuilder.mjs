@@ -239,6 +239,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
                 at: [at.x, at.y, at.rotation],
                 layer: ArtworkBuilder.layer(component, element),
                 unlocked: TextBuilder.isUnlocked(element),
+                knockout: TextBuilder.isKnockout(element),
                 ...TextBuilder.style(element)
             }
         }
@@ -652,6 +653,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
         if (stated) return stated
         const text = Utils.text(element.layer).toLowerCase()
         const type = Utils.text(element.type).toLowerCase()
+        if (type === 'pcb_copper_text') return Layers.copper(element.layer)
         if (
             text.includes('dwgs') ||
             text.includes('drawing') ||

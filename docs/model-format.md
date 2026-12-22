@@ -179,6 +179,11 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   curve.
 - A shape on several layers, such as copper without solder mask, has rows for
   each of them.
+- The exporter writes a `pcb_copper_text` as a text on the copper layer that its
+  `source_layer` or `layer` names, also on inner layers. A text with
+  `pcb_component_id` belongs to the footprint, any other to the board.
+- `is_knockout` marks a text whose letters are holes in a filled frame. The
+  exporter keeps this for every text on a board.
 
 ### Pads of a board
 

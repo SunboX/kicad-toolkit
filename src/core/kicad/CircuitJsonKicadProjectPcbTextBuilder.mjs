@@ -6,6 +6,7 @@ import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProject
 
 const BOARD_TEXT_TYPES = [
     'pcb_silkscreen_text',
+    'pcb_copper_text',
     'pcb_text',
     'pcb_fabrication_note_text',
     'pcb_note_text'
@@ -110,6 +111,32 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
     }
 
     /**
+     * Builds the layer node of a text. The letters of a knockout text are
+     * holes in a filled frame.
+     * @param {object} element Text element.
+     * @param {string} layer KiCad layer.
+     * @returns {string[]}
+     */
+    static layerNode(element, layer) {
+        return [
+            'layer',
+            layer,
+            ...(CircuitJsonKicadProjectPcbTextBuilder.isKnockout(element)
+                ? ['knockout']
+                : [])
+        ]
+    }
+
+    /**
+     * Returns whether the letters of a text are holes in a filled frame.
+     * @param {object} element Text element.
+     * @returns {boolean}
+     */
+    static isKnockout(element) {
+        return element.is_knockout === true
+    }
+
+    /**
      * Builds the effects node of a text.
      * @param {object} element Text element.
      * @returns {Array}
@@ -144,7 +171,7 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
                 Utils.round(-point.y),
                 CircuitJsonKicadProjectPcbTextBuilder.#angle(element)
             ],
-            ['layer', layer],
+            CircuitJsonKicadProjectPcbTextBuilder.layerNode(element, layer),
             CircuitJsonKicadProjectPcbTextBuilder.effectsNode(element),
             [
                 'uuid',
@@ -152,6 +179,7 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
                     'text:' +
                         (element.pcb_text_id ||
                             element.pcb_silkscreen_text_id ||
+                            element.pcb_copper_text_id ||
                             element.pcb_fabrication_note_text_id ||
                             element.pcb_note_text_id ||
                             index)

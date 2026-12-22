@@ -15,6 +15,7 @@ const ARTWORK_TYPES = new Set([
     'pcb_silkscreen_circle',
     'pcb_silkscreen_rect',
     'pcb_silkscreen_pill',
+    'pcb_copper_text',
     'pcb_note_path',
     'pcb_note_line',
     'pcb_note_text',
@@ -302,13 +303,13 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
             text,
             ['at', at.x, at.y, at.rotation],
             ...(TextBuilder.isUnlocked(element) ? [['unlocked', 'yes']] : []),
-            [
-                'layer',
+            TextBuilder.layerNode(
+                element,
                 CircuitJsonKicadProjectPcbArtworkBuilder.#layer(
                     component,
                     element
                 )
-            ],
+            ),
             [
                 'uuid',
                 Utils.uuid(
@@ -630,12 +631,10 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
     static #layer(component, element) {
         const stated = Layers.stated(element)
         if (stated) return stated
-        const side =
-            Utils.side(element.layer || element.side || component.layer) ===
-            'bottom'
-                ? 'B'
-                : 'F'
+        const place = element.layer || element.side || component.layer
+        const side = Utils.side(place) === 'bottom' ? 'B' : 'F'
         const type = Utils.text(element.type).toLowerCase()
+        if (type.includes('copper')) return Layers.copper(place)
         if (type.includes('courtyard')) return side + '.CrtYd'
         if (type.includes('silkscreen')) return side + '.SilkS'
         return side + '.Fab'
@@ -656,6 +655,7 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                     element.pcb_silkscreen_circle_id ||
                     element.pcb_silkscreen_rect_id ||
                     element.pcb_silkscreen_pill_id ||
+                    element.pcb_copper_text_id ||
                     element.pcb_note_path_id ||
                     element.pcb_note_line_id ||
                     element.pcb_note_text_id ||
