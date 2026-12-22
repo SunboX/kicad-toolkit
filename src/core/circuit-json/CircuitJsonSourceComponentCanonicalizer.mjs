@@ -139,6 +139,7 @@ export class CircuitJsonSourceComponentCanonicalizer {
             component.display_value,
             component.display_name,
             component.manufacturer_part_number,
+            component.library_reference,
             component.name
         ]
             .map((value) => String(value || '').toLowerCase())

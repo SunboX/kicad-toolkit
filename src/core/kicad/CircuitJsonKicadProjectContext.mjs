@@ -681,8 +681,10 @@ export class CircuitJsonKicadProjectContext {
         )
         if (explicit) return explicit
 
-        const manufacturerPartNumber = Utils.text(
-            sourceComponent.manufacturer_part_number
+        // Without a number the library entry tells what the part is.
+        const partName = CircuitJsonKicadProjectContext.firstText(
+            sourceComponent.manufacturer_part_number,
+            sourceComponent.library_reference
         )
         const ftype =
             CircuitJsonKicadProjectContext.componentFtype(sourceComponent)
@@ -692,39 +694,39 @@ export class CircuitJsonKicadProjectContext {
                 return CircuitJsonKicadProjectContext.firstText(
                     sourceComponent.display_resistance,
                     sourceComponent.resistance,
-                    manufacturerPartNumber,
+                    partName,
                     'R'
                 )
             case 'simple_capacitor':
                 return CircuitJsonKicadProjectContext.firstText(
                     sourceComponent.display_capacitance,
                     sourceComponent.capacitance,
-                    manufacturerPartNumber,
+                    partName,
                     'C'
                 )
             case 'simple_inductor':
                 return CircuitJsonKicadProjectContext.firstText(
                     sourceComponent.display_inductance,
                     sourceComponent.inductance,
-                    manufacturerPartNumber,
+                    partName,
                     'L'
                 )
             case 'simple_diode':
-                return manufacturerPartNumber || 'D'
+                return partName || 'D'
             case 'simple_led':
-                return manufacturerPartNumber || 'LED'
+                return partName || 'LED'
             case 'simple_switch':
             case 'simple_push_button':
-                return manufacturerPartNumber || 'SW'
+                return partName || 'SW'
             case 'simple_potentiometer':
                 return CircuitJsonKicadProjectContext.firstText(
                     sourceComponent.display_max_resistance,
                     sourceComponent.max_resistance,
-                    manufacturerPartNumber,
+                    partName,
                     'POT'
                 )
             default:
-                return manufacturerPartNumber || fallbackName
+                return partName || fallbackName
         }
     }
 

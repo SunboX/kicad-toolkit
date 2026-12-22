@@ -2,6 +2,10 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+const MANUFACTURER_WORD = /\b(?:manufacturer|manuf|mfr|mfg|mnf|maker)/u
+// A name ends with what it states: `Manufacturer Part Number URL` is an address.
+const PART_NUMBER_WORD = /(?:part|pn|number|num|no|nr)$/u
+
 /**
  * Extracts Circuit JSON source component metadata from generic component fields.
  */
@@ -29,6 +33,19 @@ export class CircuitJsonSourceComponentMetadata {
     }
 
     /**
+     * Returns the library entry that a component comes from. It names a symbol
+     * or a footprint, so it is no part number of a manufacturer.
+     * @param {Record<string, unknown>} component Component metadata.
+     * @returns {{ library_reference?: string }}
+     */
+    static library(component) {
+        const name = CircuitJsonSourceComponentMetadata.#firstText(
+            component.source
+        )
+        return name ? { library_reference: name } : {}
+    }
+
+    /**
      * Returns a manufacturer part number from common component metadata fields.
      * @param {Record<string, unknown>} component Component metadata.
      * @returns {string}
@@ -47,12 +64,16 @@ export class CircuitJsonSourceComponentMetadata {
             CircuitJsonSourceComponentMetadata.#properties(component)
         )) {
             if (
-                CircuitJsonSourceComponentMetadata.#isManufacturerPartProperty(
+                !CircuitJsonSourceComponentMetadata.#isManufacturerPartProperty(
                     name
                 )
             ) {
-                return CircuitJsonSourceComponentMetadata.#firstText(value)
+                continue
             }
+            const partNumber =
+                CircuitJsonSourceComponentMetadata.#firstText(value)
+            // Signs alone, such as `~`, only mark an empty property.
+            if (/[\p{L}\p{N}]/u.test(partNumber)) return partNumber
         }
 
         return ''
@@ -172,17 +193,22 @@ export class CircuitJsonSourceComponentMetadata {
 
     /**
      * Returns true when a property name describes a manufacturer part number.
+     * Its words may be parted by spaces, underscores, or capital letters. A `#`
+     * stands for the word number, but `#2` counts the manufacturers.
      * @param {unknown} name Property name.
      * @returns {boolean}
      */
     static #isManufacturerPartProperty(name) {
-        const normalized = String(name || '').toLowerCase()
-
-        if (normalized === 'mpn') return true
+        const words = String(name || '')
+            .replace(/([a-z])([A-Z])/gu, '$1 $2')
+            .toLowerCase()
+            .replace(/#(?!\s*\d)/gu, ' number ')
+            .replace(/[^a-z]+/gu, ' ')
+            .trim()
 
         return (
-            /\b(manufacturer|mfr|maker)\b/u.test(normalized) &&
-            /\b(part|number|no|pn)\b|#/u.test(normalized)
+            /\bmpn$/u.test(words) ||
+            (MANUFACTURER_WORD.test(words) && PART_NUMBER_WORD.test(words))
         )
     }
 
@@ -195,9 +221,7 @@ export class CircuitJsonSourceComponentMetadata {
         const normalized = String(name || '').toLowerCase()
 
         if (
-            CircuitJsonSourceComponentMetadata.#isManufacturerPartProperty(
-                normalized
-            )
+            CircuitJsonSourceComponentMetadata.#isManufacturerPartProperty(name)
         ) {
             return false
         }

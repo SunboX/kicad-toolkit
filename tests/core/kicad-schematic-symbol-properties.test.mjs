@@ -130,7 +130,13 @@ test('part numbers of a symbol reach its source component', () => {
     assert.deepEqual(parts.get('R1').legacy_supplier_part_numbers, {
         alpha_supplier: ['AS-1', 'AS-2']
     })
-    assert.equal(parts.get('R2').manufacturer_part_number, 'Made:PART')
+    // The library entry is no number of a manufacturer.
+    assert.equal(
+        Object.hasOwn(parts.get('R2'), 'manufacturer_part_number'),
+        false
+    )
+    assert.equal(parts.get('R1').library_reference, 'Made:PART')
+    assert.equal(parts.get('R2').library_reference, 'Made:PART')
     assert.equal(
         Object.hasOwn(parts.get('R2'), 'legacy_supplier_part_numbers'),
         false
@@ -171,7 +177,10 @@ test('parts without a number of their own do not share properties', () => {
     ])
 
     assert.equal(components[1].properties.MPN, 'MADE-2')
-    assert.equal(parts.get('R?').manufacturer_part_number, 'Made:PART')
+    assert.equal(
+        Object.hasOwn(parts.get('R?'), 'manufacturer_part_number'),
+        false
+    )
 })
 
 test('a sheet without custom properties names its parts as before', () => {
@@ -189,7 +198,7 @@ test('a sheet without custom properties names its parts as before', () => {
         name: 'R1',
         display_value: 'PART',
         footprint: 'Made:PART',
-        manufacturer_part_number: 'Made:PART',
+        library_reference: 'Made:PART',
         ftype: 'simple_resistor',
         resistance: 'PART'
     })

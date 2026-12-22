@@ -667,7 +667,7 @@ export class CircuitJsonModelAdapter {
                     name: Primitives.string(designator, `BOM_${rowIndex + 1}`),
                     display_value: Primitives.string(row.value, ''),
                     footprint: Primitives.string(row.pattern, ''),
-                    manufacturer_part_number: Primitives.string(row.source, ''),
+                    ...CircuitJsonSourceComponentMetadata.library(component),
                     ftype: CircuitJsonSourceComponentFtype.infer(component),
                     ...CircuitJsonSourceComponentMetadata.fields(component)
                 })
@@ -844,7 +844,7 @@ export class CircuitJsonModelAdapter {
                 component.pattern || component.footprint,
                 ''
             ),
-            manufacturer_part_number: Primitives.string(component.source, ''),
+            ...CircuitJsonSourceComponentMetadata.library(component),
             ftype: CircuitJsonSourceComponentFtype.infer(component),
             ...CircuitJsonSourceComponentMetadata.fields(component)
         }

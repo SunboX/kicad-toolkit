@@ -82,8 +82,8 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 - the `source_component` of a placed symbol takes its
   `manufacturer_part_number` and supplier part numbers from the properties of
   the symbol. Of several units the lowest one that fills a property decides.
-  Without such a property `manufacturer_part_number` is the library id. The
-  `ftype` comes from reference, library id, footprint, and value alone;
+  Without such a property it has no `manufacturer_part_number`. Its library id is
+  the `library_reference`. The `ftype` comes from reference, library id, footprint, and value alone;
 - power symbols keep their graphics and name their net through a
   `schematic_net_label`. They are no components, so they add no
   `source_component`, no `schematic_component`, and no ports. Their graphics
@@ -132,6 +132,9 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 
 ### Parts of a board
 
+- The `source_component` of a footprint names the footprint in `footprint` and
+  `library_reference`. It has a `manufacturer_part_number` only if a field of the
+  footprint states one, such as `MPN`, `Manufacturer Part Number`, or `MFR_PN`.
 - Every footprint is a `pcb_component` with a `source_component` of its own, also
   where a board repeats a reference, for example for logos, mounting holes, and
   placeholders such as `REF**`. Their `name` stays the reference as written.
