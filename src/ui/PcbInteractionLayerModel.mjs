@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbKeepoutAreas } from '../core/kicad/KicadPcbKeepoutAreas.mjs'
 import { PcbInteractionIndex } from './PcbInteractionIndex.mjs'
 
 const VIRTUAL_LAYER_DEFINITIONS = [
@@ -9,6 +10,7 @@ const VIRTUAL_LAYER_DEFINITIONS = [
     { key: 'pads', label: 'Pads' },
     { key: 'holes', label: 'Holes' },
     { key: 'zones', label: 'Zones' },
+    { key: 'keepouts', label: 'Keepouts' },
     { key: 'footprint-text', label: 'Footprint text' }
 ]
 
@@ -26,6 +28,13 @@ export class PcbInteractionLayerModel {
         const physicalLayers = PcbInteractionLayerModel.#physicalLayers(board)
         const items = PcbInteractionIndex.build(boardOrDocument)
         const layersByObject = PcbInteractionLayerModel.#layersByObject(items)
+        // Keepouts are drawn but not selectable, so the index does not list them.
+        layersByObject.set(
+            'keepouts',
+            new Set(
+                KicadPcbKeepoutAreas.of(board).flatMap(({ layers }) => layers)
+            )
+        )
 
         return {
             physicalLayers,

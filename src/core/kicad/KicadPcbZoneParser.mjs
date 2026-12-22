@@ -106,6 +106,11 @@ function parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver) {
     const keepoutTargets = parseKeepoutTargets(
         SExpressionTree.child(node, 'keepout')
     )
+    // KiCad cuts every outline after the first one out of the zone.
+    const [points = [], ...holes] = SExpressionTree.children(
+        node,
+        'polygon'
+    ).map(parseOutlinePoints)
 
     return stripEmpty({
         zoneIndex,
@@ -128,7 +133,8 @@ function parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver) {
             SExpressionTree.child(node, 'priority'),
             0
         ),
-        points: parseOutlinePoints(SExpressionTree.child(node, 'polygon')),
+        points,
+        holes: holes.length ? holes : undefined,
         keepoutTargets,
         isKeepout: Object.values(keepoutTargets).some(Boolean)
     })

@@ -62,7 +62,15 @@ test('PcbInteractionLayerModel separates physical KiCad layers from virtual cont
     )
     assert.deepEqual(
         model.virtualLayers.map((layer) => layer.key),
-        ['tracks', 'vias', 'pads', 'holes', 'zones', 'footprint-text']
+        [
+            'tracks',
+            'vias',
+            'pads',
+            'holes',
+            'zones',
+            'keepouts',
+            'footprint-text'
+        ]
     )
     assert.equal(
         model.virtualLayers[2].physicalLayerKeys.includes('F.Cu'),

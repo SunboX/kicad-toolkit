@@ -6,6 +6,7 @@ import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadStrokeFont } from './KicadStrokeFont.mjs'
 import { PcbSvgAuxiliaryRenderer } from './PcbSvgAuxiliaryRenderer.mjs'
 import { PcbSvgBoardOutlineBuilder } from './PcbSvgBoardOutlineBuilder.mjs'
+import { PcbSvgKeepoutRenderer } from './PcbSvgKeepoutRenderer.mjs'
 import { defaultLayerStyles } from './PcbSvgLayerStyles.mjs'
 import { PcbSvgPadShapeRenderer } from './PcbSvgPadShapeRenderer.mjs'
 import {
@@ -29,7 +30,7 @@ export class PcbSvgRenderer {
     /**
      * Renders a PCB.
      * @param {object | null} board
-     * @param {{ side?: 'front' | 'back' }} [options]
+     * @param {{ side?: 'front' | 'back', includeOppositeCopper?: boolean }} [options]
      * @returns {string}
      */
     static render(board, options = {}) {
@@ -101,6 +102,14 @@ export class PcbSvgRenderer {
                     renderDrawing(drawing, layerStyles, semanticContext)
                 )
                 .join(''),
+            // Above the copper, which would cover them, and below everything
+            // that must stay readable.
+            PcbSvgKeepoutRenderer.render(renderBoardModel, {
+                side,
+                includeOpposite: includeOppositeCopper,
+                layerKeys: semanticContext.includedLayerKeys,
+                style: layerStyles.keepouts
+            }),
             visibleSilkscreenDrawings
                 .sort(compareDrawingOrder)
                 .map((drawing) =>

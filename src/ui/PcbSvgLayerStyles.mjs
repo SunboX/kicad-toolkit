@@ -56,6 +56,13 @@ export function defaultLayerStyles() {
             borderColor: '#50545f',
             borderWidth: null
         },
+        keepouts: {
+            visible: true,
+            fillColor: '#d24646',
+            fillOpacity: 0.16,
+            borderColor: '#d24646',
+            borderWidth: 0.1
+        },
         silkscreen: {
             visible: true,
             fillColor: '#aeb3bd',

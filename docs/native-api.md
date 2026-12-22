@@ -596,8 +596,19 @@ import {
 - `SchematicSvgRenderer.render(documentModel)` returns schematic SVG markup.
 - `PcbSvgRenderer.render(documentModel, options)` returns PCB SVG markup.
   Passing `null` renders the empty drop prompt SVG.
+  Rule areas that forbid something on copper are drawn as `.pcb-keepout`, also
+  those of footprints, above the copper and below pads and texts. One area is one
+  element, whatever number of layers it covers: `data-keepout-layers` lists them,
+  separated by spaces, so that a host hides it once all of them are hidden.
+  `data-keepout-forbids` tells what it forbids and `data-keepout-name` its name.
+  Areas of the other side only are drawn with `includeOppositeCopper`, as
+  `.pcb-keepout--opposite`. Keepouts have no net and no material, take no pointer
+  events, and are missing in `PcbInteractionIndex`. They do not widen the view
+  box, so a part of them beyond its margin is cut off.
+  Hosts that do not want them hide the class.
 - `PcbSvgRenderer.renderLayerSvgs(documentModel)` returns deterministic
-  per-layer KiCad SVG exports keyed by declared display layer.
+  per-layer KiCad SVG exports keyed by declared display layer, with the keepouts
+  of the layer.
 - `PcbSideResolvedRenderModel.resolve(documentModel, { side })` and
   `preparePcbSideResolvedRenderModel(documentModel, { side })` return a
   side-specific PCB render model for top-oriented renderers. Use

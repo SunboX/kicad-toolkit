@@ -3,7 +3,7 @@
 
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
-import { KicadLayerResolver } from '../kicad/KicadLayerResolver.mjs'
+import { KicadPcbKeepoutAreas } from '../kicad/KicadPcbKeepoutAreas.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 
@@ -13,8 +13,8 @@ const Primitives = CircuitJsonModelAdapterPrimitives
 export class CircuitJsonPcbKeepoutBuilder {
     /**
      * Appends one row per rule area that forbids something on a copper layer.
-     * A rule area that allows everything only carries a name for design rules,
-     * and a keepout in its place would forbid what the board allows.
+     * A keepout in place of a rule area that allows everything would forbid what
+     * the board allows.
      * @param {object[]} circuitJson CircuitJSON element sink.
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, any>} pcb Renderer PCB model.
@@ -22,16 +22,15 @@ export class CircuitJsonPcbKeepoutBuilder {
      * @returns {void}
      */
     static append(circuitJson, idScope, pcb, pcbComponentIds) {
-        const areas = Primitives.array(pcb.zoneSemantics)
-            .filter((zone) => zone.isKeepout === true)
-            .map((zone) => ({
+        const areas = KicadPcbKeepoutAreas.of(pcb)
+            .map(({ zone, layers }) => ({
                 zone,
                 points: CircuitJsonPcbKeepoutBuilder.#points(zone),
-                layers: CircuitJsonPcbKeepoutBuilder.#copperLayers(zone, pcb)
+                layers: layers.map((name) =>
+                    Primitives.layerName({ layer: name })
+                )
             }))
-            .filter(
-                ({ points, layers }) => points.length >= 3 && layers.length > 0
-            )
+            .filter(({ points }) => points.length >= 3)
         const ids = CircuitJsonDistinctIds.assign(
             areas.map(({ zone }) => [
                 Primitives.id(idScope, [
@@ -42,7 +41,7 @@ export class CircuitJsonPcbKeepoutBuilder {
         )
 
         for (const [index, { zone, points, layers }] of areas.entries()) {
-            const sourceLayers = CircuitJsonPcbKeepoutBuilder.#layerNames(zone)
+            const sourceLayers = KicadPcbKeepoutAreas.layerNames(zone)
             const owner =
                 zone.footprintIndex === undefined
                     ? undefined
@@ -112,41 +111,6 @@ export class CircuitJsonPcbKeepoutBuilder {
             height: Primitives.round(high - low),
             ...(isBox ? {} : { legacy_shape: 'polygon', points })
         }
-    }
-
-    /**
-     * Lists the copper layers of one rule area from the top to the bottom.
-     * @param {Record<string, any>} zone Zone of the native board.
-     * @param {Record<string, any>} pcb Renderer PCB model.
-     * @returns {string[]}
-     */
-    static #copperLayers(zone, pcb) {
-        const stack = Primitives.array(pcb.layers)
-            .filter((layer) => layer?.isCopper === true)
-            .map((layer) => layer.canonicalName || layer.name)
-        const names = CircuitJsonPcbKeepoutBuilder.#layerNames(zone)
-            .flatMap((name) => (name === '*.Cu' ? stack : [name]))
-            .filter((name) => /^(?:F|B|In\d+)\.Cu$/u.test(name))
-        return [...new Set(names)]
-            .sort(
-                (left, right) =>
-                    KicadLayerResolver.ordinalForLayer(left) -
-                    KicadLayerResolver.ordinalForLayer(right)
-            )
-            .map((name) => Primitives.layerName({ layer: name }))
-    }
-
-    /**
-     * Lists the layers that one zone names.
-     * @param {Record<string, any>} zone Zone of the native board.
-     * @returns {string[]}
-     */
-    static #layerNames(zone) {
-        return (
-            zone.layerKeys ? Primitives.array(zone.layerKeys) : [zone.layerKey]
-        )
-            .map((name) => String(name || ''))
-            .filter(Boolean)
     }
 }
 

@@ -79,6 +79,10 @@ The tests cover:
 - Keepouts of made-up boards: rectangles and other outlines, layer lists, rule
   areas that forbid nothing or leave words out, areas inside of footprints, and
   the way back to KiCad; zones without a fill
+- Drawn keepouts of made-up boards: outlines with arcs and holes, areas of
+  footprints, sides, layers, and what they forbid, areas that are not drawn, their
+  place above the copper and below pads, and that they are no copper, belong to no
+  net, and cannot be selected
 - Boards of KiCad 7 and older: properties without a place, arcs with an angle,
   and copper layers with names of their own
 - Previews of made-up symbol libraries: their direction, the side and distance

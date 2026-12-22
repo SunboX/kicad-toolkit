@@ -311,6 +311,8 @@ source declares explicit start and end copper layers.
 millimeters, whether it is filled or not. Those of footprints follow the ones of
 the board and state the position of their footprint as `footprintIndex`.
 `layerKey` names a single layer, `layerKeys` the layers of a zone on several.
+`holes` lists the outlines that are cut out of the one in `points`, where the
+file has some.
 Rule areas that forbid something state `isKeepout` and `keepoutTargets`, and
 become `pcb_keepout` rows, see
 [Model Format](model-format.md#keepouts-and-zones-of-a-board).
