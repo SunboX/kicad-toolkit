@@ -286,6 +286,10 @@ dimensions. The canonical plated-hole variants use `rect_ccw_rotation`,
 `hole_ccw_rotation`, `hole_offset_x`, `hole_offset_y`, `rect_border_radius`,
 and `pad_outline` where their source geometry requires them instead of reducing
 all through-hole pads to circles.
+The points of `pad_outline` count from the `x` and `y` of the row, which states
+this with `pad_outline_origin: 'position'`. The outline already lies as on the
+board, so these rows have no `ccw_rotation`; a slanted slot states
+`hole_ccw_rotation`.
 
 PCB drawing and copper objects use `type` values such as `line`, `circle`,
 `arc`, `curve`, `polygon`, `segment`, `via`, `zone`, `dimension`, `image`,

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonPcbHolePrimitiveModel as HoleModel } from 'circuitjson-toolkit/extensions'
 import { CircuitJsonKicadProjectPcbRowTransform as RowTransform } from './CircuitJsonKicadProjectPcbRowTransform.mjs'
 import { CircuitJsonKicadProjectSoftware as Software } from './CircuitJsonKicadProjectSoftware.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
@@ -10,7 +11,8 @@ const PLACED_TYPES = new Set(['pcb_component', 'cad_component'])
 /**
  * Brings the PCB rows of a document into the frame of CircuitJSON, which all
  * board builders read: `y` points up, angles count counter-clockwise as seen
- * from the top, and the outline of a drilled pad counts from its place.
+ * from the top, and the outline of a drilled pad counts from its place. The
+ * outline lies as on the board then, and only the hole states an angle.
  *
  * tscircuit writes this frame, and the rows of unknown software are read the
  * same way. The rows of the ECAD toolkits keep the places of their files, whose
@@ -19,10 +21,13 @@ const PLACED_TYPES = new Set(['pcb_component', 'cad_component'])
 export class CircuitJsonKicadProjectPcbConventions {
     /**
      * Returns the rows of a document in the frame of CircuitJSON.
-     * @param {object[]} elements CircuitJSON rows.
+     * @param {object[]} rows CircuitJSON rows.
      * @returns {object[]}
      */
-    static canonicalRows(elements) {
+    static canonicalRows(rows) {
+        const elements = HoleModel.canonicalRows(rows).map((row) =>
+            HoleModel.withUnturnedOutline(row)
+        )
         const software = Software.known(elements)
         const angle =
             software === 'kicad'
@@ -48,9 +53,7 @@ export class CircuitJsonKicadProjectPcbConventions {
             if (!CircuitJsonKicadProjectPcbConventions.#isPcbRow(element)) {
                 return element
             }
-            const moved = transform.apply(
-                CircuitJsonKicadProjectPcbConventions.#localOutline(element)
-            )
+            const moved = transform.apply(element)
             return moved.type === 'pcb_smtpad' &&
                 bottomParts.has(Utils.text(moved.pcb_component_id))
                 ? { ...moved, layer: 'bottom' }
@@ -101,25 +104,6 @@ export class CircuitJsonKicadProjectPcbConventions {
      */
     static #altiumAngle(value) {
         return RowTransform.fullTurn(-value)
-    }
-
-    /**
-     * Lets the outline of a drilled pad count from the place of the pad. The
-     * toolkits state it in places of the board.
-     * @param {object} element PCB row.
-     * @returns {object}
-     */
-    static #localOutline(element) {
-        if (!Array.isArray(element.pad_outline)) return element
-        const center = Utils.point(element) || { x: 0, y: 0 }
-        return {
-            ...element,
-            pad_outline: element.pad_outline.map((point) => ({
-                ...point,
-                x: Utils.round(Utils.number(point?.x, 0) - center.x),
-                y: Utils.round(Utils.number(point?.y, 0) - center.y)
-            }))
-        }
     }
 
     /**

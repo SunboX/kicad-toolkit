@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonPcbHolePrimitiveModel as HoleModel } from 'circuitjson-toolkit/extensions'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
@@ -230,29 +231,37 @@ export class CircuitJsonModelAdapterElements {
     }
 
     /**
-     * Assigns canonical polygon-pad and drill geometry fields.
+     * Assigns canonical polygon-pad and drill geometry fields. CircuitJSON
+     * turns the whole pad by `ccw_rotation`, but the outline already lies as on
+     * the board. A slot along an axis therefore states its sides, and any other
+     * slot an angle of its own.
      * @param {Record<string, unknown>} platedHole CircuitJSON plated-hole row.
      * @param {Record<string, unknown>} pad Renderer-model pad.
      * @param {{ shape: 'circle' | 'pill', diameter: number, width: number, height: number, rotation: number, offset: { x: number, y: number } }} drill Drill geometry.
      * @returns {void}
      */
     static #assignPolygonPadFields(platedHole, pad, drill) {
+        const isAlongAxis = drill.rotation % 90 === 0
+        const isUpright = isAlongAxis && drill.rotation % 180 !== 0
         Object.assign(platedHole, {
             shape: 'hole_with_polygon_pad',
-            pad_outline: Primitives.customPadPoints(pad),
+            ...HoleModel.outlineFields(
+                Primitives.customPadPoints(pad),
+                platedHole
+            ),
             hole_shape:
                 drill.shape === 'circle'
                     ? 'circle'
-                    : drill.rotation === 0
+                    : isAlongAxis
                       ? 'pill'
                       : 'rotated_pill'
         })
         if (drill.shape === 'circle') {
             platedHole.hole_diameter = drill.diameter
         } else {
-            platedHole.hole_width = drill.width
-            platedHole.hole_height = drill.height
-            if (drill.rotation !== 0) platedHole.ccw_rotation = drill.rotation
+            platedHole.hole_width = isUpright ? drill.height : drill.width
+            platedHole.hole_height = isUpright ? drill.width : drill.height
+            if (!isAlongAxis) platedHole.hole_ccw_rotation = drill.rotation
         }
         CircuitJsonModelAdapterElements.#assignDrillOffset(
             platedHole,
