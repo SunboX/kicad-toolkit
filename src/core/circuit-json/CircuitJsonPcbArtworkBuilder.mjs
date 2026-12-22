@@ -4,6 +4,7 @@
 
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
+import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 
@@ -93,7 +94,8 @@ export class CircuitJsonPcbArtworkBuilder {
     static #canonicalElement(element) {
         if (
             element.type === 'pcb_silkscreen_path' ||
-            element.type === 'pcb_fabrication_note_path'
+            element.type === 'pcb_fabrication_note_path' ||
+            element.type === 'pcb_note_path'
         ) {
             return CircuitJsonPcbArtworkBuilder.#canonicalPath(element)
         }
@@ -104,8 +106,8 @@ export class CircuitJsonPcbArtworkBuilder {
     }
 
     /**
-     * Completes one silk or fabrication path, using a generic note path for
-     * board-level artwork that has no component owner.
+     * Completes one silk, fabrication, or note path, using a generic note path
+     * for board-level artwork that has no component owner.
      * @param {Record<string, any>} element Artwork element.
      * @returns {Record<string, any> | null} Canonical path element.
      */
@@ -114,7 +116,7 @@ export class CircuitJsonPcbArtworkBuilder {
         if (route.length < 2) return null
         const side = CircuitJsonPcbArtworkBuilder.#side(element.layer)
         const strokeWidth = Number(element.width) || 0
-        if (!element.pcb_component_id) {
+        if (!element.pcb_component_id && element.type !== 'pcb_note_path') {
             const id =
                 element.pcb_silkscreen_path_id ||
                 element.pcb_fabrication_note_path_id
@@ -336,7 +338,9 @@ export class CircuitJsonPcbArtworkBuilder {
     }
 
     /**
-     * Returns the Circuit JSON element type for a drawing.
+     * Returns the Circuit JSON element type for a drawing. Layers for notes
+     * have no type of their own, and neither have masks, paste, and glue, so
+     * their drawings are generic notes, as their texts are.
      * @param {Record<string, unknown>} drawing Parsed drawing row.
      * @returns {string}
      */
@@ -348,7 +352,9 @@ export class CircuitJsonPcbArtworkBuilder {
         if (layer.includes('crtyd') || layer.includes('courtyard')) {
             return 'pcb_courtyard'
         }
-        return ''
+        // Dimensions state the points they measure, not the lines they draw.
+        const isDimension = String(drawing.type || '') === 'dimension'
+        return isDimension || layer.endsWith('.cu') ? '' : 'pcb_note_path'
     }
 
     /**
@@ -361,6 +367,7 @@ export class CircuitJsonPcbArtworkBuilder {
         if (type === 'pcb_fabrication_note_path') {
             return 'pcb_fabrication_note_path_id'
         }
+        if (type === 'pcb_note_path') return 'pcb_note_path_id'
         return 'pcb_courtyard_id'
     }
 
@@ -509,7 +516,7 @@ export class CircuitJsonPcbArtworkBuilder {
     }
 
     /**
-     * Builds a polyline shape payload.
+     * Builds a polyline shape payload. Curves state their control points.
      * @param {Record<string, unknown>} drawing Parsed drawing row.
      * @param {'mil' | 'mm'} coordinateUnits Drawing coordinate units.
      * @returns {object | null}
@@ -524,7 +531,12 @@ export class CircuitJsonPcbArtworkBuilder {
 
         return {
             shape: 'polyline',
-            points
+            points:
+                drawing.type === 'curve'
+                    ? KicadSchematicBezier.points(points).map((point) =>
+                          Primitives.point(point.x, point.y)
+                      )
+                    : points
         }
     }
 

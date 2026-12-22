@@ -4,6 +4,7 @@
 import { Geometry } from './Geometry.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
+import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 
@@ -204,7 +205,8 @@ function parseVisibleItem(node, index, context) {
 function parseGraphicShape(node, index, context) {
     const layer = textValue(child(node, 'layer')) || ''
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
-    const strokeWidth = strokeWidthValue(node, 0.12)
+    const fill = KicadPcbShapeStyle.isFilled(node, layer)
+    const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, fill ? 0 : 0.12)
     const id = `${context.ownerId}:drawing:${index}`
     const base = {
         id,
@@ -214,7 +216,7 @@ function parseGraphicShape(node, index, context) {
         side,
         material: materialForLayer(layer),
         strokeWidth,
-        fill: fillEnabled(node, layer),
+        fill,
         ...(context.netResolver?.resolveNode(child(node, 'net')) || {})
     }
 
@@ -401,7 +403,7 @@ function parseTextBox(node, index, context) {
                   layer,
                   side,
                   material: materialForLayer(layer),
-                  strokeWidth: strokeWidthValue(node, 0.1),
+                  strokeWidth: KicadPcbShapeStyle.strokeWidth(node, 0.1),
                   fill: false,
                   points
               }
@@ -435,7 +437,7 @@ function parseTable(node, index, context) {
                 layer,
                 side,
                 material: materialForLayer(layer),
-                strokeWidth: strokeWidthValue(cellNode, 0.1),
+                strokeWidth: KicadPcbShapeStyle.strokeWidth(cellNode, 0.1),
                 fill: false,
                 points
             },
@@ -479,7 +481,7 @@ function parseDimension(node, index, context) {
         layer,
         side,
         material: materialForLayer(layer),
-        strokeWidth: strokeWidthValue(node, 0.12),
+        strokeWidth: KicadPcbShapeStyle.strokeWidth(node, 0.12),
         fill: false,
         points
     }
@@ -880,44 +882,6 @@ function materialForLayer(layer) {
  */
 function isCopperLayer(layer) {
     return String(layer || '').endsWith('.Cu')
-}
-
-/**
- * Resolves stroke width from modern or legacy syntax.
- * @param {Array} node Item node.
- * @param {number} fallback Fallback width.
- * @returns {number}
- */
-function strokeWidthValue(node, fallback) {
-    return numberValue(
-        child(child(node, 'stroke'), 'width')?.[1] ?? child(node, 'width')?.[1],
-        fallback
-    )
-}
-
-/**
- * Resolves fill mode from KiCad shape syntax.
- * @param {Array} node Shape node.
- * @param {string} layer Layer name.
- * @returns {boolean}
- */
-function fillEnabled(node, layer) {
-    const values = flattenValues(child(node, 'fill')).map(String)
-    if (values.some((value) => ['yes', 'solid'].includes(value))) return true
-    if (values.some((value) => ['no', 'none'].includes(value))) return false
-    return node[0] === 'gr_poly' && layer !== 'Edge.Cuts'
-}
-
-/**
- * Flattens direct scalar values from one node.
- * @param {Array | undefined} node Node.
- * @returns {unknown[]}
- */
-function flattenValues(node) {
-    if (!Array.isArray(node)) return []
-    return node
-        .slice(1)
-        .flatMap((entry) => (Array.isArray(entry) ? entry.slice(1) : [entry]))
 }
 
 /**

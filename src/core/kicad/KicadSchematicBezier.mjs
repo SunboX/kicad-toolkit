@@ -3,7 +3,7 @@
 
 const SEGMENTS = 24
 
-/** Tells what KiCad draws for a Bezier curve of a sheet or a symbol. */
+/** Tells what KiCad draws for a Bezier curve of a sheet, a symbol, or a board. */
 export class KicadSchematicBezier {
     /**
      * Returns points along a cubic curve, both ends included.
