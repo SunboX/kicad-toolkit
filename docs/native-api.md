@@ -263,7 +263,9 @@ used by project and library exports. Select a footprint with `footprintName`,
 `sourceComponentId`, `pcbComponentId`, or `index`; otherwise the first footprint
 row is used. The result includes `entry`, `diagnostics`, and a small manifest.
 `exportText(circuitJson, options)` returns the serialized footprint text for
-hosts that do not need an archive entry wrapper.
+hosts that do not need an archive entry wrapper. The file states the version of its
+format, as the footprint files of projects and libraries do. KiCad opens arcs of a
+file without one only in the notation of KiCad 5.
 
 `CircuitJsonKicadProjectModelResolver.resolve(options)` loads remote or local
 3D model source paths into `modelFiles` entries accepted by the project and

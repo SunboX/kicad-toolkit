@@ -14,6 +14,12 @@ import { CircuitJsonKicadProjectPcbTextBuilder as TextBuilder } from './CircuitJ
 import { CircuitJsonKicadProjectPcbZoneBuilder as ZoneBuilder } from './CircuitJsonKicadProjectPcbZoneBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
+/** Version of the file format, and the program that writes it. */
+const FILE_FORMAT = [
+    ['version', 20240108],
+    ['generator', 'ecad_forge']
+]
+
 /**
  * Builds KiCad PCB and footprint-library S-expression nodes.
  */
@@ -26,8 +32,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
     static buildPcb(context) {
         return [
             'kicad_pcb',
-            ['version', 20240108],
-            ['generator', 'ecad_forge'],
+            ...FILE_FORMAT,
             ['paper', 'A4'],
             Layers.tableNode(context),
             ['net', 0, ''],
@@ -93,12 +98,16 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static footprintNode(context, row, options) {
         if (!options.placed) {
-            return CircuitJsonKicadProjectPcbBuilder.#footprint(
-                context,
-                PcbRows.libraryRow(context, row),
-                row.footprintName,
-                row.reference
-            )
+            const [kind, name, ...content] =
+                CircuitJsonKicadProjectPcbBuilder.#footprint(
+                    context,
+                    PcbRows.libraryRow(context, row),
+                    row.footprintName,
+                    row.reference
+                )
+            // KiCad takes a file without a version for one of version 5, whose
+            // arcs state other points, and does not open it.
+            return [kind, name, ...FILE_FORMAT, ...content]
         }
         return CircuitJsonKicadProjectPcbBuilder.#footprint(
             context,

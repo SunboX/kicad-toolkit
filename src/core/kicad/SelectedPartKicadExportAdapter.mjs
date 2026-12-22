@@ -313,6 +313,10 @@ export class SelectedPartKicadExportAdapter {
         return [
             'footprint',
             footprintName,
+            // KiCad opens arcs with a point in their middle only in files that
+            // state their version.
+            ['version', 20240108],
+            ['generator', 'ecad_forge'],
             ['layer', 'F.Cu'],
             [
                 'property',
