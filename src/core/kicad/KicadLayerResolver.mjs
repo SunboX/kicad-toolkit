@@ -27,7 +27,7 @@ const technicalLayerDefinitions = Object.freeze([
     { ordinal: 47, name: 'F.CrtYd', type: 'user', userName: 'F.Courtyard' },
     { ordinal: 48, name: 'B.Fab', type: 'user', userName: '' },
     { ordinal: 49, name: 'F.Fab', type: 'user', userName: '' },
-    ...Array.from({ length: 9 }, (_, index) => ({
+    ...Array.from({ length: 45 }, (_, index) => ({
         ordinal: 50 + index,
         name: `User.${index + 1}`,
         type: 'user',

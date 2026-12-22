@@ -6,6 +6,7 @@ import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadP
 import { CircuitJsonKicadProjectSchematicAxis as SchematicAxis } from './CircuitJsonKicadProjectSchematicAxis.mjs'
 import { CircuitJsonKicadProjectSchematicSymbolBuilder as SchematicSymbolBuilder } from './CircuitJsonKicadProjectSchematicSymbolBuilder.mjs'
 import { CircuitJsonKicadProjectPcbPadBuilder as PadBuilder } from './CircuitJsonKicadProjectPcbPadBuilder.mjs'
+import { CircuitJsonKicadProjectPcbPadGeometry as PadGeometry } from './CircuitJsonKicadProjectPcbPadGeometry.mjs'
 import { CircuitJsonKicadProjectPcbConventions as PcbConventions } from './CircuitJsonKicadProjectPcbConventions.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
 import { CircuitJsonKicadProjectPinNumbers as PinNumbers } from './CircuitJsonKicadProjectPinNumbers.mjs'
@@ -471,6 +472,7 @@ export class CircuitJsonKicadProjectContext {
                 )
             )
             .filter((element) => !Utils.text(element.pcb_component_id))
+            .filter((element) => !PadGeometry.isEmpty(element))
             .map((element, index) => {
                 const name = PadBuilder.uniqueStandaloneFootprintName(
                     PadBuilder.standaloneFootprintName(element, index),

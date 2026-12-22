@@ -5,6 +5,8 @@ import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProject
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 
 const MOST_COPPER_LAYERS = 32
+/** KiCad 8 knows this many user layers, and opens no board that lists more. */
+const FIRST_USER_LAYERS = 9
 
 /**
  * Resolves the layers of KiCad boards.
@@ -12,21 +14,44 @@ const MOST_COPPER_LAYERS = 32
 export class CircuitJsonKicadProjectPcbLayers {
     /**
      * Builds the layer table of a board. KiCad opens a board only with an even
-     * number of copper layers.
+     * number of copper layers. Further user layers are listed as far as a row
+     * is on them.
      * @param {object} [context] Export context.
      * @returns {Array}
      */
     static tableNode(context = {}) {
         const inner = CircuitJsonKicadProjectPcbLayers.#copperCount(context) - 2
+        const further =
+            CircuitJsonKicadProjectPcbLayers.furtherUserLayers(context)
         return [
             'layers',
             ...KicadLayerResolver.standardLayers()
                 .filter(({ name }) => {
                     const match = /^In(\d+)\.Cu$/u.exec(name)
-                    return !match || Number(match[1]) <= inner
+                    if (match) return Number(match[1]) <= inner
+                    return !isFurtherUserLayer(name) || further.has(name)
                 })
                 .map((layer) => [String(layer.ordinal), layer.name, layer.type])
         ]
+    }
+
+    /**
+     * Collects the user layers of a board that KiCad has since version 9.
+     * @param {object} [context] Export context.
+     * @returns {Set<string>} Names from `User.10` on.
+     */
+    static furtherUserLayers(context = {}) {
+        return new Set(
+            (context.elements || [])
+                .flatMap((element) => [
+                    element?.source_layer,
+                    ...(Array.isArray(element?.source_layers)
+                        ? element.source_layers
+                        : [])
+                ])
+                .map((layer) => Utils.text(layer))
+                .filter((layer) => isFurtherUserLayer(layer))
+        )
     }
 
     /**
@@ -105,4 +130,17 @@ export class CircuitJsonKicadProjectPcbLayers {
         const match = /^(?:inner(\d+)|in(\d+)\.cu)$/iu.exec(Utils.text(name))
         return match ? Number(match[1] || match[2]) : 0
     }
+}
+
+/**
+ * Returns whether a name is that of a user layer that KiCad 8 does not know.
+ * @param {string} name KiCad layer.
+ * @returns {boolean}
+ */
+function isFurtherUserLayer(name) {
+    const number = Number(/^User\.(\d+)$/u.exec(name)?.[1])
+    return (
+        number > FIRST_USER_LAYERS &&
+        KicadLayerResolver.ordinalForLayer(name) !== null
+    )
 }

@@ -78,6 +78,8 @@ The tests cover:
   the pin on the sheet states, free numbers, shared names, the number `0`, a
   footprint on its own, selected parts, and the way back
 - Footprint files of parts, projects, and libraries state the version of their format
+- Holes without copper, round corners, filled shapes, further user layers, and traces of
+  parts in exported footprints
 - Pad numbers of made-up boards that look alike, such as `1`, `+1`, `01`, and `1E2`,
   with and without quotes in the file, and the source ports of these pads
 - Parts of made-up boards that repeat a reference: ids of all their rows, with

@@ -14,11 +14,14 @@ import { CircuitJsonKicadProjectPcbTextBuilder as TextBuilder } from './CircuitJ
 import { CircuitJsonKicadProjectPcbZoneBuilder as ZoneBuilder } from './CircuitJsonKicadProjectPcbZoneBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
-/** Version of the file format, and the program that writes it. */
+/** Version of the file format of KiCad 8, and the program that writes it. */
 const FILE_FORMAT = [
     ['version', 20240108],
     ['generator', 'ecad_forge']
 ]
+
+/** The same for KiCad 9, which has more user layers. */
+const FILE_FORMAT_9 = [['version', 20241229], FILE_FORMAT[1]]
 
 /**
  * Builds KiCad PCB and footprint-library S-expression nodes.
@@ -32,7 +35,9 @@ export class CircuitJsonKicadProjectPcbBuilder {
     static buildPcb(context) {
         return [
             'kicad_pcb',
-            ...FILE_FORMAT,
+            ...(Layers.furtherUserLayers(context).size
+                ? FILE_FORMAT_9
+                : FILE_FORMAT),
             ['paper', 'A4'],
             Layers.tableNode(context),
             ['net', 0, ''],
@@ -98,16 +103,26 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static footprintNode(context, row, options) {
         if (!options.placed) {
+            const libraryRow = PcbRows.libraryRow(context, row)
             const [kind, name, ...content] =
                 CircuitJsonKicadProjectPcbBuilder.#footprint(
                     context,
-                    PcbRows.libraryRow(context, row),
+                    libraryRow,
                     row.footprintName,
                     row.reference
                 )
             // KiCad takes a file without a version for one of version 5, whose
             // arcs state other points, and does not open it.
-            return [kind, name, ...FILE_FORMAT, ...content]
+            return [
+                kind,
+                name,
+                ...FILE_FORMAT,
+                ...content,
+                ...CircuitJsonKicadProjectPcbBuilder.#copperLines(
+                    context,
+                    libraryRow
+                )
+            ]
         }
         return CircuitJsonKicadProjectPcbBuilder.#footprint(
             context,
@@ -115,6 +130,39 @@ export class CircuitJsonKicadProjectPcbBuilder {
             Metadata.footprintLibId(context, row),
             row.referenceDesignator || row.reference
         )
+    }
+
+    /**
+     * Builds the traces that belong to a part as lines of its footprint. On a
+     * board they are traces, which have a net.
+     * @param {object} context Export context.
+     * @param {object} row Component row as a library lays it out.
+     * @returns {Array[]}
+     */
+    static #copperLines(context, row) {
+        return PcbRows.owned(context, row)
+            .filter(({ element }) => element.type === 'pcb_trace')
+            .flatMap(({ element }) =>
+                CircuitJsonKicadProjectPcbBuilder.traceSegments(
+                    context,
+                    element
+                ).map(([, start, end, width, layer], index) => [
+                    'fp_line',
+                    start,
+                    end,
+                    ['stroke', width, ['type', 'solid']],
+                    layer,
+                    [
+                        'uuid',
+                        Utils.uuid(
+                            'art:trace:' +
+                                Utils.text(element.pcb_trace_id) +
+                                ':' +
+                                index
+                        )
+                    ]
+                ])
+            )
     }
 
     /**

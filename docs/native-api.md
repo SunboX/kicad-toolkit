@@ -267,6 +267,19 @@ hosts that do not need an archive entry wrapper. The file states the version of 
 format, as the footprint files of projects and libraries do. KiCad opens arcs of a
 file without one only in the notation of KiCad 5.
 
+Footprints of all exporters follow these rules:
+
+- KiCad opens no library that has a pad of the size zero. A hole without copper gets
+  the size of its drill instead, and a pad without copper and hole is left out.
+- A rectangle with a `corner_radius` and a pill keep their round corners. Shapes whose
+  ends are round become a circle or a line of their width.
+- `is_filled` and `has_stroke` count like `fill`.
+- Drawings may lie on `User.1` to `User.45`. KiCad knows the layers above `User.9` since
+  version 9, so a board that uses one lists it and states the format of KiCad 9. All other
+  boards keep the format of KiCad 8.
+- The lines of a `pcb_trace` with a `pcb_component_id` are lines on copper in a footprint
+  file. On a board they stay tracks.
+
 `CircuitJsonKicadProjectModelResolver.resolve(options)` loads remote or local
 3D model source paths into `modelFiles` entries accepted by the project and
 library exporters. The resolver is local-first: it performs no network or file

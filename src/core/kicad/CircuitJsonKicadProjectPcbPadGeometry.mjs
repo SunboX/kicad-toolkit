@@ -39,6 +39,9 @@ export class CircuitJsonKicadProjectPcbPadGeometry {
             pad.shape || pad.hole_shape || pad.shapeTopName
         ).toLowerCase()
         if (Geometry.outline(pad).length >= 3) return 'custom'
+        if (Geometry.#isBareHole(pad)) {
+            return Geometry.drill(pad).isOval ? 'oval' : 'circle'
+        }
         if (pad?.type === 'pcb_plated_hole' && shape.includes('rect')) {
             return Geometry.#roundedShape(pad)
         }
@@ -56,7 +59,8 @@ export class CircuitJsonKicadProjectPcbPadGeometry {
     }
 
     /**
-     * Resolves the size of the copper before it is turned.
+     * Resolves the size of the copper before it is turned. KiCad opens no file
+     * with a pad of the size zero, so a hole without copper has its own size.
      * @param {object} pad Pad element.
      * @returns {{ width: number, height: number }}
      */
@@ -64,11 +68,36 @@ export class CircuitJsonKicadProjectPcbPadGeometry {
         const Geometry = CircuitJsonKicadProjectPcbPadGeometry
         if (Geometry.outline(pad).length >= 3) {
             // The outline is the copper. The anchor only has to lie inside.
-            const size = Geometry.hasDrill(pad)
-                ? Geometry.drill(pad).diameter
-                : CUSTOM_ANCHOR_SIZE
+            const size =
+                (Geometry.hasDrill(pad) && Geometry.drill(pad).diameter) ||
+                CUSTOM_ANCHOR_SIZE
             return { width: size, height: size }
         }
+        if (Geometry.#isBareHole(pad)) {
+            const { width, height } = Geometry.drill(pad)
+            return { width, height }
+        }
+        return Geometry.#statedSize(pad)
+    }
+
+    /**
+     * Returns whether a pad has neither copper nor a hole. Nothing of it can
+     * be seen, and KiCad opens no file that holds it.
+     * @param {object} pad Pad or hole element.
+     * @returns {boolean}
+     */
+    static isEmpty(pad) {
+        const { width, height } =
+            CircuitJsonKicadProjectPcbPadGeometry.size(pad)
+        return !(width > 0 && height > 0)
+    }
+
+    /**
+     * Reads the size that a row states for its copper.
+     * @param {object} pad Pad element.
+     * @returns {{ width: number, height: number }}
+     */
+    static #statedSize(pad) {
         const round = Utils.number(pad.radius, 0.5) * 2
         const side = (name) =>
             Utils.number(
@@ -164,6 +193,7 @@ export class CircuitJsonKicadProjectPcbPadGeometry {
         const x = -Utils.number(pad.hole_offset_x, 0)
         const y = -Utils.number(pad.hole_offset_y, 0)
         if (x === 0 && y === 0) return null
+        if (CircuitJsonKicadProjectPcbPadGeometry.#isBareHole(pad)) return null
         return CircuitJsonKicadProjectPcbPadGeometry.#localVector(
             { x, y },
             CircuitJsonKicadProjectPcbPadGeometry.angle(pad)
@@ -236,6 +266,18 @@ export class CircuitJsonKicadProjectPcbPadGeometry {
             pad?.drill !== undefined ||
             pad?.holeDiameter !== undefined
         )
+    }
+
+    /**
+     * Returns whether a pad is a hole whose copper has no size.
+     * @param {object} pad Pad or hole element.
+     * @returns {boolean}
+     */
+    static #isBareHole(pad) {
+        const Geometry = CircuitJsonKicadProjectPcbPadGeometry
+        if (!Geometry.hasDrill(pad)) return false
+        const { width, height } = Geometry.#statedSize(pad)
+        return !(width > 0 && height > 0)
     }
 
     /**

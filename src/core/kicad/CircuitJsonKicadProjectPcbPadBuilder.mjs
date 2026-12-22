@@ -16,7 +16,8 @@ const PCB_MIL_TO_MM = 0.0254
  */
 export class CircuitJsonKicadProjectPcbPadBuilder {
     /**
-     * Builds pad nodes for one component footprint.
+     * Builds pad nodes for one component footprint. Pads without copper and
+     * without a hole are left out.
      * @param {object} context Export context.
      * @param {object} row Component row.
      * @returns {Array[]}
@@ -28,14 +29,16 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
         const openings = rows.filter((element) =>
             CircuitJsonKicadProjectPcbPadBuilder.#isOwnOpening(element, pads)
         )
-        return [...pads, ...openings].map((pad, index) =>
-            CircuitJsonKicadProjectPcbPadBuilder.padNode(
-                context,
-                component,
-                pad,
-                index
+        return [...pads, ...openings]
+            .filter((pad) => !Geometry.isEmpty(pad))
+            .map((pad, index) =>
+                CircuitJsonKicadProjectPcbPadBuilder.padNode(
+                    context,
+                    component,
+                    pad,
+                    index
+                )
             )
-        )
     }
 
     /**

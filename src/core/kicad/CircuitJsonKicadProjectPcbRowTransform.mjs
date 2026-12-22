@@ -78,7 +78,7 @@ export class CircuitJsonKicadProjectPcbRowTransform {
         // Sides of a rectangle follow the axes unless the row states an angle.
         if (
             this.#turn &&
-            /(?:_rect|_keepout)$/u.test(Utils.text(row.type)) &&
+            /_(?:rect|pill|keepout)$/u.test(Utils.text(row.type)) &&
             row.rotation === undefined &&
             row.ccw_rotation === undefined
         ) {

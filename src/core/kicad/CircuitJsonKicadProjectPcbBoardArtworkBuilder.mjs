@@ -9,6 +9,7 @@ const BOARD_ARTWORK_TYPES = new Set([
     'pcb_silkscreen_path',
     'pcb_silkscreen_circle',
     'pcb_silkscreen_rect',
+    'pcb_silkscreen_pill',
     'pcb_note_path',
     'pcb_note_circle',
     'pcb_note_rect',
@@ -57,15 +58,43 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                 )
             ].filter(Boolean)
         }
-        if (element.type.endsWith('_rect')) {
+        if (/_(?:rect|pill)$/u.test(element.type)) {
             return [
-                CircuitJsonKicadProjectPcbBoardArtworkBuilder.#rectNode(
+                ShapeBuilder.roundedNode(
                     element,
-                    index
-                )
+                    CircuitJsonKicadProjectPcbBoardArtworkBuilder.#shapeOptions(
+                        element,
+                        index
+                    )
+                ) ||
+                    CircuitJsonKicadProjectPcbBoardArtworkBuilder.#rectNode(
+                        element,
+                        index
+                    )
             ].filter(Boolean)
         }
-        const shape = ShapeBuilder.node(element, {
+        const shape = ShapeBuilder.node(
+            element,
+            CircuitJsonKicadProjectPcbBoardArtworkBuilder.#shapeOptions(
+                element,
+                index
+            )
+        )
+        if (shape) return [shape]
+        return CircuitJsonKicadProjectPcbBoardArtworkBuilder.#lineNodes(
+            element,
+            index
+        )
+    }
+
+    /**
+     * Tells the shape builder how one element lies on the board.
+     * @param {object} element Artwork element.
+     * @param {number} index Fallback index.
+     * @returns {{ prefix: 'gr', place: (point: { x: number, y: number }) => { x: number, y: number }, tail: Array[] }}
+     */
+    static #shapeOptions(element, index) {
+        return {
             prefix: 'gr',
             place: (point) => ({ x: point.x, y: -point.y }),
             tail: [
@@ -89,12 +118,7 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                     )
                 ]
             ]
-        })
-        if (shape) return [shape]
-        return CircuitJsonKicadProjectPcbBoardArtworkBuilder.#lineNodes(
-            element,
-            index
-        )
+        }
     }
 
     /**
@@ -326,7 +350,8 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
             [
                 'width',
                 Utils.number(
-                    element.stroke_width ??
+                    ShapeBuilder.strokeOfFill(element) ??
+                        element.stroke_width ??
                         element.line_width ??
                         element.strokeWidth ??
                         element.thickness ??
@@ -412,6 +437,7 @@ export class CircuitJsonKicadProjectPcbBoardArtworkBuilder {
                 element.pcb_silkscreen_path_id ||
                     element.pcb_silkscreen_circle_id ||
                     element.pcb_silkscreen_rect_id ||
+                    element.pcb_silkscreen_pill_id ||
                     element.pcb_note_path_id ||
                     element.pcb_note_circle_id ||
                     element.pcb_note_rect_id ||

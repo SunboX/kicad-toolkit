@@ -14,6 +14,7 @@ const ARTWORK_TYPES = new Set([
     'pcb_silkscreen_text',
     'pcb_silkscreen_circle',
     'pcb_silkscreen_rect',
+    'pcb_silkscreen_pill',
     'pcb_note_path',
     'pcb_note_line',
     'pcb_note_text',
@@ -29,6 +30,7 @@ const ARTWORK_TYPES = new Set([
     'pcb_courtyard_line',
     'pcb_courtyard_circle',
     'pcb_courtyard_rect',
+    'pcb_courtyard_pill',
     'pcb_courtyard_outline',
     'pcb_courtyard_polygon'
 ])
@@ -144,13 +146,21 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                 )
             ].filter(Boolean)
         }
-        if (element.type.endsWith('_rect')) {
+        if (/_(?:rect|pill)$/u.test(element.type)) {
             return [
-                CircuitJsonKicadProjectPcbArtworkBuilder.#rectNode(
-                    component,
+                ShapeBuilder.roundedNode(
                     element,
-                    index
-                )
+                    CircuitJsonKicadProjectPcbArtworkBuilder.#shapeOptions(
+                        component,
+                        element,
+                        index
+                    )
+                ) ||
+                    CircuitJsonKicadProjectPcbArtworkBuilder.#rectNode(
+                        component,
+                        element,
+                        index
+                    )
             ].filter(Boolean)
         }
         if (element.type === 'pcb_courtyard') {
@@ -160,7 +170,44 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                 index
             )
         }
-        const shape = ShapeBuilder.node(element, {
+        const shape = ShapeBuilder.node(
+            element,
+            CircuitJsonKicadProjectPcbArtworkBuilder.#shapeOptions(
+                component,
+                element,
+                index
+            )
+        )
+        if (shape) return [shape]
+        if (
+            /_(?:outline|polygon)$/u.test(element.type) &&
+            CircuitJsonKicadProjectPcbArtworkBuilder.#points(element).length >=
+                3
+        ) {
+            return [
+                CircuitJsonKicadProjectPcbArtworkBuilder.#polyNode(
+                    component,
+                    element,
+                    index
+                )
+            ]
+        }
+        return CircuitJsonKicadProjectPcbArtworkBuilder.#lineNodes(
+            component,
+            element,
+            index
+        )
+    }
+
+    /**
+     * Tells the shape builder how one element lies in its footprint.
+     * @param {object} component PCB component row.
+     * @param {object} element Artwork element.
+     * @param {number} index Fallback index.
+     * @returns {{ prefix: 'fp', place: (point: { x: number, y: number }) => { x: number, y: number }, tail: Array[] }}
+     */
+    static #shapeOptions(component, element, index) {
+        return {
             prefix: 'fp',
             place: (point) => PcbRows.localPoint(component, point),
             tail: [
@@ -183,26 +230,7 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                     )
                 ]
             ]
-        })
-        if (shape) return [shape]
-        if (
-            /_(?:outline|polygon)$/u.test(element.type) &&
-            CircuitJsonKicadProjectPcbArtworkBuilder.#points(element).length >=
-                3
-        ) {
-            return [
-                CircuitJsonKicadProjectPcbArtworkBuilder.#polyNode(
-                    component,
-                    element,
-                    index
-                )
-            ]
         }
-        return CircuitJsonKicadProjectPcbArtworkBuilder.#lineNodes(
-            component,
-            element,
-            index
-        )
     }
 
     /**
@@ -547,7 +575,8 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
             [
                 'width',
                 Utils.number(
-                    element.stroke_width ??
+                    ShapeBuilder.strokeOfFill(element) ??
+                        element.stroke_width ??
                         element.line_width ??
                         element.strokeWidth ??
                         element.thickness ??
@@ -626,6 +655,7 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                     element.pcb_silkscreen_text_id ||
                     element.pcb_silkscreen_circle_id ||
                     element.pcb_silkscreen_rect_id ||
+                    element.pcb_silkscreen_pill_id ||
                     element.pcb_note_path_id ||
                     element.pcb_note_line_id ||
                     element.pcb_note_text_id ||
@@ -641,6 +671,7 @@ export class CircuitJsonKicadProjectPcbArtworkBuilder {
                     element.pcb_courtyard_line_id ||
                     element.pcb_courtyard_circle_id ||
                     element.pcb_courtyard_rect_id ||
+                    element.pcb_courtyard_pill_id ||
                     element.pcb_courtyard_outline_id ||
                     element.id ||
                     element.name
