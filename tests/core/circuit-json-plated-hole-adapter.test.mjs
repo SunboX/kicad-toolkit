@@ -383,11 +383,12 @@ test('KicadParser preserves standalone custom copper and rotated drill offset', 
     assert.equal(customHole.hole_height, 0.6)
     assert.equal(customHole.hole_offset_x, -0.159808)
     assert.equal(customHole.hole_offset_y, 0.323205)
+    // The anchor of 2 x 1.4 mm is copper too and covers the smaller shape.
     assert.deepEqual(outlineOnBoard(customHole), [
-        { x: 1.043783, y: 0.743782 },
-        { x: 2.775833, y: -0.256218 },
-        { x: 3.275833, y: 0.609808 },
-        { x: 1.543783, y: 1.609808 }
+        { x: 0.943783, y: 0.570577 },
+        { x: 2.675833, y: -0.429423 },
+        { x: 3.375833, y: 0.783013 },
+        { x: 1.643783, y: 1.783013 }
     ])
     assert.deepEqual(CircuitJsonDocument.validateModel([...circuitJson]), [])
 })

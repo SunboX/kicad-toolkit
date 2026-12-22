@@ -256,7 +256,10 @@ accurate lower-level footprint and board extents. `rotation` is the angle of a
 pad relative to its part, and `shapeRotation` the clockwise angle with which its
 shape stands on the board. `x` and `y` of a raw pad are the place of its hole.
 `drillOffset` leads from there to the copper, in the frame of the pad, also on
-pads without a hole. Drawing, clicks, and bounds follow it. Custom pad primitives can
+pads without a hole. Drawing, clicks, and bounds follow it. A `trapezoid`
+pad keeps its `width` and `height` in its middle. `rectDelta.x` is added to the height
+of its left side and taken from that of its right side, `rectDelta.y` is added to the
+width of its lower side and taken from that of its upper side. Custom pad primitives can
 include line, circle, polygon, arc, and cubic curve geometry.
 Each has a `strokeWidth` in millimeters, from `(width N)` or
 `(stroke (width N))`, and `fill`. `isTemplate` marks `gr_vector` and `gr_bbox`,

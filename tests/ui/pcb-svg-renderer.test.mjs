@@ -492,7 +492,7 @@ test('PcbSvgRenderer renders trapezoid and chamfered pads as paths', () => {
 
     assert.match(
         svg,
-        /<path class="pcb-pad"(?=[^>]+data-pad-number="1")(?=[^>]+d="M 2\.5 2 L 7\.5 2 L 6\.5 4 L 3\.5 4 Z")/
+        /<path class="pcb-pad"(?=[^>]+data-pad-number="1")(?=[^>]+d="M 3 1\.5 L 7 2\.5 L 7 3\.5 L 3 4\.5 Z")/
     )
     assert.match(
         svg,

@@ -197,6 +197,8 @@ export class CircuitJsonPcbLibraryBuilder {
                 : 0
 
         return {
+            // The file states the anchor and the sides of a pad in millimeters.
+            kicadPad: pad,
             ...pad,
             componentIndex,
             name: pad.name || pad.number || pad.pinName || pad.pinNumber,

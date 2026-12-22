@@ -102,6 +102,15 @@ export class KicadPcbPadParser {
             return ovalPadGeometry(center, width, height, rotation)
         }
 
+        const trapezoid = KicadPcbPadCopper.trapezoid(pad)
+        if (trapezoid.length > 2) {
+            return Geometry.polygonGeometry(
+                trapezoid.map((point) =>
+                    Geometry.transformPoint(point, { ...center, rotation })
+                )
+            )
+        }
+
         return Geometry.polygonGeometry(
             Geometry.rotatedRectanglePoints({
                 ...center,

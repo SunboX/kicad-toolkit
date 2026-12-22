@@ -229,32 +229,16 @@ function curvePath(points) {
  * @returns {{ x: number, y: number }[]}
  */
 function polygonPadPoints(pad) {
-    if (pad.shape === 'trapezoid') return trapezoidPadPoints(pad)
+    if (pad.shape === 'trapezoid') {
+        return KicadPcbPadCopper.trapezoid(pad).map((point) => ({
+            x: pad.x + point.x,
+            y: pad.y + point.y
+        }))
+    }
     if (pad.chamferRatio && pad.chamfers?.length) {
         return chamferedRectanglePoints(pad)
     }
     return []
-}
-
-/**
- * Builds trapezoid pad points from rectangle delta values.
- * @param {object} pad Pad model.
- * @returns {{ x: number, y: number }[]}
- */
-function trapezoidPadPoints(pad) {
-    const left = pad.x - pad.width / 2
-    const right = pad.x + pad.width / 2
-    const top = pad.y - pad.height / 2
-    const bottom = pad.y + pad.height / 2
-    const deltaX = Number(pad.rectDelta?.x || 0) / 2
-    const deltaY = Number(pad.rectDelta?.y || 0) / 2
-
-    return [
-        { x: left - deltaX, y: top + deltaY },
-        { x: right + deltaX, y: top - deltaY },
-        { x: right - deltaX, y: bottom + deltaY },
-        { x: left + deltaX, y: bottom - deltaY }
-    ]
 }
 
 /**

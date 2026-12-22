@@ -15,6 +15,9 @@ const CURVE_PIECES = 24
 /** An anchor counts as covered if no more than this sticks out. */
 const ANCHOR_TOLERANCE = 0.001
 
+/** Points nearer to each other than this are one, in millimeters. */
+const SAME_POINT = 1e-6
+
 /**
  * A point in millimeters.
  * @typedef {{ x: number, y: number }} Point
@@ -66,6 +69,32 @@ export class KicadPcbPadCopper {
         return pad.options?.anchor === 'rect'
             ? { isRound: false, width, height }
             : { isRound: true, width, height: width }
+    }
+
+    /**
+     * Returns the corners of a pad that is a trapezoid, in the frame of the pad
+     * and in millimeters. The first value of `rect_delta` makes the left side
+     * higher than the right one, the second one makes the lower side wider than
+     * the upper one. A side without a length is one corner.
+     * @param {object | undefined} pad Pad in millimeters.
+     * @returns {Point[]} Corners, or an empty list for other pads.
+     */
+    static trapezoid(pad) {
+        if (pad?.shape !== 'trapezoid') return []
+        const x = (Number(pad.width) || 0) / 2
+        const y = (Number(pad.height) || Number(pad.width) || 0) / 2
+        if (x <= 0 || y <= 0) return []
+        const higher = (Number(pad.rectDelta?.x) || 0) / 2
+        const wider = (Number(pad.rectDelta?.y) || 0) / 2
+        return [
+            { x: wider - x, y: -y - higher },
+            { x: x - wider, y: higher - y },
+            { x: x + wider, y: y - higher },
+            { x: -x - wider, y: y + higher }
+        ].filter(
+            (corner, index, corners) =>
+                Geometry.distance(corner, corners.at(index - 1)) > SAME_POINT
+        )
     }
 
     /**
@@ -148,11 +177,13 @@ export class KicadPcbPadCopper {
      * pad. Free areas inside and pieces apart from each other are joined with
      * the outline by slits and bridges that have no width.
      * @param {object} pad Pad. Its shapes are in millimeters.
-     * @returns {Point[]}
+     * @returns {Point[]} Outline, or an empty list for pads of a plain shape.
      */
     static outline(pad) {
         const shapes = KicadPcbPadCopper.shapes(pad)
-        if (!pad?.customPrimitives?.length) return []
+        if (!pad?.customPrimitives?.length) {
+            return KicadPcbPadCopper.trapezoid(pad?.kicadPad)
+        }
 
         const known = KicadPcbPadCopper.#outlines.get(pad.customPrimitives)
         if (known) return known
