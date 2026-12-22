@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { drawingMetadataAttributeList } from './PcbSvgMetadata.mjs'
+import { pathFromContours, pathFromPoints } from './PcbSvgPathBuilder.mjs'
+
 const roundedStrokeAttributes = 'stroke-linecap="round" stroke-linejoin="round"'
 
 /**
@@ -18,7 +21,7 @@ export class PcbSvgAuxiliaryRenderer {
     }
 
     /**
-     * Renders a barcode placeholder.
+     * Renders a barcode, or its outline if the model has only its size.
      * @param {object} barcode Barcode primitive.
      * @param {{ stroke: string, layerStyle: object }} style Drawing style.
      * @returns {string}
@@ -28,6 +31,16 @@ export class PcbSvgAuxiliaryRenderer {
         const label = escapeAttribute(
             barcode.text || barcode.barcodeType || 'barcode'
         )
+        if (barcode.areas || barcode.strokes) {
+            const { areas = [] } = barcode
+            const paths = [
+                areas.length
+                    ? `<path class="pcb-barcode__bars pcb-barcode__bars--${style.name}" ${metadata(barcode)} d="${areas.map(pathFromContours).join(' ')}" fill="${style.stroke}" fill-rule="evenodd" stroke="none"/>`
+                    : '',
+                PcbSvgAuxiliaryRenderer.#strokes(barcode, style)
+            ]
+            return `<g class="pcb-barcode" aria-label="${label}">${paths.join('')}</g>`
+        }
         return `<rect class="pcb-barcode" aria-label="${label}" x="${formatNumber(barcode.x)}" y="${formatNumber(barcode.y)}" width="${formatNumber(barcode.width)}" height="${formatNumber(barcode.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" transform="${transform}"/>`
     }
 
@@ -38,6 +51,9 @@ export class PcbSvgAuxiliaryRenderer {
      * @returns {string}
      */
     static renderTarget(target, style) {
+        if (target.strokes) {
+            return `<g class="pcb-target">${PcbSvgAuxiliaryRenderer.#strokes(target, style)}</g>`
+        }
         const half = target.size / 2
         const strokeWidth = formatNumber(
             resolveStrokeWidth(style.layerStyle, target.strokeWidth || 0.1)
@@ -78,6 +94,30 @@ export class PcbSvgAuxiliaryRenderer {
     static renderPoint(point, style) {
         return `<circle class="pcb-point" cx="${formatNumber(point.x)}" cy="${formatNumber(point.y)}" r="${formatNumber(point.size / 2)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.08))}"/>`
     }
+
+    /**
+     * Renders the lines of an item.
+     * @param {{ strokes?: { x: number, y: number }[][], strokeWidth?: number, layer?: string }} item Barcode or target.
+     * @param {{ stroke: string, layerStyle: object }} style Drawing style.
+     * @returns {string}
+     */
+    static #strokes(item, style) {
+        const { strokes = [], strokeWidth } = item
+        if (!strokes.length) return ''
+        const path = strokes
+            .map((points) => pathFromPoints(points, false))
+            .join(' ')
+        return `<path class="pcb-drawing pcb-drawing--${style.name}" ${metadata(item)} d="${path}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, strokeWidth || 0.1))}" ${roundedStrokeAttributes}/>`
+    }
+}
+
+/**
+ * Names the layer of an item for the styles of a page.
+ * @param {object} item Drawing primitive.
+ * @returns {string}
+ */
+function metadata(item) {
+    return drawingMetadataAttributeList(item).join(' ')
 }
 
 /**

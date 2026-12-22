@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbDashedStroke } from '../kicad/KicadPcbDashedStroke.mjs'
 import { CircuitJsonModelAdapterPrimitives as Primitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
 /**
  * A drawn shape in millimeters. Its route is the line that its stroke follows.
- * @typedef {{ shape: 'line' | 'arc' | 'circle' | 'polygon' | 'polyline', route: { x: number, y: number }[], strokeWidth: number, isFilled: boolean, start?: object, mid?: object, end?: object, center?: { x: number, y: number }, radius?: number }} CopperShape
+ * @typedef {{ shape: 'line' | 'arc' | 'circle' | 'polygon' | 'polyline', route: { x: number, y: number }[], strokeWidth: number, isFilled: boolean, holes?: { x: number, y: number }[][], start?: object, mid?: object, end?: object, center?: { x: number, y: number }, radius?: number }} CopperShape
  */
 
 /**
@@ -16,6 +17,49 @@ import { CircuitJsonModelAdapterPrimitives as Primitives } from './CircuitJsonMo
  * of a board may have one.
  */
 export class CircuitJsonPcbDrawnCopperBuilder {
+    /**
+     * Builds the fields of copper without solder mask on it.
+     * @param {{ hasMaskOpening?: boolean, maskMargin?: number }} copper Parsed shape or track.
+     * @returns {{ is_covered_with_solder_mask?: false, solder_mask_margin?: number }}
+     */
+    static opening({ hasMaskOpening, maskMargin }) {
+        if (!hasMaskOpening) return {}
+        return {
+            is_covered_with_solder_mask: false,
+            ...(maskMargin ? { solder_mask_margin: maskMargin } : {})
+        }
+    }
+
+    /**
+     * Splits a drawing into the lines and areas that it draws. Dashed shapes
+     * have gaps, and barcodes, dimensions, and markers have parts.
+     * @param {object} drawing Parsed drawing.
+     * @returns {object[]} Drawings without gaps.
+     */
+    static pieces(drawing) {
+        if (!drawing.strokes && !drawing.areas) {
+            return KicadPcbDashedStroke.pieces(drawing)
+        }
+        const { areas = [], strokes = [], points, fill, ...common } = drawing
+        return [
+            ...areas.map((rings, index) => ({
+                ...common,
+                id: `${drawing.id}:area:${index}`,
+                type: 'area',
+                rings,
+                strokeWidth: 0,
+                fill: true
+            })),
+            ...strokes.map((stroke, index) => ({
+                ...common,
+                id: `${drawing.id}:stroke:${index}`,
+                ...(stroke.length === 2
+                    ? { type: 'line', start: stroke[0], end: stroke[1] }
+                    : { type: 'polyline', points: stroke })
+            }))
+        ]
+    }
+
     /**
      * Builds the rows of one shape. KiCad draws the line of a filled shape
      * around its area, so a polygon with both has two rows.
@@ -50,10 +94,11 @@ export class CircuitJsonPcbDrawnCopperBuilder {
      * Builds the rows of a line. The net of a trace stands in its source trace.
      * @param {CopperShape} shape Drawn shape.
      * @param {string} layer CircuitJSON layer.
-     * @param {{ componentId?: string, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options Owner, net, names, and source.
+     * @param {{ componentId?: string, opening?: object, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options Owner, solder mask, net, names, and source.
      * @returns {object[]}
      */
-    static #line(shape, layer, { componentId, net, idOf, source }) {
+    static #line(shape, layer, options) {
+        const { componentId, opening, net, idOf, source } = options
         const { start, mid, end, center, radius, strokeWidth: width } = shape
         const form =
             shape.shape === 'arc'
@@ -79,6 +124,7 @@ export class CircuitJsonPcbDrawnCopperBuilder {
             ...(componentId ? { pcb_component_id: componentId } : {}),
             ...source,
             ...form,
+            ...opening,
             stroke_width: width,
             route: shape.route.map(({ x, y }) => ({
                 route_type: 'wire',
@@ -95,10 +141,11 @@ export class CircuitJsonPcbDrawnCopperBuilder {
      * Builds the row of a filled area.
      * @param {CopperShape} shape Drawn shape.
      * @param {string} layer CircuitJSON layer.
-     * @param {{ componentId?: string, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options Owner, net, names, and source.
+     * @param {{ componentId?: string, opening?: object, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options Owner, solder mask, net, names, and source.
      * @returns {object}
      */
-    static #area(shape, layer, { componentId, net, idOf, source }) {
+    static #area(shape, layer, options) {
+        const { componentId, opening, net, idOf, source } = options
         const isCircle = shape.shape === 'circle'
         const radius = isCircle
             ? Primitives.round(shape.radius + shape.strokeWidth / 2)
@@ -120,7 +167,17 @@ export class CircuitJsonPcbDrawnCopperBuilder {
                 : {}),
             layer,
             ...source,
-            shape: 'polygon',
+            ...(shape.holes?.length
+                ? {
+                      shape: 'brep',
+                      brep_shape: {
+                          outer_ring: { vertices: shape.route },
+                          inner_rings: shape.holes.map((vertices) => ({
+                              vertices
+                          }))
+                      }
+                  }
+                : { shape: 'polygon' }),
             points: isCircle
                 ? shape.route.map(({ x, y }) =>
                       Primitives.point(
@@ -131,6 +188,9 @@ export class CircuitJsonPcbDrawnCopperBuilder {
                 : shape.route,
             ...(isCircle ? { center, radius } : {}),
             fill: true,
+            ...(opening?.is_covered_with_solder_mask === false
+                ? { ...opening, covered_with_solder_mask: false }
+                : {}),
             stroke_width: 0
         }
     }

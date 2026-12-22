@@ -4,6 +4,7 @@
 
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonPcbDrawnCopperBuilder } from './CircuitJsonPcbDrawnCopperBuilder.mjs'
 import { CircuitJsonRouteEndpointResolver } from './CircuitJsonRouteEndpointResolver.mjs'
 
 const Elements = CircuitJsonModelAdapterElements
@@ -209,12 +210,16 @@ export class CircuitJsonPcbTraceRouteBuilder {
                 edge.layer
             ),
             endKey: CircuitJsonPcbTraceRouteBuilder.#nodeKey(end, edge.layer),
+            // A trace is covered with solder mask in whole or not at all.
             groupKey:
-                edge.sourceNetId ||
-                CircuitJsonPcbTraceRouteBuilder.#primitiveNetKey(
-                    edge.primitive
-                ) ||
-                edge.id
+                (edge.sourceNetId ||
+                    CircuitJsonPcbTraceRouteBuilder.#primitiveNetKey(
+                        edge.primitive
+                    ) ||
+                    edge.id) +
+                (edge.primitive.hasMaskOpening
+                    ? ':open:' + (edge.primitive.maskMargin || 0)
+                    : '')
         }
     }
 
@@ -508,6 +513,9 @@ export class CircuitJsonPcbTraceRouteBuilder {
             type: 'pcb_trace',
             pcb_trace_id: Primitives.id(idScope, ['pcb_trace', traceIndex]),
             source_trace_id: sourceTraceId,
+            ...CircuitJsonPcbDrawnCopperBuilder.opening(
+                groupEdges[0]?.primitive || {}
+            ),
             route
         })
     }

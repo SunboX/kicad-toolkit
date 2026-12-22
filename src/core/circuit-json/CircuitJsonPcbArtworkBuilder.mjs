@@ -13,7 +13,9 @@ const Primitives = CircuitJsonModelAdapterPrimitives
 
 /** Drawn shapes that are copper on a copper layer. */
 const COPPER_SHAPES = new Set([
+    'area',
     'line',
+    'polyline',
     'arc',
     'circle',
     'polygon',
@@ -78,11 +80,33 @@ export class CircuitJsonPcbArtworkBuilder {
     static #drawnCopper(circuitJson, idScope, drawing, drawingIndex, options) {
         if (
             drawing?.material !== 'copper' ||
-            TRACKS.has(String(drawing.sourceType || '')) ||
-            !COPPER_SHAPES.has(String(drawing.type || ''))
+            TRACKS.has(String(drawing.sourceType || ''))
         ) {
             return []
         }
+        return CircuitJsonPcbDrawnCopperBuilder.pieces(drawing)
+            .filter(({ type }) => COPPER_SHAPES.has(String(type || '')))
+            .flatMap((piece) =>
+                CircuitJsonPcbArtworkBuilder.#copperRows(
+                    circuitJson,
+                    idScope,
+                    piece,
+                    drawingIndex,
+                    options
+                )
+            )
+    }
+
+    /**
+     * Builds the rows of one line or area on copper.
+     * @param {object[]} circuitJson Circuit JSON element sink.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, unknown>} drawing Shape without gaps.
+     * @param {number} drawingIndex Drawing index.
+     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, sourceNetIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
+     * @returns {object[]}
+     */
+    static #copperRows(circuitJson, idScope, drawing, drawingIndex, options) {
         const units = options.coordinateUnits || 'mil'
         const componentId = CircuitJsonPcbArtworkBuilder.#ownerComponentId(
             drawing,
@@ -117,6 +141,7 @@ export class CircuitJsonPcbArtworkBuilder {
             {
                 layer: String(drawing.layer),
                 componentId,
+                opening: CircuitJsonPcbDrawnCopperBuilder.opening(drawing),
                 net: netId && {
                     id: netId,
                     name: Primitives.sourceNetName(netName, 'NET'),
@@ -176,6 +201,8 @@ export class CircuitJsonPcbArtworkBuilder {
             ...(drawing.fill === true ? { fill: true } : {}),
             source_layer: String(drawing.layer || ''),
             source_type: String(drawing.sourceType || drawing.type || ''),
+            // The copper of the same shape tells that no mask covers it.
+            ...(drawing.isMaskOpening ? { is_mask_opening: true } : {}),
             ...shape
         }
         const ownerComponentId = CircuitJsonPcbArtworkBuilder.#ownerComponentId(
@@ -537,7 +564,21 @@ export class CircuitJsonPcbArtworkBuilder {
                 coordinateUnits
             )
         }
-        if (type === 'curve' || type === 'dimension') {
+        if (type === 'area') {
+            const [outline, ...holes] = drawing.rings.map((points) =>
+                CircuitJsonPcbArtworkBuilder.#polygonShape(
+                    { points },
+                    coordinateUnits
+                )
+            )
+            return (
+                outline && {
+                    ...outline,
+                    holes: holes.filter(Boolean).map(({ points }) => points)
+                }
+            )
+        }
+        if (['curve', 'dimension', 'polyline'].includes(type)) {
             return CircuitJsonPcbArtworkBuilder.#polylineShape(
                 drawing,
                 coordinateUnits

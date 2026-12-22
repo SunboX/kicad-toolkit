@@ -37,7 +37,10 @@ export class CircuitJsonKicadProjectContext {
     static build(circuitJson, options = {}) {
         const stated = CircuitJsonKicadProjectContext.elements(circuitJson)
         const elements = PcbRows.withKnownParts(
-            PcbConventions.canonicalRows(stated)
+            PcbConventions.canonicalRows(
+                // The copper of the same shape states these openings again.
+                stated.filter((row) => row?.is_mask_opening !== true)
+            )
         )
         const metadata = CircuitJsonKicadProjectContext.metadata(elements)
         const projectName = Utils.safeName(

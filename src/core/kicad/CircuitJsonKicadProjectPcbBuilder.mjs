@@ -21,7 +21,7 @@ const FILE_FORMAT = [
     ['generator', 'ecad_forge']
 ]
 
-/** The same for KiCad 9, which has more user layers. */
+/** The same for KiCad 9, which has more user layers and copper without mask. */
 const FILE_FORMAT_9 = [['version', 20241229], FILE_FORMAT[1]]
 
 /**
@@ -36,7 +36,8 @@ export class CircuitJsonKicadProjectPcbBuilder {
     static buildPcb(context) {
         return [
             'kicad_pcb',
-            ...(Layers.furtherUserLayers(context).size
+            ...(Layers.furtherUserLayers(context).size ||
+            CopperBuilder.isExposed(context)
                 ? FILE_FORMAT_9
                 : FILE_FORMAT),
             ['paper', 'A4'],
@@ -117,7 +118,9 @@ export class CircuitJsonKicadProjectPcbBuilder {
             return [
                 kind,
                 name,
-                ...FILE_FORMAT,
+                ...(CopperBuilder.isExposed(context, libraryRow)
+                    ? FILE_FORMAT_9
+                    : FILE_FORMAT),
                 ...content,
                 ...CircuitJsonKicadProjectPcbBuilder.#copperNodes(
                     context,
@@ -352,7 +355,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
                         0.25
                     )
                 ],
-                ['layer', Layers.copper(layer)],
+                ...Layers.copperNodes(layer, trace),
                 ['net', netName ? context.netMap.get(netName) || 0 : 0],
                 ['uuid', Utils.uuid('segment:' + (trace.pcb_trace_id || index))]
             ])

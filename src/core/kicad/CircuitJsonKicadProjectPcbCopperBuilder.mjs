@@ -5,6 +5,7 @@ import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadPr
 import { CircuitJsonKicadProjectPcbNetResolver as NetResolver } from './CircuitJsonKicadProjectPcbNetResolver.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
 import { CircuitJsonKicadProjectPcbShapeBuilder as ShapeBuilder } from './CircuitJsonKicadProjectPcbShapeBuilder.mjs'
+import { CircuitJsonKicadProjectPcbSlitOutline as SlitOutline } from './CircuitJsonKicadProjectPcbSlitOutline.mjs'
 import { CircuitJsonKicadProjectPcbZoneBuilder as ZoneBuilder } from './CircuitJsonKicadProjectPcbZoneBuilder.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
@@ -15,7 +16,10 @@ import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProject
  */
 
 /** Kinds of nodes that draw a shape on a board. */
-const BOARD_SHAPES = /^(?:gr_|table$)/u
+const BOARD_SHAPES = /^(?:gr_|(?:table|dimension|barcode|target)$)/u
+
+/** Kinds of nodes that draw a shape on a footprint. */
+const PART_SHAPES = /^(?:fp_|(?:dimension|barcode|target)$)/u
 
 /**
  * Builds the shapes that boards and footprints draw on copper from their traces
@@ -38,13 +42,37 @@ export class CircuitJsonKicadProjectPcbCopperBuilder {
         }
         if (element.type === 'pcb_trace') {
             return (
-                /^fp_/u.test(Utils.text(element.source_type)) &&
+                PART_SHAPES.test(Utils.text(element.source_type)) &&
                 !NetResolver.netName(context, element)
             )
         }
         return (
             element.type === 'pcb_copper_pour' &&
             Boolean(CircuitJsonKicadProjectPcbCopperBuilder.#area(element))
+        )
+    }
+
+    /**
+     * Returns whether a board or a footprint has a track or a drawn shape
+     * without solder mask, which only files of KiCad 9 can state.
+     * @param {object} context Export context.
+     * @param {object} [row] Component row of a library, or none for the board.
+     * @returns {boolean}
+     */
+    static isExposed(context, row) {
+        const elements = row
+            ? PcbRows.owned(context, row).map(({ element }) => element)
+            : context.elements
+        return elements.some(
+            (element) =>
+                Layers.isExposed(element) &&
+                (element.type === 'pcb_trace' ||
+                    (element.type === 'pcb_copper_pour' &&
+                        (Boolean(row) ||
+                            CircuitJsonKicadProjectPcbCopperBuilder.isDrawn(
+                                context,
+                                element
+                            ))))
         )
     }
 
@@ -164,15 +192,16 @@ export class CircuitJsonKicadProjectPcbCopperBuilder {
     /**
      * Describes a copper pour as one filled shape.
      * @param {object} element Copper pour.
-     * @returns {object | null} Row, or nothing for an area with holes, which no shape of a footprint has.
+     * @returns {object | null} Row, or nothing for a zone with holes.
      */
     static #area(element) {
         const { outer, inner } = ZoneBuilder.rings(element)
-        return outer.length > 2 && !inner.length
+        const isDrawn = PART_SHAPES.test(Utils.text(element.source_type))
+        return outer.length > 2 && (isDrawn || !inner.length)
             ? {
                   ...element,
                   shape: 'polygon',
-                  points: outer,
+                  points: SlitOutline.points(outer, inner),
                   fill: true
               }
             : null
@@ -191,10 +220,10 @@ export class CircuitJsonKicadProjectPcbCopperBuilder {
             place,
             tail: [
                 ['stroke', ['width', width], ['type', 'solid']],
-                [
-                    'layer',
-                    Layers.copper(element.layer ?? element.route?.[0]?.layer)
-                ],
+                ...Layers.copperNodes(
+                    element.layer ?? element.route?.[0]?.layer,
+                    element
+                ),
                 ...net,
                 CircuitJsonKicadProjectPcbCopperBuilder.#uuid(element, 0)
             ]
@@ -213,12 +242,13 @@ export class CircuitJsonKicadProjectPcbCopperBuilder {
             const point = place({ x, y: -y })
             return [name, point.x, point.y]
         }
-        return segments.map(([, start, end, width, layer], index) => [
+        return segments.map(([, start, end, width, ...tail], index) => [
             prefix + '_line',
             placed(start),
             placed(end),
             ['stroke', width, ['type', 'solid']],
-            layer,
+            // The net and the id of a drawn line are its own.
+            ...tail.filter(([name]) => !['net', 'uuid'].includes(name)),
             ...net,
             CircuitJsonKicadProjectPcbCopperBuilder.#uuid(element, index)
         ])

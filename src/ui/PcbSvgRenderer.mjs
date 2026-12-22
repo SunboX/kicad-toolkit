@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from '../core/kicad/Geometry.mjs'
+import { KicadPcbDashedStroke } from '../core/kicad/KicadPcbDashedStroke.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadStrokeFont } from './KicadStrokeFont.mjs'
 import { PcbSvgAuxiliaryRenderer } from './PcbSvgAuxiliaryRenderer.mjs'
@@ -15,7 +16,12 @@ import {
 } from './PcbSvgMetadata.mjs'
 import { PcbSvgSemanticMetadata } from './PcbSvgSemanticMetadata.mjs'
 import { PcbSvgVisibility } from './PcbSvgVisibility.mjs'
-import { pathFromContours, pathFromPoints } from './PcbSvgPathBuilder.mjs'
+import {
+    arcPath,
+    curvePath,
+    pathFromContours,
+    pathFromPoints
+} from './PcbSvgPathBuilder.mjs'
 
 const kicadTextLineSpacingRatio = 1.61
 const kicadFirstLineHeightRatio = 1.17
@@ -306,6 +312,11 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
         roundedStrokeAttributes
     ].join(' ')
 
+    const pieces = KicadPcbDashedStroke.pieces(drawing)
+    if (pieces[0] !== drawing) {
+        return `<path ${base} d="${pieces.map(piecePath).join(' ')}" fill="none"/>`
+    }
+
     if (drawing.type === 'line') {
         return `<line ${base} x1="${formatNumber(drawing.start.x)}" y1="${formatNumber(drawing.start.y)}" x2="${formatNumber(drawing.end.x)}" y2="${formatNumber(drawing.end.y)}"/>`
     }
@@ -331,7 +342,7 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
     }
 
     if (drawing.type === 'dimension') {
-        return `<path ${base} d="${pathFromPoints(drawing.points, false)}" fill="none"/>`
+        return `<path ${base} d="${(drawing.strokes || [drawing.points]).map((points) => pathFromPoints(points, false)).join(' ')}" fill="none"/>`
     }
 
     if (drawing.type === 'polygon') {
@@ -355,6 +366,17 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
     }
 
     return ''
+}
+
+/**
+ * Converts one line or arc of a dashed shape to SVG path syntax.
+ * @param {object} piece Line or arc.
+ * @returns {string}
+ */
+function piecePath(piece) {
+    return piece.type === 'arc'
+        ? arcPath(piece)
+        : pathFromPoints([piece.start, piece.end], false)
 }
 
 /**
@@ -611,61 +633,6 @@ function renderTextLine(text, line, index, lineCount, lineSpacing) {
  */
 function renderTextStroke(points) {
     return `<path class="pcb-label-stroke" d="${pathFromPoints(points, false)}"/>`
-}
-
-/**
- * Converts a KiCad start/mid/end circular arc to SVG arc syntax.
- * @param {{ start: object, mid: object, end: object }} drawing
- * @returns {string}
- */
-function arcPath(drawing) {
-    const arc = KicadArcGeometry.fromThreePoints(
-        drawing.start,
-        drawing.mid,
-        drawing.end
-    )
-    const start = `M ${formatNumber(drawing.start.x)} ${formatNumber(drawing.start.y)}`
-
-    if (!arc) {
-        return `${start} Q ${formatNumber(drawing.mid.x)} ${formatNumber(drawing.mid.y)} ${formatNumber(drawing.end.x)} ${formatNumber(drawing.end.y)}`
-    }
-
-    return [
-        start,
-        'A',
-        formatNumber(arc.radius),
-        formatNumber(arc.radius),
-        '0',
-        arc.largeArc ? '1' : '0',
-        arc.sweep ? '1' : '0',
-        formatNumber(drawing.end.x),
-        formatNumber(drawing.end.y)
-    ].join(' ')
-}
-
-/**
- * Converts a cubic curve to SVG path syntax.
- * @param {{ points: object[] }} drawing
- * @returns {string}
- */
-function curvePath(drawing) {
-    const [start, firstControl, secondControl, end] = drawing.points || []
-    if (!start || !firstControl || !secondControl || !end) {
-        return pathFromPoints(drawing.points || [], false)
-    }
-
-    return [
-        'M',
-        formatNumber(start.x),
-        formatNumber(start.y),
-        'C',
-        formatNumber(firstControl.x),
-        formatNumber(firstControl.y),
-        formatNumber(secondControl.x),
-        formatNumber(secondControl.y),
-        formatNumber(end.x),
-        formatNumber(end.y)
-    ].join(' ')
 }
 
 /**

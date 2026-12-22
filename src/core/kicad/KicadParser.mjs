@@ -155,6 +155,7 @@ export class KicadParser {
                 y2: toMil(drawing.end.y),
                 width: toMil(drawing.strokeWidth || 0.2),
                 layer: drawing.layer,
+                ...maskOpening(drawing),
                 layerCode: 1,
                 layerId: KicadPcbLayerMetadata.layerIdForName(drawing.layer),
                 ...optionalNetIndex(drawing.netIndex),
@@ -191,6 +192,7 @@ export class KicadParser {
                     sweepAngle: metrics?.sweepAngle || 0,
                     width: toMil(drawing.strokeWidth || 0.2),
                     layer: drawing.layer,
+                    ...maskOpening(drawing),
                     componentIndex: null,
                     layerCode: 1,
                     layerId: KicadPcbLayerMetadata.layerIdForName(
@@ -965,6 +967,18 @@ function normalizeBoardText(text) {
         propertyName: text.propertyName,
         ...(text.isKnockout ? { isKnockout: true } : {}),
         ...(text.fontFace ? { fontFace: text.fontFace } : {})
+    }
+}
+
+/**
+ * Tells that no solder mask covers a track.
+ * @param {object} drawing Parsed track.
+ * @returns {{ hasMaskOpening?: true, maskMargin?: number }}
+ */
+function maskOpening({ hasMaskOpening, maskMargin }) {
+    return {
+        ...(hasMaskOpening ? { hasMaskOpening } : {}),
+        ...(maskMargin ? { maskMargin } : {})
     }
 }
 

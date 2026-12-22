@@ -23,6 +23,15 @@ const FIELD_NAMES = new Map([
     ['value', 'Value']
 ])
 
+/** Items of a drawing that are no shapes. */
+const ANNOTATIONS = new Set([
+    'dimension',
+    'barcode',
+    'target',
+    'image',
+    'point'
+])
+
 /**
  * Converts KiCad PCB S-expressions into a small assembly-rendering model.
  */
@@ -814,13 +823,15 @@ function parseAt(node) {
  * @returns {object}
  */
 function computeBoardBounds(outlines, pads, drawings, texts) {
-    const outlinePoints = outlines.flatMap(
-        KicadPcbDrawingParser.pointsForDrawing
-    )
+    const { pointsForDrawing } = KicadPcbDrawingParser
+    // As in KiCad, only shapes cut the board, not a dimension beside them.
+    const outlinePoints = outlines
+        .filter(({ type }) => !ANNOTATIONS.has(type))
+        .flatMap(pointsForDrawing)
     const allPoints = [
-        ...outlinePoints,
+        ...outlines.flatMap(pointsForDrawing),
         ...pads.flatMap(KicadPcbPadParser.pointsForPad),
-        ...drawings.flatMap(KicadPcbDrawingParser.pointsForDrawing),
+        ...drawings.flatMap(pointsForDrawing),
         ...texts.map((text) => ({ x: text.x, y: text.y }))
     ]
     return Geometry.boundsFromPoints(

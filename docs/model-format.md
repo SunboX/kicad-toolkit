@@ -177,8 +177,17 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   them back as drawings of the board, not as tracks or zones.
 - The straight pieces of arcs and circles on copper stay within 0.01 mm of the
   curve.
+- A dashed or dotted shape on copper has one `pcb_trace` for every dash and dot, as
+  KiCad draws it. Such a shape is never filled.
+- Dimensions, targets, and barcodes on copper are copper too. Their lines are
+  `pcb_trace` rows, and the bars of a barcode are `pcb_copper_pour` rows. A pour with
+  holes has the shape `brep` with a `brep_shape`; its `points` are the outline. The
+  text of a dimension is a text row. Images have no rows, as KiCad does not make them.
 - A shape on several layers, such as copper without solder mask, has rows for
-  each of them.
+  each of them. Its copper states `is_covered_with_solder_mask: false`, a pour also
+  `covered_with_solder_mask: false`, and `solder_mask_margin` if the opening is wider.
+  The row of the mask layer has `is_mask_opening`, and the exporter writes both back as
+  one shape on both layers.
 - The exporter writes a `pcb_copper_text` as a text on the copper layer that its
   `source_layer` or `layer` names, also on inner layers. A text with
   `pcb_component_id` belongs to the footprint, any other to the board.

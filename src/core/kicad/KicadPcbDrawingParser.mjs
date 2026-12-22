@@ -3,6 +3,7 @@
 
 import { Geometry } from './Geometry.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
+import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
@@ -115,6 +116,12 @@ export class KicadPcbDrawingParser {
      * @returns {{ x: number, y: number }[]}
      */
     static pointsForDrawing(drawing) {
+        if (drawing.strokes || drawing.areas) {
+            return [
+                ...(drawing.strokes || []),
+                ...(drawing.areas || []).map(([outline]) => outline)
+            ].flat()
+        }
         if (drawing.type === 'polygon') return drawing.points
         if (drawing.type === 'zone') {
             return Array.isArray(drawing.contours)
@@ -186,16 +193,32 @@ function parseVisibleItem(node, index, context) {
     }
     if (textBoxNodeNames.has(type)) return parseTextBox(node, index, context)
     if (type === 'table') return parseTable(node, index, context)
-    if (type === 'dimension') return parseDimension(node, index, context)
+    if (type === 'dimension') {
+        return parseDimension(node, index, onBoard(context))
+    }
     if (type === 'image')
-        return { drawings: [parseImage(node, index, context)], texts: [] }
+        return {
+            drawings: [KicadPcbAnnotationParser.image(node, index, context)],
+            texts: []
+        }
     if (type === 'barcode') {
-        return { drawings: [parseBarcode(node, index, context)], texts: [] }
+        return {
+            drawings: [
+                KicadPcbAnnotationParser.barcode(node, index, onBoard(context))
+            ],
+            texts: []
+        }
     }
     if (type === 'target')
-        return { drawings: [parseTarget(node, index, context)], texts: [] }
+        return {
+            drawings: [KicadPcbAnnotationParser.target(node, index, context)],
+            texts: []
+        }
     if (type === 'point')
-        return { drawings: [parsePoint(node, index, context)], texts: [] }
+        return {
+            drawings: [KicadPcbAnnotationParser.point(node, index, context)],
+            texts: []
+        }
 
     return { drawings: [], texts: [] }
 }
@@ -213,6 +236,7 @@ function parseGraphicShape(node, index, context, layer, place) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const fill = KicadPcbShapeStyle.isFilled(node, layer)
     const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, fill ? 0 : 0.12)
+    const strokeStyle = KicadPcbShapeStyle.gapStyle(node)
     const id =
         `${context.ownerId}:drawing:${index}` + (place ? ':' + layer : '')
     const base = {
@@ -223,6 +247,15 @@ function parseGraphicShape(node, index, context, layer, place) {
         side,
         material: materialForLayer(layer),
         strokeWidth,
+        ...(strokeStyle ? { strokeStyle } : {}),
+        ...(KicadPcbShapeStyle.hasMaskOpening(
+            KicadPcbShapeStyle.layers(node),
+            layer
+        )
+            ? { hasMaskOpening: true }
+            : {}),
+        ...KicadPcbShapeStyle.maskMargin(node, layer),
+        ...(place && layer.endsWith('.Mask') ? { isMaskOpening: true } : {}),
         fill,
         ...(context.netResolver?.resolveNode(child(node, 'net')) || {})
     }
@@ -256,7 +289,16 @@ function parseGraphicShape(node, index, context, layer, place) {
                 ...base,
                 type: 'circle',
                 center,
-                radius: Geometry.distance(center, end)
+                radius: Geometry.distance(center, end),
+                // The gaps of a dashed circle start here.
+                ...(strokeStyle
+                    ? {
+                          startAngle: Math.atan2(
+                              end.y - center.y,
+                              end.x - center.x
+                          )
+                      }
+                    : {})
             }
         ]
     }
@@ -299,15 +341,15 @@ function parseGraphicShape(node, index, context, layer, place) {
  * @returns {object}
  */
 function parseSegment(node, index, netResolver) {
-    const layer = textValue(child(node, 'layer')) || ''
+    const place = KicadPcbShapeStyle.track(node)
     return {
         id: `board:segment:${index}`,
         ownerId: 'board',
         sourceType: 'segment',
         type: 'segment',
         material: 'copper',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer),
+        ...place,
+        side: KicadLayerResolver.sideFromLayer(place.layer),
         ...netResolver.resolveNode(child(node, 'net')),
         strokeWidth: numberValue(child(node, 'width')?.[1], 0.2),
         fill: false,
@@ -324,8 +366,8 @@ function parseSegment(node, index, netResolver) {
  * @returns {object | null}
  */
 function parseCopperArc(node, index, netResolver) {
-    const layer = textValue(child(node, 'layer')) || ''
-    if (!isCopperLayer(layer)) return null
+    const place = KicadPcbShapeStyle.track(node)
+    if (!isCopperLayer(place.layer)) return null
 
     return {
         id: `board:arc:${index}`,
@@ -333,8 +375,8 @@ function parseCopperArc(node, index, netResolver) {
         sourceType: 'arc',
         type: 'arc',
         material: 'copper',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer),
+        ...place,
+        side: KicadLayerResolver.sideFromLayer(place.layer),
         ...netResolver.resolveNode(child(node, 'net')),
         strokeWidth: numberValue(child(node, 'width')?.[1], 0.2),
         fill: false,
@@ -386,6 +428,7 @@ function parseTextBox(node, index, context) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const points = textBoxPoints(node, context)
     const border = booleanValue(child(node, 'border')?.[1], true)
+    const strokeStyle = KicadPcbShapeStyle.gapStyle(node)
     const text = parseTextLikeNode(node, {
         id: `${context.ownerId}:text-box:${index}`,
         ownerId: context.ownerId,
@@ -411,6 +454,7 @@ function parseTextBox(node, index, context) {
                   side,
                   material: materialForLayer(layer),
                   strokeWidth: KicadPcbShapeStyle.strokeWidth(node, 0.1),
+                  ...(strokeStyle ? { strokeStyle } : {}),
                   fill: false,
                   points
               }
@@ -475,160 +519,35 @@ function parseTable(node, index, context) {
 function parseDimension(node, index, context) {
     const layer = textValue(child(node, 'layer')) || ''
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
-    const points = KicadPcbPointListParser.parsePoints(
-        child(node, 'pts'),
-        context.transform
-    ).slice(0, 2)
-    const drawing = {
-        id: `${context.ownerId}:dimension:${index}`,
-        ownerId: context.ownerId,
-        sourceType: 'dimension',
-        type: 'dimension',
-        dimensionKind: textValue(child(node, 'type')) || 'linear',
-        layer,
-        side,
-        material: materialForLayer(layer),
-        strokeWidth: KicadPcbShapeStyle.strokeWidth(node, 0.12),
-        fill: false,
-        points
-    }
     const textNode = child(node, 'gr_text')
+    const at = parseAt(child(textNode, 'at'))
     const texts = textNode
         ? [
               parseTextLikeNode(textNode, {
                   id: `${context.ownerId}:dimension-text:${index}`,
                   ownerId: context.ownerId,
                   value: String(textNode[1] || ''),
-                  position: transformLocalPoint(
-                      parseAt(child(textNode, 'at')),
-                      context.transform
-                  ),
+                  position: {
+                      ...transformLocalPoint(at, context.transform),
+                      // As for other texts, the angle counts as seen from
+                      // the side of a mirrored text.
+                      rotation: parseJustify(textNode).mirrored
+                          ? -at.rotation
+                          : at.rotation
+                  },
                   layer: textValue(child(textNode, 'layer')) || layer,
                   side
               })
           ]
         : []
 
-    return { drawings: points.length >= 2 ? [drawing] : [], texts }
-}
-
-/**
- * Parses one reference image as a visible placeholder.
- * @param {Array} node Image node.
- * @param {number} index Image index.
- * @param {object} context Parser context.
- * @returns {object}
- */
-function parseImage(node, index, context) {
-    const at = transformLocalPoint(
-        parseAt(child(node, 'at')),
-        context.transform
+    const drawing = KicadPcbAnnotationParser.dimension(
+        node,
+        index,
+        context,
+        texts[0]
     )
-    const layer = textValue(child(node, 'layer')) || ''
-    const scale = numberValue(child(node, 'scale')?.[1], 1)
-    return {
-        id: `${context.ownerId}:image:${index}`,
-        ownerId: context.ownerId,
-        sourceType: 'image',
-        type: 'image',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide,
-        material: materialForLayer(layer),
-        x: at.x,
-        y: at.y,
-        width: Math.max(scale, 0.1),
-        height: Math.max(scale, 0.1),
-        data: textValue(child(node, 'data'))
-    }
-}
-
-/**
- * Parses one barcode item.
- * @param {Array} node Barcode node.
- * @param {number} index Barcode index.
- * @param {object} context Parser context.
- * @returns {object}
- */
-function parseBarcode(node, index, context) {
-    const at = transformLocalPoint(
-        parseAt(child(node, 'at')),
-        context.transform
-    )
-    const layer = textValue(child(node, 'layer')) || ''
-    const size = child(node, 'size') || ['size', 1, 1]
-    return {
-        id: `${context.ownerId}:barcode:${index}`,
-        ownerId: context.ownerId,
-        sourceType: 'barcode',
-        type: 'barcode',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide,
-        material: materialForLayer(layer),
-        x: at.x,
-        y: at.y,
-        rotation: at.rotation,
-        width: numberValue(size[1], 1),
-        height: numberValue(size[2], numberValue(size[1], 1)),
-        text: textValue(child(node, 'text')),
-        barcodeType: textValue(child(node, 'type')) || 'qr',
-        showText: !booleanValue(child(node, 'hide')?.[1], false)
-    }
-}
-
-/**
- * Parses one target marker.
- * @param {Array} node Target node.
- * @param {number} index Target index.
- * @param {object} context Parser context.
- * @returns {object}
- */
-function parseTarget(node, index, context) {
-    const at = transformLocalPoint(
-        parseAt(child(node, 'at')),
-        context.transform
-    )
-    const layer = textValue(child(node, 'layer')) || ''
-    return {
-        id: `${context.ownerId}:target:${index}`,
-        ownerId: context.ownerId,
-        sourceType: 'target',
-        type: 'target',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide,
-        material: materialForLayer(layer),
-        shape: node.slice(1).map(String).includes('x') ? 'x' : 'plus',
-        x: at.x,
-        y: at.y,
-        size: numberValue(child(node, 'size')?.[1], 1),
-        strokeWidth: numberValue(child(node, 'width')?.[1], 0.12)
-    }
-}
-
-/**
- * Parses one point marker.
- * @param {Array} node Point node.
- * @param {number} index Point index.
- * @param {object} context Parser context.
- * @returns {object}
- */
-function parsePoint(node, index, context) {
-    const at = transformLocalPoint(
-        parseAt(child(node, 'at')),
-        context.transform
-    )
-    const layer = textValue(child(node, 'layer')) || ''
-    return {
-        id: `${context.ownerId}:point:${index}`,
-        ownerId: context.ownerId,
-        sourceType: 'point',
-        type: 'point',
-        layer,
-        side: KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide,
-        material: materialForLayer(layer),
-        x: at.x,
-        y: at.y,
-        size: numberValue(child(node, 'size')?.[1], 0.5)
-    }
+    return { drawings: drawing ? [drawing] : [], texts }
 }
 
 /**
@@ -674,6 +593,8 @@ function parseTextLikeNode(node, context) {
     const fontFace = textValue(child(font, 'face'))
     const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
+    const sizeY = numberValue(size[1], 1)
+    const sizeX = numberValue(size[2], sizeY)
     return {
         id: context.id,
         ownerId: context.ownerId,
@@ -691,9 +612,13 @@ function parseTextLikeNode(node, context) {
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
         // KiCad states the height of its letters before their width.
-        sizeX: numberValue(size[2], numberValue(size[1], 1)),
-        sizeY: numberValue(size[1], 1),
-        thickness: numberValue(child(font, 'thickness')?.[1], 0.12),
+        sizeX,
+        sizeY,
+        // KiCad derives a width that a text does not state from its size.
+        thickness: numberValue(
+            child(font, 'thickness')?.[1],
+            Math.min(sizeX, sizeY) / (hasFlag(font, 'bold') ? 5 : 8)
+        ),
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
         ...(fontFace ? { fontFace } : {}),
@@ -900,6 +825,15 @@ function boardContext() {
 }
 
 /**
+ * Changes a context for items that state places of the board in footprints too.
+ * @param {object} context Parser context.
+ * @returns {object}
+ */
+function onBoard(context) {
+    return { ...context, ...boardContext() }
+}
+
+/**
  * Finds direct child nodes, optionally by name.
  * @param {Array | undefined} node Node.
  * @param {string} [name] Child name.
@@ -930,6 +864,19 @@ function child(node, name) {
  */
 function hasChild(node, name) {
     return Boolean(child(node, name))
+}
+
+/**
+ * Returns whether a node states a flag, as a word or as `(flag yes)`.
+ * @param {Array | undefined} node Node.
+ * @param {string} name Name of the flag.
+ * @returns {boolean}
+ */
+function hasFlag(node, name) {
+    return (
+        Boolean(node?.slice(1).some((value) => String(value) === name)) ||
+        booleanValue(child(node, name)?.[1], false)
+    )
 }
 
 /**

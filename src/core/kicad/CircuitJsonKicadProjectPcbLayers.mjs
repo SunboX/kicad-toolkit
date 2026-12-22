@@ -67,6 +67,39 @@ export class CircuitJsonKicadProjectPcbLayers {
     }
 
     /**
+     * Returns whether a trace or a copper pour has no solder mask on it. Only
+     * tracks and drawn shapes of KiCad 9 can state that.
+     * @param {object} element PCB row.
+     * @returns {boolean}
+     */
+    static isExposed(element) {
+        return (
+            element?.is_covered_with_solder_mask === false ||
+            element?.covered_with_solder_mask === false
+        )
+    }
+
+    /**
+     * Builds the nodes with the layers of a track or a drawn shape, and with
+     * the margin of its opening in the solder mask.
+     * @param {unknown} value Source layer.
+     * @param {object} element PCB row.
+     * @returns {Array[]}
+     */
+    static copperNodes(value, element) {
+        const layer = CircuitJsonKicadProjectPcbLayers.copper(value)
+        const face = /^([FB])\./u.exec(layer)?.[1]
+        if (!face || !CircuitJsonKicadProjectPcbLayers.isExposed(element)) {
+            return [['layer', layer]]
+        }
+        const margin = Utils.number(element.solder_mask_margin, 0)
+        return [
+            ['layers', layer, face + '.Mask'],
+            ...(margin ? [['solder_mask_margin', margin]] : [])
+        ]
+    }
+
+    /**
      * Resolves one copper layer.
      * @param {unknown} value Source layer.
      * @returns {string}
