@@ -170,6 +170,13 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   includes it; a round pour states its `center` and `radius`. These rows have no
   net, as in KiCad, and the exporter writes them back as drawings of the
   footprint.
+- Shapes that the board itself draws on copper have the same rows without
+  `pcb_component_id`. `source_type` names the kind of the shape, such as
+  `gr_line` or `gr_poly`. If KiCad states a net, a pour names it as
+  `source_net_id` and a trace through its `source_trace`. The exporter writes
+  them back as drawings of the board, not as tracks or zones.
+- The straight pieces of arcs and circles on copper stay within 0.01 mm of the
+  curve.
 - A shape on several layers, such as copper without solder mask, has rows for
   each of them.
 

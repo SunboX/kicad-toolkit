@@ -527,7 +527,10 @@ export class CircuitJsonKicadProjectPcbBuilder {
                 context,
                 CircuitJsonKicadProjectPcbBuilder.graphicLayer
             ),
-            ...BoardArtworkBuilder.nodes(context)
+            ...BoardArtworkBuilder.nodes(context),
+            ...CopperBuilder.boardNodes(context, (trace) =>
+                CircuitJsonKicadProjectPcbBuilder.traceSegments(context, trace)
+            )
         ]
     }
 

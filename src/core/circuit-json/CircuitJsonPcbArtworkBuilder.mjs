@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
-import { CircuitJsonPcbPartCopperBuilder } from './CircuitJsonPcbPartCopperBuilder.mjs'
+import { CircuitJsonPcbDrawnCopperBuilder } from './CircuitJsonPcbDrawnCopperBuilder.mjs'
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 
+const Elements = CircuitJsonModelAdapterElements
 const Primitives = CircuitJsonModelAdapterPrimitives
 
 /** Drawn shapes that are copper on a copper layer. */
@@ -19,13 +21,19 @@ const COPPER_SHAPES = new Set([
     'curve'
 ])
 
+/** Kinds of nodes for tracks, which have rows of their own. */
+const TRACKS = new Set(['segment', 'arc', 'via', 'zone'])
+
+/** Distance in mm that the straight pieces of round copper may leave the curve. */
+const COPPER_TOLERANCE = 0.01
+
 /**
  * Builds Circuit JSON PCB artwork elements from parsed graphic drawings.
  */
 export class CircuitJsonPcbArtworkBuilder {
     /**
-     * Appends artwork elements for PCB graphics. On copper only those of
-     * footprints have rows.
+     * Appends artwork elements for PCB graphics. Graphics on copper become
+     * traces and copper pours.
      * @param {object[]} circuitJson Circuit JSON element sink.
      * @param {string} idScope Deterministic id scope.
      * @param {unknown[]} drawings Parsed drawing rows.
@@ -45,7 +53,8 @@ export class CircuitJsonPcbArtworkBuilder {
             if (element) circuitJson.push(element)
             else {
                 circuitJson.push(
-                    ...CircuitJsonPcbArtworkBuilder.#partCopper(
+                    ...CircuitJsonPcbArtworkBuilder.#drawnCopper(
+                        circuitJson,
                         idScope,
                         drawing,
                         drawingIndex,
@@ -57,16 +66,19 @@ export class CircuitJsonPcbArtworkBuilder {
     }
 
     /**
-     * Builds the rows of a shape that a footprint draws on copper.
+     * Builds the rows of a shape that a board or a footprint draws on copper.
+     * A net that no other row has named yet gets its row at once.
+     * @param {object[]} circuitJson Circuit JSON element sink.
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, unknown>} drawing Parsed drawing row.
      * @param {number} drawingIndex Drawing index.
-     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
+     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, sourceNetIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
      * @returns {object[]}
      */
-    static #partCopper(idScope, drawing, drawingIndex, options) {
+    static #drawnCopper(circuitJson, idScope, drawing, drawingIndex, options) {
         if (
             drawing?.material !== 'copper' ||
+            TRACKS.has(String(drawing.sourceType || '')) ||
             !COPPER_SHAPES.has(String(drawing.type || ''))
         ) {
             return []
@@ -76,17 +88,25 @@ export class CircuitJsonPcbArtworkBuilder {
             drawing,
             options.ownerComponentIds
         )
-        const shape = componentId
-            ? CircuitJsonPcbArtworkBuilder.#shape(drawing, units)
-            : null
+        const shape = CircuitJsonPcbArtworkBuilder.#shape(drawing, units)
         if (!shape) return []
+        const netName = String(drawing.netName || drawing.netIndex || '')
+        const netId = componentId
+            ? undefined
+            : Elements.sourceNetIdForPrimitive(
+                  circuitJson,
+                  idScope,
+                  drawing,
+                  options.sourceNetIds || new Map()
+              )
 
-        return CircuitJsonPcbPartCopperBuilder.rows(
+        return CircuitJsonPcbDrawnCopperBuilder.rows(
             {
                 ...shape,
-                route: CircuitJsonPcbArtworkBuilder.#route(shape).map(
-                    ({ x, y }) => Primitives.point(x, y)
-                ),
+                route: CircuitJsonPcbArtworkBuilder.#route(
+                    shape,
+                    COPPER_TOLERANCE
+                ).map(({ x, y }) => Primitives.point(x, y)),
                 strokeWidth: CircuitJsonPcbArtworkBuilder.#length(
                     drawing.strokeWidth ?? drawing.width,
                     units,
@@ -97,6 +117,11 @@ export class CircuitJsonPcbArtworkBuilder {
             {
                 layer: String(drawing.layer),
                 componentId,
+                net: netId && {
+                    id: netId,
+                    name: Primitives.sourceNetName(netName, 'NET'),
+                    rawName: netName
+                },
                 idOf: (type) =>
                     Primitives.id(idScope, [
                         type,
@@ -116,7 +141,7 @@ export class CircuitJsonPcbArtworkBuilder {
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, unknown>} drawing Parsed drawing row.
      * @param {number} drawingIndex Drawing index.
-     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
+     * @param {{ coordinateUnits?: 'mil' | 'mm', ownerComponentIds?: Map<string, string>, sourceNetIds?: Map<string, string>, idParts?: unknown[] }} options Builder options.
      * @returns {object | null}
      */
     static #element(idScope, drawing, drawingIndex, options) {
@@ -286,9 +311,10 @@ export class CircuitJsonPcbArtworkBuilder {
     /**
      * Returns a usable polyline for one artwork shape.
      * @param {Record<string, any>} element Artwork element.
+     * @param {number} [tolerance] Distance that the pieces of an arc or a circle may leave it. Large ones need more pieces for it.
      * @returns {{ x: number, y: number }[]} Canonical route points.
      */
-    static #route(element) {
+    static #route(element, tolerance = Infinity) {
         if (
             element.shape === 'arc' &&
             element.start &&
@@ -298,7 +324,15 @@ export class CircuitJsonPcbArtworkBuilder {
             const route = KicadArcGeometry.toPolyline(
                 element.start,
                 element.mid,
-                element.end
+                element.end,
+                CircuitJsonPcbArtworkBuilder.#pieces(
+                    KicadArcGeometry.fromThreePoints(
+                        element.start,
+                        element.mid,
+                        element.end
+                    )?.radius,
+                    tolerance
+                )
             ).map((point) => Primitives.point(point.x, point.y))
             route[0] = element.start
             route[route.length - 1] = element.end
@@ -313,6 +347,17 @@ export class CircuitJsonPcbArtworkBuilder {
             element.center &&
             Number(element.radius) > 0
         ) {
+            if (Number.isFinite(tolerance)) {
+                const { center, radius } = element
+                const start = { x: center.x + radius, y: center.y }
+                const opposite = { x: center.x - radius, y: center.y }
+                return KicadArcGeometry.toPolyline(
+                    start,
+                    opposite,
+                    start,
+                    CircuitJsonPcbArtworkBuilder.#pieces(radius, tolerance)
+                )
+            }
             const points = []
             for (let index = 0; index <= 32; index += 1) {
                 const angle = (index / 32) * Math.PI * 2
@@ -324,6 +369,19 @@ export class CircuitJsonPcbArtworkBuilder {
             return points
         }
         return []
+    }
+
+    /**
+     * Tells how long the straight pieces of an arc may be. They are never longer
+     * than usual, but shorter where they would leave a large arc too far.
+     * @param {number | undefined} radius Radius of the arc.
+     * @param {number} tolerance Distance that a piece may leave the arc.
+     * @returns {{ maxSegmentDegrees?: number }}
+     */
+    static #pieces(radius, tolerance) {
+        if (!(radius > tolerance)) return {}
+        const degrees = (Math.acos(1 - tolerance / radius) * 360) / Math.PI
+        return degrees < 10 ? { maxSegmentDegrees: degrees } : {}
     }
 
     /**

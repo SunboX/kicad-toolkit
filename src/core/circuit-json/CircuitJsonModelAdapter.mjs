@@ -480,7 +480,8 @@ export class CircuitJsonModelAdapter {
             pcb.drawings,
             {
                 coordinateUnits: 'mil',
-                ownerComponentIds: pcbComponentIds
+                ownerComponentIds: pcbComponentIds,
+                sourceNetIds
             }
         )
         CircuitJsonPcbArtworkBuilder.append(
@@ -490,6 +491,7 @@ export class CircuitJsonModelAdapter {
             {
                 coordinateUnits: 'mm',
                 ownerComponentIds: pcbComponentIds,
+                sourceNetIds,
                 idParts: ['native']
             }
         )

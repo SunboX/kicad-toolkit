@@ -29,18 +29,17 @@ const SHAPES = {
 /**
  * Parses a made-up board of four layers with one part.
  * @param {string[]} drawings Drawings of the part.
- * @param {{ side?: 'F' | 'B', boardDrawings?: string }} [options] Side of the part, and drawings of the board itself.
+ * @param {{ side?: 'F' | 'B' }} [options] Side of the part.
  * @returns {object[]}
  */
-function parse(drawings, { side = 'F', boardDrawings = '' } = {}) {
+function parse(drawings, { side = 'F' } = {}) {
     const bytes = new TextEncoder().encode(`(kicad_pcb (version 20240108)
         (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal)
             (31 "B.Cu" signal))
         (footprint "Fake:Part" (layer "${side}.Cu") (at 20 10)
             (fp_text reference "U1" (at 0 0) (layer "${side}.SilkS"))
             (pad "1" smd rect (at 0 0) (size 1 1) (layers "${side}.Cu"))
-            ${drawings.join('\n')})
-        ${boardDrawings})`)
+            ${drawings.join('\n')}))`)
     return KicadParser.parseArrayBuffer('fake.kicad_pcb', bytes.buffer)
 }
 
@@ -170,15 +169,11 @@ test('a shape on copper and solder mask has rows for both', () => {
     assert.equal(mask.fill, true)
 })
 
-/** Verifies that only copper of parts gets rows here. */
-test('shapes without width and those of the board give no copper of a part', () => {
-    const model = parse(
-        [`(fp_line (start 0 0) (end 1 0) ${NO_STROKE} (layer "F.Cu"))`],
-        {
-            boardDrawings: `(gr_line (start 0 0) (end 1 0) ${STROKE}
-                (layer "F.Cu"))`
-        }
-    )
+/** Verifies that a line without a width is no copper. */
+test('shapes without width and without filling give no copper', () => {
+    const model = parse([
+        `(fp_line (start 0 0) (end 1 0) ${NO_STROKE} (layer "F.Cu"))`
+    ])
 
     assert.deepEqual(copperOf(model), [])
 })
