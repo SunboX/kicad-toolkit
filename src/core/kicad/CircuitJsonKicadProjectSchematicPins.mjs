@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPinNumbers as PinNumbers } from './CircuitJsonKicadProjectPinNumbers.mjs'
 import { CircuitJsonKicadProjectSchematicSegment as Segment } from './CircuitJsonKicadProjectSchematicSegment.mjs'
 import { CircuitJsonKicadProjectSchematicTransform as SchematicTransform } from './CircuitJsonKicadProjectSchematicTransform.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
@@ -8,8 +9,6 @@ import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProject
 const DEFAULT_LENGTH = 2.54
 // KiCad stores a tilde for a pin without a name.
 const NO_NAME = '~'
-// Labels of the pins of a package, such as 7, pin7, or the ball A3.
-const PACKAGE_LABEL = /^(?:pin\d+|\d+|[A-Z]+[1-9]\d*)$/u
 // Rounding must not separate a line from the pin it draws.
 const SMALLEST_STEP = 0.001
 // The angle of a KiCad pin points from its connection to the symbol.
@@ -160,26 +159,6 @@ export class CircuitJsonKicadProjectSchematicPins {
     }
 
     /**
-     * Numbers the pins of a part that no sheet draws. Those without a number
-     * get a free one, as the pads of its footprint do.
-     * @param {object[]} sourcePorts Source ports of the part.
-     * @returns {string[]}
-     */
-    static standInNumbers(sourcePorts) {
-        const stated = sourcePorts.map((sourcePort) =>
-            CircuitJsonKicadProjectSchematicPins.#statedNumber({}, sourcePort)
-        )
-        const used = new Set(stated)
-        return stated.map((number, index) => {
-            if (number) return number
-            let free = index + 1
-            while (used.has(String(free))) free += 1
-            used.add(String(free))
-            return String(free)
-        })
-    }
-
-    /**
      * Collects what the ports of a symbol state. Several pins may stand at the
      * same place, but a port that repeats another one there is the same pin.
      * @param {object} context Export context.
@@ -213,34 +192,6 @@ export class CircuitJsonKicadProjectSchematicPins {
             })
         }
         return [...rows.values()]
-    }
-
-    /**
-     * Reads the number of a pin. A port without a numeric one keeps the label
-     * of the package, such as the ball A3, as its only hint or among others.
-     * A name alone does not tell, because KiCad has pins without a number.
-     * @param {object} port Schematic port row.
-     * @param {object | null} sourcePort Source port row.
-     * @returns {string}
-     */
-    static #statedNumber(port, sourcePort) {
-        const number = Utils.text(
-            port.pin_number ??
-                port.pinNumber ??
-                sourcePort?.pin_number ??
-                sourcePort?.pinNumber
-        )
-        if (number) return number
-        const hints = (
-            Array.isArray(sourcePort?.port_hints) ? sourcePort.port_hints : []
-        )
-            .map((hint) => Utils.text(hint).trim())
-            .filter(Boolean)
-        const label =
-            hints.length === 1
-                ? hints[0]
-                : hints.find((text) => PACKAGE_LABEL.test(text))
-        return Utils.text(label).replace(/^pin(?=\d+$)/u, '')
     }
 
     /**
@@ -315,7 +266,7 @@ export class CircuitJsonKicadProjectSchematicPins {
 
     /**
      * Builds one pin. A pin whose rows state no number has none in KiCad
-     * either, because a made-up one could name another pin or pad.
+     * either, unless they name its pad.
      * @param {object} context Export context.
      * @param {object} row Port of the pin with everything it states.
      * @param {{ element: object, direction: string, length: number } | null} line Line that draws the pin.
@@ -324,10 +275,7 @@ export class CircuitJsonKicadProjectSchematicPins {
      */
     static #pin(context, { port, sourcePort, center, label }, line, drawing) {
         const transform = SchematicTransform.forContext(context)
-        const number = CircuitJsonKicadProjectSchematicPins.#statedNumber(
-            port,
-            sourcePort
-        )
+        const stated = PinNumbers.ofPin(port, sourcePort)
         const direction =
             CircuitJsonKicadProjectSchematicPins.#direction(port) ||
             line?.direction ||
@@ -340,7 +288,7 @@ export class CircuitJsonKicadProjectSchematicPins {
             port.sch_stem_length ?? port.schStemLength ?? port.stem_length,
             0
         )
-        const stated = Utils.number(port.length ?? port.pin_length, stem)
+        const statedLength = Utils.number(port.length ?? port.pin_length, stem)
         const moved = (length) =>
             CircuitJsonKicadProjectSchematicPins.#moved(
                 center,
@@ -348,7 +296,7 @@ export class CircuitJsonKicadProjectSchematicPins {
                 length,
                 transform.isYDown
             )
-        const outer = drawing.standAtSymbol ? moved(stated) : center
+        const outer = drawing.standAtSymbol ? moved(statedLength) : center
 
         return {
             sourcePortId: Utils.text(port.source_port_id),
@@ -362,17 +310,20 @@ export class CircuitJsonKicadProjectSchematicPins {
                   )
                 : CircuitJsonKicadProjectSchematicPins.#length(
                       transform,
-                      stated || line?.length,
+                      statedLength || line?.length,
                       port,
                       center,
                       direction,
                       drawing.box
                   ),
-            number,
-            isNumbered: number !== '',
+            number:
+                stated ||
+                context.pinNumbers.get(Utils.text(port.source_port_id)) ||
+                '',
+            isNumbered: stated !== '',
             name: CircuitJsonKicadProjectSchematicPins.#name(
                 [label, port.name, sourcePort?.name],
-                number
+                stated
             ),
             label,
             type:
@@ -383,7 +334,7 @@ export class CircuitJsonKicadProjectSchematicPins {
                 ) || 'passive',
             shape: port.is_drawn_with_inversion_circle ? 'inverted' : 'line',
             // A pin that is drawn has a line or at least a text.
-            isHidden: label === '' && !line && !stated,
+            isHidden: label === '' && !line && !statedLength,
             line: line?.element || null,
             stem:
                 stem > 0

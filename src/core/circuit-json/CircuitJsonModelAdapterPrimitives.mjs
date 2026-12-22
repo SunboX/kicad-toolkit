@@ -77,14 +77,15 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
-     * Returns a numeric pin number when the source value is numeric.
+     * Returns a numeric pin number for a label that the number gives back.
+     * `01`, `+1`, and `1E2` are other pins than `1` and `100`, so they stay text.
      * @param {unknown} value
      * @returns {number | undefined}
      */
     static pinNumber(value) {
-        if (String(value ?? '').trim() === '') return undefined
-        const numeric = Number(value)
-        return Number.isFinite(numeric) ? numeric : undefined
+        const text = String(value ?? '').trim()
+        const isSame = /^[\d.]+$/u.test(text) && String(Number(text)) === text
+        return isSame ? Number(text) : undefined
     }
 
     /**

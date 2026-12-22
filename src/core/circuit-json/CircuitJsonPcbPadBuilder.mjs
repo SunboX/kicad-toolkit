@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterElements as Elements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives as Primitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
@@ -9,6 +10,51 @@ import { CircuitJsonModelAdapterPrimitives as Primitives } from './CircuitJsonMo
  */
 export class CircuitJsonPcbPadBuilder {
     /**
+     * Adds to the owner of each pad the id of its source port. Pads of a part
+     * that share a name share the port. Names that differ only in case or
+     * punctuation, such as `1` and `-1`, are different pins.
+     * @param {string} idScope Deterministic id scope.
+     * @param {Record<string, unknown>[]} pads Renderer-model pads.
+     * @param {{ sourceComponentId: string, pcbComponentId: string }[]} owners Parts that own the pads.
+     * @returns {{ sourceComponentId: string, pcbComponentId: string, sourcePortId: string | undefined }[]}
+     */
+    static withSourcePorts(idScope, pads, owners) {
+        const keys = pads.map((pad, index) => {
+            const label = CircuitJsonPcbPadBuilder.#label(pad)
+            return label && owners[index].sourceComponentId + '\n' + label
+        })
+        const places = new Map(keys.map((key, index) => [key, index]))
+        const ids = CircuitJsonDistinctIds.byName(
+            keys.filter(Boolean),
+            (key) => {
+                const index = places.get(key)
+                return Primitives.sourcePortId(
+                    idScope,
+                    pads[index],
+                    index,
+                    owners[index].sourceComponentId
+                )
+            }
+        )
+        return owners.map((owner, index) => ({
+            ...owner,
+            sourcePortId: ids.get(keys[index])
+        }))
+    }
+
+    /**
+     * Returns the number of a pad as its file states it.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @returns {string} The number, or an empty text.
+     */
+    static #label(pad) {
+        return Primitives.string(
+            pad.name || pad.pinName || pad.pinNumber || pad.number,
+            ''
+        )
+    }
+
+    /**
      * Appends one pad with its port. A pad without a number has no port,
      * because no pin of a symbol can belong to it. A pad without copper is an
      * opening and no pad.
@@ -16,7 +62,7 @@ export class CircuitJsonPcbPadBuilder {
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, unknown>} pad Renderer-model pad.
      * @param {number} padIndex Pad index.
-     * @param {{ sourceComponentId: string, pcbComponentId: string }} owner Part that owns the pad.
+     * @param {{ sourceComponentId: string, pcbComponentId: string, sourcePortId: string | undefined }} owner Part that owns the pad, with its source port.
      * @param {Map<string, string>} sourceNetIds Source net lookup.
      * @returns {{ pcbPortId: string, sourcePortId: string, sourceNetId: string | undefined, center: { x: number, y: number }, layers: string[] } | null} Port placement.
      */
@@ -42,7 +88,6 @@ export class CircuitJsonPcbPadBuilder {
             circuitJson,
             idScope,
             pad,
-            padIndex,
             owner
         )
         const row = Primitives.isThroughHolePad(pad)
@@ -81,25 +126,16 @@ export class CircuitJsonPcbPadBuilder {
      * @param {object[]} circuitJson CircuitJSON element sink.
      * @param {string} idScope Deterministic id scope.
      * @param {Record<string, unknown>} pad Renderer-model pad.
-     * @param {number} padIndex Pad index.
-     * @param {{ sourceComponentId: string, pcbComponentId: string }} owner Part that owns the pad.
+     * @param {{ sourceComponentId: string, pcbComponentId: string, sourcePortId: string | undefined }} owner Part that owns the pad, with its source port.
      * @returns {{ pcbPortId: string, sourcePortId: string, portHints: string[], center: { x: number, y: number }, layers: string[] } | null}
      */
-    static #appendPort(circuitJson, idScope, pad, padIndex, owner) {
-        const number = Primitives.string(
-            pad.name || pad.pinName || pad.pinNumber || pad.number,
-            ''
-        )
+    static #appendPort(circuitJson, idScope, pad, owner) {
+        const number = CircuitJsonPcbPadBuilder.#label(pad)
         if (!number) return null
 
         const name = Primitives.sourcePortName(number)
         const portHints = Primitives.sourcePortHints(name, number)
-        const sourcePortId = Primitives.sourcePortId(
-            idScope,
-            pad,
-            padIndex,
-            owner.sourceComponentId
-        )
+        const { sourcePortId } = owner
         const pcbPortId = Primitives.id(idScope, ['pcb_port', sourcePortId])
         const pinNumber = Primitives.pinNumber(number)
         const center = Primitives.isThroughHolePad(pad)

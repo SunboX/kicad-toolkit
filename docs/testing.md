@@ -73,6 +73,12 @@ The tests cover:
   vias that two rows describe; pads whose part is missing
 - Pads of made-up boards: turned free outlines, pads without a number, openings
   of the paste mask, holes beside their copper, and round corners
+- Numbers of pads and pins on the way to KiCad: empty and missing lists of names,
+  beside named pads and alone, pads of the board, numbers that only the pad or only
+  the pin on the sheet states, free numbers, shared names, the number `0`, a
+  footprint on its own, selected parts, and the way back
+- Pad numbers of made-up boards that look alike, such as `1`, `+1`, `01`, and `1E2`,
+  with and without quotes in the file, and the source ports of these pads
 - Parts of made-up boards that repeat a reference: ids of all their rows, with
   and without unique ids in the file, references that look like positions, and
   the way back to KiCad

@@ -113,15 +113,21 @@ export class CircuitJsonPcbLibraryBuilder {
             pcbComponentId
         )
 
-        for (const [padIndex, pad] of Primitives.array(
-            footprint.pads || rawFootprint.pads
-        ).entries()) {
+        const pads = Primitives.array(footprint.pads || rawFootprint.pads).map(
+            (pad) => CircuitJsonPcbLibraryBuilder.#pad(pad, componentIndex)
+        )
+        const padOwners = CircuitJsonPcbPadBuilder.withSourcePorts(
+            idScope,
+            pads,
+            pads.map(() => ({ sourceComponentId, pcbComponentId }))
+        )
+        for (const [padIndex, pad] of pads.entries()) {
             CircuitJsonPcbPadBuilder.append(
                 circuitJson,
                 idScope,
-                CircuitJsonPcbLibraryBuilder.#pad(pad, componentIndex),
+                pad,
                 padIndex,
-                { sourceComponentId, pcbComponentId },
+                padOwners[padIndex],
                 sourceNetIds
             )
         }

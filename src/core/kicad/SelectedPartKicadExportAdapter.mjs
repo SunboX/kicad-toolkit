@@ -263,12 +263,11 @@ export class SelectedPartKicadExportAdapter {
             ['name', String(pin?.name || pin?.designator || index + 1)],
             [
                 'number',
-                String(
-                    pin?.number ||
-                        pin?.pinNumber ||
-                        pin?.designator ||
-                        index + 1
-                )
+                SelectedPartKicadExportAdapter.#firstText([
+                    pin?.number,
+                    pin?.pinNumber,
+                    pin?.designator
+                ])
             ]
         ]
     }
@@ -432,7 +431,11 @@ export class SelectedPartKicadExportAdapter {
 
         return [
             'pad',
-            String(pad?.number || pad?.designator || pad?.name || index + 1),
+            SelectedPartKicadExportAdapter.#firstText([
+                pad?.number,
+                pad?.designator,
+                pad?.name
+            ]),
             drill > 0 ? 'thru_hole' : 'smd',
             SelectedPartKicadExportAdapter.#padShape(pad, width, height),
             [
@@ -901,6 +904,19 @@ export class SelectedPartKicadExportAdapter {
             .trim()
             .replace(/\s+/gu, '_')
             .replace(/[\\/:\u0000-\u001f]/gu, '_')
+    }
+
+    /**
+     * Returns the first value that holds a text. A pin or pad whose data states
+     * no number has none, because a made-up one could belong to another.
+     * @param {unknown[]} values Candidate values.
+     * @returns {string}
+     */
+    static #firstText(values) {
+        return (
+            values.map((value) => String(value ?? '').trim()).find(Boolean) ||
+            ''
+        )
     }
 
     /**

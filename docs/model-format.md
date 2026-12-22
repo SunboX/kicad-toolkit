@@ -164,8 +164,14 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 
 - A pad without a number has no `pcb_port`, no `source_port`, and empty
   `port_hints`. The exporter writes no number for it either. A row
-  without `port_hints` takes the number or the names of its `source_port`, and a
-  running number only when it names no pin at all.
+  without `port_hints` takes the number or the names of its `source_port`.
+- The exporter makes up no number for a pad whose rows name no pin, because it
+  could be that of another pad. KiCad allows pads without a number, and they keep
+  their net. An empty list `port_hints` on a pad or its `source_port` says that
+  there is no number.
+- Only where a pad names a `source_port` that says nothing about its number, the
+  pad and the pin of the symbol share one: the number that the pad or the
+  `schematic_port` states, or else one that is free in the part.
 - A pad without copper that opens the paste mask is a `pcb_solder_paste` and no
   pad. One with a free outline states the box around it as `rect` and the
   outline as `points`. Pads that open only the solder mask have no row.
@@ -193,7 +199,8 @@ is 0.254 there.
 - `display_pin_label` is the text that KiCad shows at the pin: its name, its
   number where the name is hidden or missing, or an empty text.
 - The number of a pin is the `pin_number` of its `source_port`. CircuitJSON has
-  numeric ones only, so a number such as `A3` is the first of the `port_hints`.
+  numeric ones only, so a number that they do not give back, such as `A3`, `01`, or
+  `+1`, is the first of the `port_hints`.
   A pin without a number states neither.
 - `do_not_connect: true` on a `source_port` stands for the cross at an open pin.
 

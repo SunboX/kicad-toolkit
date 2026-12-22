@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadProjectMetadata.mjs'
+import { CircuitJsonKicadProjectPinNumbers as PinNumbers } from './CircuitJsonKicadProjectPinNumbers.mjs'
 import { CircuitJsonKicadProjectSchematicFields as Fields } from './CircuitJsonKicadProjectSchematicFields.mjs'
 import { CircuitJsonKicadProjectSchematicPins as Pins } from './CircuitJsonKicadProjectSchematicPins.mjs'
 import { CircuitJsonKicadProjectSchematicShapes as Shapes } from './CircuitJsonKicadProjectSchematicShapes.mjs'
@@ -343,21 +344,23 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
 
     /**
      * Lists the pins of a part whose pins have no place in the source. They
-     * stand on the left side of its box, the first one at the top.
+     * stand on the left side of its box, the first one at the top. A pin that
+     * states to have no number stands for a pad that no symbol can reach.
      * @param {object} context Export context.
      * @param {object} part Part of the schematic.
      * @returns {{ pin: object, point: { x: number, y: number } }[]}
      */
     static #standInPins(context, part) {
-        const ports =
+        const pins = PinNumbers.standIn(
+            context,
             context.sourcePorts.byComponentId.get(part.row.sourceId) || []
-        const numbers = Pins.standInNumbers(ports)
-        return ports.map((port, index) => ({
+        )
+        return pins.map(({ port, number }, index) => ({
             pin: {
                 sourcePortId: Utils.text(port.source_port_id),
                 direction: 'left',
                 length: PIN_LENGTH,
-                number: numbers[index],
+                number,
                 name: Utils.text(port.name, index + 1),
                 type: 'passive',
                 shape: 'line',
@@ -365,7 +368,7 @@ export class CircuitJsonKicadProjectSchematicSymbolBuilder {
             },
             point: {
                 x: -HALF_WIDTH - PIN_LENGTH,
-                y: Utils.round(((ports.length - 1) / 2 - index) * PIN_PITCH)
+                y: Utils.round(((pins.length - 1) / 2 - index) * PIN_PITCH)
             }
         }))
     }

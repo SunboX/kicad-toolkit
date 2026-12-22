@@ -96,8 +96,12 @@ export class SExpressionParser {
             if (!current) {
                 throw new Error('Atom found outside list: ' + token)
             }
+            // Up to KiCad 5 the number of a pad has no quotes, but is a text.
+            const isPadNumber = current.length === 1 && current[0] === 'pad'
             current.push(
-                isText ? token : SExpressionParser.normalizeToken(token)
+                isText || isPadNumber
+                    ? token
+                    : SExpressionParser.normalizeToken(token)
             )
         }
 

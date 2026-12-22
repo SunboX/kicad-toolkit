@@ -8,6 +8,7 @@ import { CircuitJsonKicadProjectSchematicSymbolBuilder as SchematicSymbolBuilder
 import { CircuitJsonKicadProjectPcbPadBuilder as PadBuilder } from './CircuitJsonKicadProjectPcbPadBuilder.mjs'
 import { CircuitJsonKicadProjectPcbConventions as PcbConventions } from './CircuitJsonKicadProjectPcbConventions.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
+import { CircuitJsonKicadProjectPinNumbers as PinNumbers } from './CircuitJsonKicadProjectPinNumbers.mjs'
 import { CircuitJsonKicadProjectModelRouting as ModelRouting } from './CircuitJsonKicadProjectModelRouting.mjs'
 import { CircuitJsonSourceComponentFtype } from '../circuit-json/CircuitJsonSourceComponentFtype.mjs'
 
@@ -98,6 +99,7 @@ export class CircuitJsonKicadProjectContext {
             sourceTracesByPort,
             sourcePorts,
             pcbPorts,
+            pinNumbers: PinNumbers.shared(elements, sourcePorts, pcbPorts),
             pcbComponents,
             pcbRows: PcbRows.index(elements),
             cadComponents,

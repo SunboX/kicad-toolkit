@@ -206,7 +206,7 @@ test('pads of Altium files stay on the side that the rows state', () => {
     )
 })
 
-test('a pad takes its number from its pin and runs only without one', () => {
+test('a pad takes its number from its pin and has none without one', () => {
     const numberOf = (port) => {
         const rows = rowsBy('Altium Designer').map((row) => {
             if (row.type !== 'pcb_smtpad') return row
@@ -227,7 +227,7 @@ test('a pad takes its number from its pin and runs only without one', () => {
     assert.equal(numberOf({}), '')
     assert.equal(numberOf({ port_hints: ['A1'] }), 'A1')
     assert.equal(numberOf({ pin_number: 7 }), '7')
-    assert.equal(numberOf(null), '1')
+    assert.equal(numberOf(null), '')
 })
 
 test('pads of a part that nothing describes stay on the board', () => {

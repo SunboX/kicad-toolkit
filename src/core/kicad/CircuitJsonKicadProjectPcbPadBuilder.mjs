@@ -4,6 +4,7 @@
 import { CircuitJsonKicadProjectPcbNetResolver as NetResolver } from './CircuitJsonKicadProjectPcbNetResolver.mjs'
 import { CircuitJsonKicadProjectPcbPadGeometry as Geometry } from './CircuitJsonKicadProjectPcbPadGeometry.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
+import { CircuitJsonKicadProjectPinNumbers as PinNumbers } from './CircuitJsonKicadProjectPinNumbers.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 const OPENING_TYPE = 'pcb_solder_paste'
@@ -62,7 +63,7 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
 
         return [
             'pad',
-            CircuitJsonKicadProjectPcbPadBuilder.padNumber(context, pad, index),
+            CircuitJsonKicadProjectPcbPadBuilder.padNumber(context, pad),
             type,
             shape,
             ['at', local.x, local.y, Geometry.angle(pad)],
@@ -84,35 +85,23 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
     }
 
     /**
-     * Resolves one pad number. A pad with an empty list of names, or with a pin
-     * that states neither a number nor names, has no number. A pad that says
-     * nothing about its pin gets a running number.
+     * Resolves one pad number. A pad that states none shares that of its pin,
+     * and has none if its rows do not tell a pin either.
      * @param {object} context Export context.
      * @param {object} pad Pad element.
-     * @param {number} index Pad index.
      * @returns {string}
      */
-    static padNumber(context, pad, index) {
+    static padNumber(context, pad) {
         if (pad?.type === 'pcb_hole' || pad?.type === OPENING_TYPE) return ''
-        const pcbPort = context.pcbPorts.get(Utils.text(pad.pcb_port_id))
-        const sourcePort = context.sourcePorts.byId.get(
-            Utils.text(pcbPort?.source_port_id)
+        const sourcePortId = Utils.text(
+            context.pcbPorts.get(Utils.text(pad.pcb_port_id))?.source_port_id
         )
-        const stated = pad.port_hints ?? sourcePort?.port_hints
-        const hints = Array.isArray(stated) ? stated : []
-        const pinHint = hints.find((hint) => /^pin[A-Za-z0-9_]+$/iu.test(hint))
-        const gridHint = hints.find((hint) =>
-            /^[A-Za-z]*\d[A-Za-z0-9_]*$/u.test(hint)
+        const number = PinNumbers.ofPad(
+            pad,
+            context.sourcePorts.byId.get(sourcePortId)
         )
-        return Utils.text(
-            sourcePort?.pin_number ??
-                pad.number ??
-                (Utils.text(pad.name) ||
-                    (pinHint ? pinHint.replace(/^pin/iu, '') : '') ||
-                    gridHint ||
-                    hints.find((hint) => Utils.text(hint)) ||
-                    (sourcePort || Array.isArray(stated) ? '' : index + 1))
-        )
+        if (number || PinNumbers.isUnnumbered(pad)) return number
+        return context.pinNumbers.get(sourcePortId) || ''
     }
 
     /**

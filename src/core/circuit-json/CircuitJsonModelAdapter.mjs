@@ -426,18 +426,26 @@ export class CircuitJsonModelAdapter {
             })
         }
 
-        for (const [padIndex, pad] of Primitives.array(pcb.pads).entries()) {
-            const portPlacement = CircuitJsonPcbPadBuilder.append(
-                circuitJson,
-                idScope,
-                pad,
-                padIndex,
+        const pads = Primitives.array(pcb.pads)
+        const padOwners = CircuitJsonPcbPadBuilder.withSourcePorts(
+            idScope,
+            pads,
+            pads.map((pad) =>
                 CircuitJsonModelAdapter.#padOwner(
                     idScope,
                     pad,
                     componentIds,
                     pcbComponentIds
-                ),
+                )
+            )
+        )
+        for (const [padIndex, pad] of pads.entries()) {
+            const portPlacement = CircuitJsonPcbPadBuilder.append(
+                circuitJson,
+                idScope,
+                pad,
+                padIndex,
+                padOwners[padIndex],
                 sourceNetIds
             )
             if (portPlacement) portPlacements.push(portPlacement)
