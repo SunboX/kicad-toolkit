@@ -210,6 +210,8 @@ test('project loader emits every visible footprint model with stable identities'
         cadComponents.map((element) => element.cad_component_id),
         repeatedIds
     )
+    assert.equal(cadComponents[0].model_unit_to_mm_scale_factor, 1)
+    assert.equal(cadComponents[1].model_unit_to_mm_scale_factor, 2.54)
     assert.equal(cadComponents[1].model_wrl_url, 'project/parts/cap.vrml')
     assert.equal(cadComponents[1].model_asset.mimetype, 'model/vrml')
     assert.deepEqual(cadComponents[1].model_offset, { x: -1, y: -2, z: -3 })
@@ -310,4 +312,31 @@ test('KIPRJMOD keeps reporting models missing from every enclosing directory', (
         ),
         true
     )
+})
+
+test('CAD rows state the unit KiCad counts each model format in', () => {
+    for (const [reference, millimeters] of [
+        ['parts/body.wrl', 2.54],
+        ['parts/BODY.WRL', 2.54],
+        ['parts/body.vrml', 2.54],
+        ['https://models.example/body.wrl?download=1', 2.54],
+        ['parts/body.step', 1],
+        ['parts/body.stp', 1],
+        ['parts/body.wrl.step', 1],
+        ['parts/body.glb', 1],
+        ['parts/body.obj', 1],
+        ['parts/body.stl', 1]
+    ]) {
+        const cadComponent = Parser.parse({
+            fileName: 'project/units.kicad_pcb',
+            data: boardSource(reference)
+        }).model.find((element) => element.type === 'cad_component')
+
+        assert.equal(
+            cadComponent.model_unit_to_mm_scale_factor,
+            millimeters,
+            reference
+        )
+        assert.deepEqual(cadComponent.model_scale, { x: 1, y: 2, z: 0.5 })
+    }
 })

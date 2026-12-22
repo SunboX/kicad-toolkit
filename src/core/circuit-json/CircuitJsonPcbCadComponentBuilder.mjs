@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadModelUnit } from '../kicad/KicadModelUnit.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
@@ -118,7 +119,9 @@ export class CircuitJsonPcbCadComponentBuilder {
                     model.scale,
                     1
                 ),
-                model_unit_to_mm_scale_factor: 1
+                model_unit_to_mm_scale_factor: KicadModelUnit.millimeters(
+                    reference.path
+                )
             })
         }
         if (diagnostics.length && context.rendererModel) {

@@ -4,6 +4,7 @@
 import { CircuitJsonKicadProjectPcbModelPlacement as Placement } from './CircuitJsonKicadProjectPcbModelPlacement.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadProjectMetadata.mjs'
+import { KicadModelUnit } from './KicadModelUnit.mjs'
 
 /**
  * Builds KiCad footprint 3D model nodes from CircuitJSON CAD components.
@@ -155,7 +156,8 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
                 cadComponent
             ),
             scale: CircuitJsonKicadProjectPcbModelBuilder.#modelScale(
-                cadComponent
+                cadComponent,
+                sourcePath
             )
         })
     }
@@ -412,22 +414,26 @@ export class CircuitJsonKicadProjectPcbModelBuilder {
     }
 
     /**
-     * Resolves model scale.
+     * Resolves model scale. A scale for each axis is one that KiCad uses. The
+     * unit of a model is stated in millimeters, and KiCad already counts some
+     * formats in a unit of its own.
      * @param {object} cadComponent CAD component row.
+     * @param {string} sourcePath Path or URL of the model file.
      * @returns {{ x: number, y: number, z: number }}
      */
-    static #modelScale(cadComponent) {
+    static #modelScale(cadComponent, sourcePath) {
         const objectScale = CircuitJsonKicadProjectPcbModelBuilder.#scaleObject(
             cadComponent?.scale || cadComponent?.model_scale
         )
         if (objectScale) return objectScale
 
-        const scale = Utils.number(
-            cadComponent?.model_unit_to_mm_scale_factor ??
-                cadComponent?.model_scale ??
-                cadComponent?.scale,
-            1
-        )
+        const scale =
+            Utils.number(
+                cadComponent?.model_unit_to_mm_scale_factor ??
+                    cadComponent?.model_scale ??
+                    cadComponent?.scale,
+                1
+            ) / KicadModelUnit.millimeters(sourcePath)
         return { x: scale, y: scale, z: scale }
     }
 

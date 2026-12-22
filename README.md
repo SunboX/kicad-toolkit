@@ -109,7 +109,8 @@ explicit extension subpaths. See the [migration guide](docs/migration.md).
   schematic, PCB, layer, and interaction fidelity without reparsing
 - Canonical `cad_component` rows for every visible footprint model, with exact
   project asset paths and independent board-placement and model-local
-  transforms for direct viewer and ECAD Forge consumption
+  transforms for direct viewer and ECAD Forge consumption, and the unit that
+  KiCad counts the model file in
 - Parse standalone native `.kicad_sch` and `.kicad_pcb` files from
   `ArrayBuffer`
 - Parse standalone `.kicad_mod`, `.kicad_sym`, `fp-lib-table`,
