@@ -49,7 +49,8 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
             anchor: CircuitJsonSchematicSymbolPreviewTexts.#anchor(text),
             font_size: text.fontSize,
             ...KicadTextFont.sheetRow(text),
-            ...(text.color ? { color: text.color } : {})
+            ...(text.color ? { color: text.color } : {}),
+            ...(text.fieldName ? { source_text_kind: text.fieldName } : {})
         }))
     }
 
@@ -70,7 +71,7 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
      * Lists all visible texts at their places on the sheet.
      * @param {Record<string, any>} symbol Drawing of one unit.
      * @param {string} letters Letters of the unit behind the reference.
-     * @returns {{ family: string, order: number[], value: string, position: { x: number, y: number }, rotation: number, hAlign: string, vAlign: string, fontSize: number, color?: string }[]}
+     * @returns {{ family: string, order: number[], value: string, position: { x: number, y: number }, rotation: number, hAlign: string, vAlign: string, fontSize: number, color?: string, fieldName?: string }[]}
      */
     static #texts(symbol, letters) {
         const variables = KicadSymbolTextVariables.of(
@@ -121,6 +122,7 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
             .map(([index, field]) => ({
                 family: 'symbol_property',
                 order: [index],
+                fieldName: field.name,
                 value:
                     Primitives.string(field.value, '') +
                     (field.name === REFERENCE ? letters : ''),
@@ -129,7 +131,8 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
                 hAlign: field.hAlign || 'center',
                 vAlign: field.vAlign || 'center',
                 fontSize: Primitives.number(field.fontSize, FONT_SIZE),
-                font: field.font
+                font: field.font,
+                color: field.color
             }))
     }
 

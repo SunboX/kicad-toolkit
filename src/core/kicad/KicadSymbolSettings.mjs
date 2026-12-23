@@ -3,10 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadSchematicTextPlacement } from './KicadSchematicTextPlacement.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const DEFAULT_TEXT_SIZE = 1.27
+// Decimals of a place in millimeters. KiCad stores fewer.
+const PLACE_DECIMALS = 6
 
 /**
  * Reads what a KiCad symbol states beside its drawing: its fields, how it shows
@@ -29,14 +33,16 @@ export class KicadSymbolSettings {
     /**
      * Reads the settings of a symbol on a sheet. It has fields of its own and
      * tells what it takes part in, while its library symbol tells how the texts
-     * of its pins are shown.
+     * of its pins are shown. The places of the fields count from the symbol.
      * @param {Array} node Symbol node of the sheet.
      * @param {Array | undefined} librarySymbol Embedded library symbol.
      * @returns {{ propertyRows: object[], pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null, excludeFromSim: boolean, inBom: boolean, onBoard: boolean, doNotPopulate: boolean }}
      */
     static ofPlacedSymbol(node, librarySymbol) {
         return {
-            propertyRows: KicadSymbolSettings.#properties(node),
+            propertyRows: KicadSymbolSettings.#properties(node).map((field) =>
+                KicadSymbolSettings.#drawnField(field, node)
+            ),
             ...KicadSymbolSettings.#pinTexts(librarySymbol),
             ...KicadSymbolSettings.#participation(node),
             doNotPopulate: KicadSymbolSettings.#setting(node, 'dnp', false)
@@ -122,9 +128,65 @@ export class KicadSymbolSettings {
     }
 
     /**
+     * Describes a field of a placed symbol as KiCad draws it: from the place of
+     * the symbol, where `y` counts up, and with the direction and the alignment
+     * that the turned symbol leaves.
+     * @param {object} field Field as the sheet states it.
+     * @param {Array} node Symbol node of the sheet.
+     * @returns {object}
+     */
+    static #drawnField(field, node) {
+        const place = KicadSymbolSettings.#place(node)
+        const placement = KicadSchematicTextPlacement.of(
+            {
+                symbolField: {
+                    textRotation: field.at.rotation,
+                    symbolRotation: place.rotation,
+                    symbolMirror: String(
+                        SExpressionTree.child(node, 'mirror')?.[1] ?? ''
+                    )
+                }
+            },
+            field
+        )
+        const point = KicadSchematicTextPlacement.anchorPoint(
+            field.at,
+            placement,
+            field.font
+        )
+        const distance = (value) => Number(value.toFixed(PLACE_DECIMALS))
+        return {
+            ...field,
+            at: {
+                x: distance(point.x - place.x),
+                y: distance(place.y - point.y),
+                rotation: placement.isUpwards ? 90 : 0
+            },
+            hAlign: placement.hAlign,
+            vAlign: placement.vAlign
+        }
+    }
+
+    /**
+     * Reads the place of a symbol or a field.
+     * @param {Array} node Symbol or property node.
+     * @returns {{ x: number, y: number, rotation: number }}
+     */
+    static #place(node) {
+        const [x, y, rotation] = (
+            SExpressionTree.child(node, 'at') || []
+        ).slice(1)
+        return {
+            x: SExpressionTree.numberValue(x, 0),
+            y: SExpressionTree.numberValue(y, 0),
+            rotation: SExpressionTree.numberValue(rotation, 0)
+        }
+    }
+
+    /**
      * Reads one field.
      * @param {Array} node Property node.
-     * @returns {{ name: string, value: string, isPrivate: boolean, at: { x: number, y: number, rotation: number }, hidden: boolean, fontSize: number, font: object, hAlign: string, vAlign: string }}
+     * @returns {{ name: string, value: string, isPrivate: boolean, at: { x: number, y: number, rotation: number }, hidden: boolean, fontSize: number, font: object, color?: string, hAlign: string, vAlign: string }}
      */
     static #property(node) {
         const effects = SExpressionTree.child(node, 'effects')
@@ -135,20 +197,19 @@ export class KicadSymbolSettings {
         const justify = (SExpressionTree.child(effects, 'justify') || []).map(
             String
         )
-        const [x, y, rotation] = (
-            SExpressionTree.child(node, 'at') || []
-        ).slice(1)
+        const color = KicadSchematicStyleParser.fontColor(node)
 
         return {
             ...KicadSymbolSettings.nameAndValue(node),
-            at: {
-                x: SExpressionTree.numberValue(x, 0),
-                y: SExpressionTree.numberValue(y, 0),
-                rotation: SExpressionTree.numberValue(rotation, 0)
-            },
+            at: KicadSymbolSettings.#place(node),
             hidden: KicadHideFlag.isTextHidden(node),
             fontSize: height,
-            font: KicadTextFont.onSheet(font, width, height),
+            font: {
+                width,
+                height,
+                ...KicadTextFont.onSheet(font, width, height)
+            },
+            ...(color ? { color } : {}),
             hAlign:
                 ['left', 'right'].find((side) => justify.includes(side)) ||
                 'center',

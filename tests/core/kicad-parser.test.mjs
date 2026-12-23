@@ -369,9 +369,10 @@ test('KicadParser mirrors symbol property justification and pin-number visibilit
     )
 
     assert.equal(reference.anchor, 'end')
-    assert.equal(reference.fontSize, 1.1)
-    assert.equal(reference.font.width, 1.7)
-    assert.equal(reference.font.height, 1.1)
+    // KiCad states the height of the letters before their width.
+    assert.equal(reference.fontSize, 1.7)
+    assert.equal(reference.font.width, 1.1)
+    assert.equal(reference.font.height, 1.7)
     assert.equal(document.schematic.pins[0].numberVisible, false)
     assert.equal(document.schematic.pins[0].numberFontSize, 0)
     assert.equal(document.schematic.pins[1].numberVisible, false)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectMetadata as Metadata } from './CircuitJsonKicadProjectMetadata.mjs'
+import { CircuitJsonKicadProjectSchematicColor as Color } from './CircuitJsonKicadProjectSchematicColor.mjs'
 import { CircuitJsonKicadProjectSchematicTextStyle as TextStyle } from './CircuitJsonKicadProjectSchematicTextStyle.mjs'
 import { CircuitJsonKicadProjectSchematicTransform as SchematicTransform } from './CircuitJsonKicadProjectSchematicTransform.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
@@ -115,6 +116,14 @@ export class CircuitJsonKicadProjectSchematicFields {
             ],
             ...[...stated].filter(([key]) => !OWN_FIELDS.includes(key))
         ])
+        // Every unit has places of its own for the fields of the part.
+        const looks = new Map(
+            Metadata.symbolProperties({
+                ...part.row,
+                schematicComponent:
+                    unit.component || part.row.schematicComponent
+            }).map((property) => [property.name.toLowerCase(), property])
+        )
         const isShown = CircuitJsonKicadProjectSchematicFields.#isShown(
             part,
             unit
@@ -129,7 +138,7 @@ export class CircuitJsonKicadProjectSchematicFields {
                 0
             ],
             hidden: !(SHOWN_FIELDS.includes(key) && isShown),
-            ...CircuitJsonKicadProjectSchematicFields.#look(stated.get(key)),
+            ...CircuitJsonKicadProjectSchematicFields.#look(looks.get(key)),
             ...CircuitJsonKicadProjectSchematicFields.#drawnLook(
                 context,
                 unit,
@@ -144,13 +153,30 @@ export class CircuitJsonKicadProjectSchematicFields {
      * @returns {object}
      */
     static #look(property) {
-        const { at, ...look } = Object.fromEntries(
+        const { at, font, ...look } = Object.fromEntries(
             Object.entries(property || {}).filter(
                 ([key, value]) =>
                     FIELD_LOOK.includes(key) && value !== undefined
             )
         )
-        return { ...look, ...(at ? { at, isInDrawing: true } : {}) }
+        return {
+            ...look,
+            ...(font
+                ? {
+                      font: Array.isArray(font.color)
+                          ? font
+                          : { ...font, color: Color.node(font.color) }
+                  }
+                : {}),
+            ...(at
+                ? {
+                      at: Array.isArray(at)
+                          ? at
+                          : [at.x ?? 0, at.y ?? 0, at.rotation ?? 0],
+                      isInDrawing: true
+                  }
+                : {})
+        }
     }
 
     /**

@@ -227,7 +227,11 @@ export class CircuitJsonKicadProjectSchematicParts {
                     ...unit,
                     ...CircuitJsonKicadProjectSchematicParts.#fields(
                         unit.texts,
-                        row,
+                        {
+                            ...row,
+                            schematicComponent:
+                                unit.component || row.schematicComponent
+                        },
                         { reference, value },
                         numbers?.[index] ?? 0
                     ),
@@ -465,7 +469,8 @@ export class CircuitJsonKicadProjectSchematicParts {
 
     /**
      * Finds the texts that show the fields of a part. KiCad writes them as
-     * fields of the symbol, so they are no texts of its drawing.
+     * fields of the symbol, so they are no texts of its drawing. A text may name
+     * its field. Others are known by their words, which two fields can share.
      * @param {object[]} texts Text rows of a unit.
      * @param {object} row Component row.
      * @param {{ reference: string, value: string }} part Reference and value of the part.
@@ -484,8 +489,15 @@ export class CircuitJsonKicadProjectSchematicParts {
         )
         const fieldTexts = new Map()
         const free = new Set(texts)
+        const kind = (element) =>
+            Utils.text(element.source_text_kind).trim().toLowerCase()
         const assign = (name, isShownBy) => {
-            const text = hidden.has(name) ? null : [...free].find(isShownBy)
+            const text = hidden.has(name)
+                ? null
+                : [...free].find((element) => kind(element) === name) ||
+                  [...free].find(
+                      (element) => !kind(element) && isShownBy(element)
+                  )
             if (!text) return
             fieldTexts.set(name, text)
             free.delete(text)

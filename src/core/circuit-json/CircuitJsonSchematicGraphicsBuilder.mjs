@@ -210,11 +210,13 @@ export class CircuitJsonSchematicGraphicsBuilder {
                         textIndex
                     ),
                 text: textValue,
-                position,
                 font_size: Primitives.number(text.fontSize, 1.27),
                 ...KicadTextFont.sheetRow(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#textPlacement(text),
                 color: CircuitJsonSchematicGraphicsBuilder.#ink(text),
+                ...(text.propertyName
+                    ? { source_text_kind: text.propertyName }
+                    : {}),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(
                     text,
                     context.owners
@@ -635,10 +637,11 @@ export class CircuitJsonSchematicGraphicsBuilder {
     }
 
     /**
-     * Resolves the anchor and the rotation of a text row. Rows turn clockwise.
-     * The texts of a symbol turn counter-clockwise as KiCad draws them.
+     * Resolves the place, the anchor, and the rotation of a text row. Rows turn
+     * clockwise. The texts of a symbol turn counter-clockwise as KiCad draws
+     * them.
      * @param {Record<string, any>} text Native text.
-     * @returns {{ anchor: string, rotation: number }}
+     * @returns {{ position: { x: number, y: number }, anchor: string, rotation: number }}
      */
     static #textPlacement(text) {
         const isAligned =
@@ -655,12 +658,19 @@ export class CircuitJsonSchematicGraphicsBuilder {
             : { hAlign: 'center', vAlign: 'middle' }
         if (text.sourceType === 'symbol_text') {
             return {
+                position: Primitives.point(text.x, text.y),
                 anchor: KicadSchematicTextPlacement.anchor(stated),
                 rotation: (360 - Primitives.number(text.rotation, 0)) % 360
             }
         }
         const placement = KicadSchematicTextPlacement.of(text, stated)
+        const place = KicadSchematicTextPlacement.anchorPoint(
+            Primitives.point(text.x, text.y),
+            placement,
+            text.font
+        )
         return {
+            position: Primitives.point(place.x, place.y),
             anchor: KicadSchematicTextPlacement.anchor(placement),
             rotation: placement.isUpwards ? 270 : 0
         }

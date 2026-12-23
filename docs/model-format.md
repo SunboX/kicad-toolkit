@@ -210,7 +210,11 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 - `is_bold`, `is_italic`, and `line_spacing` state the rest of the font of a KiCad text or
   field. They stand only on rows whose font differs from the usual one, and the exporter
   writes them back together with `source_font_face`. Rows of type `schematic_text` have the
-  first two and `source_font_face` as well.
+  first two and `source_font_face` as well, and `font_width` where their letters are not
+  as wide as high.
+- `source_text_kind` of a `schematic_text` names the field of a symbol that it shows, such
+  as `Reference` or `Value`. The exporter needs it to tell two fields with the same words
+  apart. Texts that show no field do not state it.
 - `is_stroke_width_derived` marks a text whose file states no pen. Its `stroke_width` is the
   pen that KiCad derives: an eighth of the width of the letters, a fifth for bold ones, and at
   most a quarter of their smaller side. The exporter leaves such a pen to KiCad, which places
@@ -278,6 +282,12 @@ is 0.254 there.
 library symbol. `properties` maps the name of a field to its `value` and to
 `effects.hide` where the field is not shown or hidden as usual: reference and
 value are shown, all others are hidden. Private and empty fields are left out.
+A field that no text shows, because it is hidden or empty, states its place as
+`at` and its look as `effects.font` and `effects.justify`, as far as KiCad does
+not presume them. `at` counts from the origin of the symbol in millimeters, with
+`y` upwards. On a placed symbol, place and alignment are those that the turned or
+mirrored symbol shows on the sheet. `size` names the height of the letters as `x`
+and their width as `y`, in the order of KiCad files.
 `pinNames`, `pinNumbers`, `excludeFromSim`, `inBom`, `onBoard`, and `dnp` are
 stated where they differ from what KiCad presumes. The visible fields are drawn
 as `schematic_text` rows.

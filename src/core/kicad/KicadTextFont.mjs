@@ -138,11 +138,14 @@ export class KicadTextFont {
 
     /**
      * Tells the font of a text on a sheet in a row of CircuitJSON.
+     * Letters that are as wide as high state no width.
      * @param {{ font?: Record<string, any>, thickness?: number }} text Parsed text.
-     * @returns {{ source_font_face?: string, is_bold?: true, is_italic?: true, stroke_width?: number }}
+     * @returns {{ font_width?: number, source_font_face?: string, is_bold?: true, is_italic?: true, stroke_width?: number }}
      */
     static sheetRow({ font = {}, thickness = font.thickness }) {
+        const isOwnWidth = font.width > 0 && font.width !== font.height
         return {
+            ...(isOwnWidth ? { font_width: font.width } : {}),
             ...KicadTextFont.row({
                 fontFace: font.face,
                 isBold: font.bold,

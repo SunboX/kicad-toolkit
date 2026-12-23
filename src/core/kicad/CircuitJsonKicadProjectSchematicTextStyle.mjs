@@ -42,19 +42,21 @@ export class CircuitJsonKicadProjectSchematicTextStyle {
     }
 
     /**
-     * Describes the font of a text.
+     * Describes the font of a text, whose size is the height and the width of
+     * its letters.
      * @param {object} element Text row.
      * @param {(length: number) => number} toKicad Turns a length of the rows into millimeters.
-     * @returns {{ size: number, thickness: number, color: Array | null, face?: string, bold?: true, italic?: true, lineSpacing?: number }}
+     * @returns {{ size: number[], thickness: number, color: Array | null, face?: string, bold?: true, italic?: true, lineSpacing?: number }}
      */
     static font(element, toKicad) {
         const length = CircuitJsonKicadProjectSchematicTextStyle.#length
+        const height = length(
+            element.font_size || element.size,
+            toKicad,
+            DEFAULT_SIZE
+        )
         return {
-            size: length(
-                element.font_size || element.size,
-                toKicad,
-                DEFAULT_SIZE
-            ),
+            size: [height, length(element.font_width, toKicad, height)],
             thickness: length(
                 element.thickness || element.stroke_width,
                 toKicad,
@@ -78,11 +80,11 @@ export class CircuitJsonKicadProjectSchematicTextStyle {
         sides = CircuitJsonKicadProjectSchematicTextStyle.placement(element)
             .sides
     ) {
-        const { size, ...font } =
-            CircuitJsonKicadProjectSchematicTextStyle.font(element, toKicad)
         return [
             'effects',
-            Font.node({ ...font, size: [size, size] }),
+            Font.node(
+                CircuitJsonKicadProjectSchematicTextStyle.font(element, toKicad)
+            ),
             ...(sides.length ? [['justify', ...sides]] : [])
         ]
     }

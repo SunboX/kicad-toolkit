@@ -132,6 +132,8 @@ The tests cover:
   beside their net, lines with and without traces, and parts without a drawing
 - Units of 3D models: VRML, glTF, and other formats in the rows of a board, and their
   scale on the way to KiCad and back
+- Place, font, and alignment of the fields of symbols on their way through the
+  rows back to KiCad, hidden or not, turned or mirrored, and in every unit
 - Texts of made-up sheets against the places where KiCad draws them: fields of
   turned and mirrored symbols, texts at every angle and alignment, and text
   boxes

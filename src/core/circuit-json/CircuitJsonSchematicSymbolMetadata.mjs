@@ -7,6 +7,7 @@ import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrim
 const Primitives = CircuitJsonModelAdapterPrimitives
 // Circuit JSON shows these fields and hides all others, unless a row tells.
 const SHOWN_FIELDS = Object.freeze(['Reference', 'Value'])
+const DEFAULT_TEXT_SIZE = 1.27
 
 /**
  * Describes what a KiCad symbol states beside its drawing.
@@ -45,9 +46,10 @@ export class CircuitJsonSchematicSymbolMetadata {
     /**
      * Lists the fields of a symbol by name. Reference and value may be empty,
      * because a reader of the rows would make up a missing one. KiCad keeps
-     * private fields to the file they stand in.
+     * private fields to the file they stand in. A row of its own shows place and
+     * font of a visible text, so only the other fields state them here.
      * @param {Record<string, any>} symbol Settings of the parsed symbol.
-     * @returns {Record<string, { value: string, effects?: { hide: boolean } }>}
+     * @returns {Record<string, { value: string, at?: object, effects?: object }>}
      */
     static #properties(symbol) {
         const isShown = ({ name }) => SHOWN_FIELDS.includes(name)
@@ -55,16 +57,49 @@ export class CircuitJsonSchematicSymbolMetadata {
             Primitives.array(symbol.propertyRows)
                 .filter((field) => field.name && !field.isPrivate)
                 .filter((field) => field.value || isShown(field))
-                .map((field) => [
-                    field.name,
-                    {
-                        value: field.value,
-                        ...(isShown(field) === !field.hidden
+                .map((field) => {
+                    const isDrawn = !field.hidden && Boolean(field.value)
+                    const effects = {
+                        ...(isShown(field) === isDrawn
                             ? {}
-                            : { effects: { hide: Boolean(field.hidden) } })
+                            : { hide: Boolean(field.hidden) }),
+                        ...(isDrawn
+                            ? {}
+                            : CircuitJsonSchematicSymbolMetadata.#look(field))
                     }
-                ])
+                    return [
+                        field.name,
+                        {
+                            value: field.value,
+                            ...(isDrawn ? {} : { at: field.at }),
+                            ...(Object.keys(effects).length ? { effects } : {})
+                        }
+                    ]
+                })
         )
+    }
+
+    /**
+     * Returns font and alignment of a field as far as they differ from those
+     * that KiCad presumes. The size names the height before the width, as KiCad
+     * does.
+     * @param {Record<string, any>} field Parsed field.
+     * @returns {{ font?: object, justify?: string }}
+     */
+    static #look({ font: { width, height, ...style }, color, hAlign, vAlign }) {
+        const isUsualSize = [width, height].every(
+            (length) => length === DEFAULT_TEXT_SIZE
+        )
+        const font = {
+            ...(isUsualSize ? {} : { size: { x: height, y: width } }),
+            ...style,
+            ...(color ? { color } : {})
+        }
+        const sides = [hAlign, vAlign].filter((side) => side !== 'center')
+        return {
+            ...(Object.keys(font).length ? { font } : {}),
+            ...(sides.length ? { justify: sides.join(' ') } : {})
+        }
     }
 }
 

@@ -467,8 +467,9 @@ function parseTextFont(node) {
     const font = child(effects, 'font')
     const size = child(font, 'size') || ['size', 1.27, 1.27]
     const justify = child(effects, 'justify') || []
-    const width = numberValue(size[1], 1.27)
-    const height = numberValue(size[2], width)
+    // KiCad states the height of its letters before their width.
+    const height = numberValue(size[1], 1.27)
+    const width = numberValue(size[2], height)
     return {
         size: height,
         width,
