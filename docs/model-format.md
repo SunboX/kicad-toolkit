@@ -200,6 +200,10 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   `pcb_component_id` belongs to the footprint, any other to the board.
 - `is_knockout` marks a text whose letters are holes in a filled frame. The
   rows of a KiCad board state it, and the exporter keeps it for every text.
+- `is_unlocked` marks a text of a part that KiCad does not keep readable from below or
+  from the right when the part is turned. The rows of a KiCad board state it for texts,
+  fields, and the texts of dimensions. The exporter writes the mark back, and also for a
+  text that stands upside down without it.
 - `source_font_face` names the font of a KiCad text, such as `Arial`. A text without it
   takes the stroke font of KiCad. The two stand at different heights: the feet of outline
   letters lie on the base line, those of the stroke font 1/21 of the size below it.

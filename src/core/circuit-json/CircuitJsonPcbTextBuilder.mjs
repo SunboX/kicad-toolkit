@@ -80,7 +80,9 @@ export class CircuitJsonPcbTextBuilder {
                 : { is_mirrored: text.mirrored === true }),
             is_hidden: Primitives.isHiddenText(text),
             // The letters are holes in a filled frame.
-            ...(text.isKnockout === true ? { is_knockout: true } : {})
+            ...(text.isKnockout === true ? { is_knockout: true } : {}),
+            // KiCad does not keep the text readable when its part is turned.
+            ...(text.isUnlocked === true ? { is_unlocked: true } : {})
         }
         const fontFace = Primitives.string(text.fontFace, '')
         const strokeWidth = Primitives.pcbTextStrokeWidth(text)

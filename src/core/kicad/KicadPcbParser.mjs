@@ -543,6 +543,7 @@ function parseFootprintPropertyText(
         transform,
         fallbackSide,
         keepUpright: KicadPcbUprightText.isKept(node),
+        isUnlocked: !KicadPcbUprightText.isKept(node),
         // Up to KiCad 7 most properties state a value and no place. KiCad
         // does not draw them.
         visible: hasChild(node, 'at') && !isHiddenText(node),
@@ -580,6 +581,7 @@ function parseFootprintText(
         transform,
         fallbackSide,
         keepUpright: KicadPcbUprightText.isKept(node),
+        isUnlocked: !KicadPcbUprightText.isKept(node),
         visible: !isHiddenText(node),
         excludeFromPositionFiles,
         textContext: footprintTextContext
@@ -676,6 +678,7 @@ function parseTextNode(node, context) {
         value,
         x: position.x,
         y: position.y,
+        ...(context.isUnlocked ? { isUnlocked: true } : {}),
         // Texts on the bottom count their angle as their side is seen.
         rotation: normalizeRotation(side === 'back' ? -rotation : rotation),
         layer,

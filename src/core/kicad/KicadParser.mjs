@@ -966,6 +966,7 @@ function normalizeBoardText(text) {
         sourceType: text.sourceType,
         propertyName: text.propertyName,
         ...(text.isKnockout ? { isKnockout: true } : {}),
+        ...(text.isUnlocked ? { isUnlocked: true } : {}),
         ...(text.fontFace ? { fontFace: text.fontFace } : {})
     }
 }

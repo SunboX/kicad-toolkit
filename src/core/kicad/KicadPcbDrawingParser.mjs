@@ -525,10 +525,9 @@ function parseDimension(node, index, context) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const textNode = child(node, 'gr_text')
     const at = parseAt(child(textNode, 'at'))
-    const rotation = KicadPcbUprightText.isKeptInDimension(
-        node,
-        context.isInFootprint === true
-    )
+    const isInFootprint = context.isInFootprint === true
+    const isKept = KicadPcbUprightText.isKeptInDimension(node, isInFootprint)
+    const rotation = isKept
         ? KicadPcbUprightText.rotation(at.rotation)
         : at.rotation
     const texts = textNode
@@ -546,7 +545,8 @@ function parseDimension(node, index, context) {
                           : rotation
                   },
                   layer: textValue(child(textNode, 'layer')) || layer,
-                  side
+                  side,
+                  isUnlocked: isInFootprint && !isKept
               })
           ]
         : []
@@ -631,6 +631,7 @@ function parseTextLikeNode(node, context) {
         ),
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
+        ...(context.isUnlocked ? { isUnlocked: true } : {}),
         ...(fontFace ? { fontFace } : {}),
         ...(context.sourceType ? { sourceType: context.sourceType } : {}),
         ...(context.textBox ? { textBox: context.textBox } : {})

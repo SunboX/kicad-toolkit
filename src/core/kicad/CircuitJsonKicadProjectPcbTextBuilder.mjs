@@ -60,12 +60,13 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
     }
 
     /**
-     * Returns whether a text of a footprint stands upside down. KiCad turns
-     * such texts upright unless they are unlocked from this rule.
+     * Returns whether KiCad must not keep a text of a footprint upright. The
+     * element states it, or the text stands upside down.
      * @param {object} element Text element.
      * @returns {boolean}
      */
     static isUnlocked(element) {
+        if (element.is_unlocked === true) return true
         const angle = CircuitJsonKicadProjectPcbTextBuilder.#angle(element)
         const upright = ((angle % 360) + 360) % 360
         return upright > 90 && upright <= 270

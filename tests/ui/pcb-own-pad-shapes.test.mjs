@@ -43,11 +43,36 @@ test('the anchor of a pad with own shapes is drawn below them', () => {
 
     assert.match(
         drawnPad(line, { size: '0.6 0.4' }),
-        /^<g [^>]*><rect class="[^"]*--anchor" x="-0\.3" y="-0\.2" width="0\.6" height="0\.4"\/><line/u
+        /^<g [^>]*><rect class="[^"]*--anchor" x="-0\.3" y="-0\.2" width="0\.6" height="0\.4"[^>]*\/><line/u
     )
     assert.match(
         drawnPad(line, { size: '0.6 0.4', anchor: 'circle' }),
-        /^<g [^>]*><circle class="[^"]*--anchor" cx="0" cy="0" r="0\.3"\/><line/u
+        /^<g [^>]*><circle class="[^"]*--anchor" cx="0" cy="0" r="0\.3"[^>]*\/><line/u
+    )
+})
+
+test('shapes without a line of their own have the thin border of plain pads', () => {
+    const border = 'vector-effect="non-scaling-stroke"'
+    const line = '(gr_line (start 0 0) (end 4 0) (width 0.2))'
+    const area =
+        '(gr_poly (pts (xy 1 0) (xy 3 0) (xy 3 1)) (width 0) (fill yes))'
+    const shapes = [
+        ...drawnPad(line + area).matchAll(/<(?:line|path|rect) [^>]*>/gu)
+    ].map(([shape]) => shape)
+
+    // Groups do not pass this property on to their shapes, and a border that
+    // scales would widen the copper.
+    assert.equal(shapes.length, 3)
+    for (const shape of shapes) {
+        assert.equal(
+            shape.includes(border),
+            !shape.includes('stroke-width='),
+            shape
+        )
+    }
+    assert.match(
+        drawnPad(line, { anchor: 'circle' }),
+        /<circle class="[^"]*--anchor"[^>]* vector-effect="non-scaling-stroke"/u
     )
 })
 

@@ -82,7 +82,19 @@ function renderCustomPad(pad, attributes) {
         shapes
     )
     const transform = `translate(${formatNumber(pad.x)} ${formatNumber(pad.y)}) rotate(${formatNumber(pad.shapeRotation ?? pad.rotation ?? 0)})`
-    return `<g ${customAttributes} transform="${transform}">${renderCustomAnchor(pad)}${shapes.map(renderCustomPrimitive).join('')}</g>`
+    const border = borderScaling(attributes)
+    return `<g ${customAttributes} transform="${transform}">${renderCustomAnchor(pad, border)}${shapes.map((shape) => renderCustomPrimitive(shape, border)).join('')}</g>`
+}
+
+/**
+ * Reads how the border of a pad scales. Shapes do not inherit this property
+ * from their group, so each shape with the border of the pad has to state it.
+ * Otherwise the border grows with the board and widens the copper.
+ * @param {string} attributes SVG attributes of the pad.
+ * @returns {string}
+ */
+function borderScaling(attributes) {
+    return /\svector-effect="[^"]*"/u.exec(attributes)?.[0] || ''
 }
 
 /**
@@ -109,26 +121,28 @@ function strokedPadAttributes(attributes, shapes) {
  * other shapes. An anchor that an area covers is left out, since colors that
  * let light through would show both.
  * @param {object} pad Pad model.
+ * @param {string} border Attribute of the border of the pad.
  * @returns {string}
  */
-function renderCustomAnchor(pad) {
+function renderCustomAnchor(pad, border) {
     const anchor = KicadPcbPadCopper.anchor(pad)
     if (!anchor || KicadPcbPadCopper.coversAnchor(pad)) return ''
     const className = 'pcb-pad-primitive pcb-pad-primitive--anchor'
     return anchor.isRound
-        ? `<circle class="${className}" cx="0" cy="0" r="${formatNumber(anchor.width / 2)}"/>`
-        : `<rect class="${className}" x="${formatNumber(-anchor.width / 2)}" y="${formatNumber(-anchor.height / 2)}" width="${formatNumber(anchor.width)}" height="${formatNumber(anchor.height)}"/>`
+        ? `<circle class="${className}" cx="0" cy="0" r="${formatNumber(anchor.width / 2)}"${border}/>`
+        : `<rect class="${className}" x="${formatNumber(-anchor.width / 2)}" y="${formatNumber(-anchor.height / 2)}" width="${formatNumber(anchor.width)}" height="${formatNumber(anchor.height)}"${border}/>`
 }
 
 /**
  * Renders one custom pad primitive.
  * @param {object} primitive Primitive model.
+ * @param {string} border Attribute of the border of the pad.
  * @returns {string}
  */
-function renderCustomPrimitive(primitive) {
+function renderCustomPrimitive(primitive, border) {
     const className = `pcb-pad-primitive pcb-pad-primitive--${primitive.type || 'polygon'}`
     const fill = primitive.fill === false ? ' fill="none"' : ''
-    const strokeWidth = primitiveStrokeWidthAttribute(primitive)
+    const strokeWidth = primitiveStrokeWidthAttribute(primitive) || border
     if (primitive.type === 'line') {
         return `<line class="${className}" x1="${formatNumber(primitive.start?.x)}" y1="${formatNumber(primitive.start?.y)}" x2="${formatNumber(primitive.end?.x)}" y2="${formatNumber(primitive.end?.y)}"${fill}${strokeWidth}/>`
     }
