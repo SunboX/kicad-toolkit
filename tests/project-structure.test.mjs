@@ -130,6 +130,7 @@ test('required project files exist', async () => {
         'src/core/kicad/KicadPcbReviewDrillMetadataBuilder.mjs',
         'src/core/kicad/KicadPcbReviewPolygonRealizationBuilder.mjs',
         'src/core/kicad/KicadPcbReviewRouteHighlightProfileBuilder.mjs',
+        'src/core/kicad/KicadPcbTextBoxLayout.mjs',
         'src/core/kicad/KicadPcbTextBoxMetadata.mjs',
         'src/core/kicad/KicadProjectBomPnpReconciliationBuilder.mjs',
         'src/core/kicad/KicadProjectOutputDigestBuilder.mjs',

@@ -353,9 +353,15 @@ state, source layer/type provenance, and the appropriate canonical mirroring
 field. Board and fabrication notes keep the narrower upstream
 `anchor_alignment` while the additive source anchor preserves edge-center
 placement for lossless rendering.
-KiCad `gr_text_box` and `fp_text_box` entries also preserve `textBox` metadata
-with source type, shape, border, knockout, corner points, margins, width, and
-height for 3D scene layout consumers.
+KiCad `gr_text_box` and `fp_text_box` entries and the cells of tables also
+preserve `textBox` metadata with source type, shape, border, knockout, corner
+points, margins, width, height, and `lineWidth` for 3D scene layout consumers.
+Their text is anchored where KiCad puts it: at the corner or the middle of the
+frame that its alignment names, within the margins, which follow from the
+letters and the line of the frame where the file states none. Its `value` holds
+the lines as KiCad draws them. Lines that are wider than `lineWidth` less the
+pen are broken between words, after variables are resolved. Texts in a font face
+break by the widths of the KiCad font.
 
 Schematic root graphics, symbol graphics, wires, text boxes, and table cells
 preserve authored KiCad style fields when present. Optional `strokeStyle`,

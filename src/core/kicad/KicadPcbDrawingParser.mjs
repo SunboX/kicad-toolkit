@@ -6,6 +6,7 @@ import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
+import { KicadPcbTextBoxLayout } from './KicadPcbTextBoxLayout.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
 import { KicadPcbTextTurn } from './KicadPcbTextTurn.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
@@ -434,21 +435,17 @@ function parseTextBox(node, index, context) {
     const points = textBoxPoints(node, context)
     const border = booleanValue(child(node, 'border')?.[1], true)
     const strokeStyle = KicadPcbShapeStyle.gapStyle(node)
-    const text = parseTextLikeNode(node, {
+    const text = parseFramedText(node, {
         id: `${context.ownerId}:text-box:${index}`,
         ownerId: context.ownerId,
         value: String(node[1] || ''),
-        position: points[0] || { x: 0, y: 0 },
         layer,
         side,
         // Text boxes state the angle within their part.
         partRotation: context.transform.rotation,
         sourceType,
-        textBox: KicadPcbTextBoxMetadata.build(node, {
-            sourceType,
-            points,
-            border
-        })
+        points,
+        border
     })
     const drawings = border
         ? [
@@ -499,13 +496,15 @@ function parseTable(node, index, context) {
                 fill: false,
                 points
             },
-            text: parseTextLikeNode(cellNode, {
+            text: parseFramedText(cellNode, {
                 id: `${context.ownerId}:table-text:${index}:${cellIndex}`,
                 ownerId: context.ownerId,
                 value: String(cellNode[1] || ''),
-                position: points[0] || { x: 0, y: 0 },
                 layer,
-                side
+                side,
+                partRotation: context.transform.rotation,
+                points,
+                border: true
             })
         }
     })
@@ -622,9 +621,37 @@ function parseTextLikeNode(node, context) {
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
         ...(context.isUnlocked ? { isUnlocked: true } : {}),
-        ...(context.sourceType ? { sourceType: context.sourceType } : {}),
-        ...(context.textBox ? { textBox: context.textBox } : {})
+        ...(context.sourceType ? { sourceType: context.sourceType } : {})
     }
+}
+
+/**
+ * Parses a text that lies in a frame of its own.
+ * @param {Array} node Text box or table cell node.
+ * @param {{ points: { x: number, y: number }[], border: boolean, sourceType?: string, partRotation?: number }} context Text context with its frame.
+ * @returns {object}
+ */
+function parseFramedText(node, context) {
+    const angle =
+        numberValue(child(node, 'angle')?.[1], 0) + (context.partRotation || 0)
+    const text = parseTextLikeNode(node, {
+        ...context,
+        position: { x: 0, y: 0, rotation: angle },
+        // KiCad turns these texts with their part, even upside down.
+        isUnlocked: context.ownerId !== 'board'
+    })
+    const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, 0)
+    const textBox = KicadPcbTextBoxMetadata.build(node, {
+        ...context,
+        strokeWidth,
+        letterHeight: text.sizeY
+    })
+    const { x, y, lineWidth } = KicadPcbTextBoxLayout.place(
+        { points: context.points, margins: textBox.margins, strokeWidth },
+        { ...text, angle }
+    )
+
+    return { ...text, x, y, textBox: { ...textBox, lineWidth } }
 }
 
 /**

@@ -79,6 +79,8 @@ The tests cover:
 - Slanted texts of a made-up board on both sides, mirrored and not, of parts and
   of the board: the turn of the drawing and of the click area, copper texts in
   3D, dimensions, and text boxes, against the angles KiCad draws
+- Text boxes and table cells of a made-up board: places by alignment, margins, angle,
+  mirror, and turned part, and the breaks of lines that are too long, against KiCad
 - Numbers of pads and pins on the way to KiCad: empty and missing lists of names,
   beside named pads and alone, pads of the board, numbers that only the pad or only
   the pin on the sheet states, free numbers, shared names, the number `0`, a

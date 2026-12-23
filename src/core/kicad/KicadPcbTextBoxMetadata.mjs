@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbTextBoxLayout } from './KicadPcbTextBoxLayout.mjs'
+
 /**
  * Extracts normalized KiCad PCB text-box metadata from S-expression nodes.
  */
@@ -8,7 +10,7 @@ export class KicadPcbTextBoxMetadata {
     /**
      * Builds a text-box metadata sidecar.
      * @param {Array} node Text-box node.
-     * @param {{ sourceType: string, points: object[], border: boolean }} context Metadata context.
+     * @param {{ sourceType: string, points: object[], border: boolean, strokeWidth: number, letterHeight: number }} context Metadata context.
      * @returns {object}
      */
     static build(node, context) {
@@ -19,7 +21,13 @@ export class KicadPcbTextBoxMetadata {
             border: context.border,
             knockout: booleanValue(child(node, 'knockout')?.[1], false),
             points: context.points,
-            margins: marginsFor(child(node, 'margins')),
+            margins: marginsFor(
+                child(node, 'margins'),
+                KicadPcbTextBoxLayout.derivedMargin(
+                    context.strokeWidth,
+                    context.letterHeight
+                )
+            ),
             width: bounds.width,
             height: bounds.height
         }
@@ -29,9 +37,14 @@ export class KicadPcbTextBoxMetadata {
 /**
  * Resolves text-box margins in KiCad's left/top/right/bottom order.
  * @param {Array | undefined} node Margins node.
+ * @param {number} derived Margin of files that state none.
  * @returns {{ left: number, top: number, right: number, bottom: number }}
  */
-function marginsFor(node) {
+function marginsFor(node, derived) {
+    if (!node) {
+        return { left: derived, top: derived, right: derived, bottom: derived }
+    }
+
     return {
         left: numberValue(node?.[1], 0),
         top: numberValue(node?.[2], 0),

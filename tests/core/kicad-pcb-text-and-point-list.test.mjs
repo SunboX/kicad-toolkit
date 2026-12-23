@@ -50,7 +50,7 @@ test('KicadPcbParser preserves KiCad text-box geometry metadata', () => {
     const text = board.texts.find((entry) => entry.sourceType === 'gr_text_box')
 
     assert.ok(text)
-    assert.equal(text.value, 'Box note')
+    assert.equal(text.value, 'Box\nnote')
     assert.deepEqual(text.textBox, {
         sourceType: 'gr_text_box',
         shape: 'rect',
@@ -69,7 +69,8 @@ test('KicadPcbParser preserves KiCad text-box geometry metadata', () => {
             bottom: 0.35
         },
         width: 5,
-        height: 3
+        height: 3,
+        lineWidth: 3.75
     })
 })
 

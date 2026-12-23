@@ -9,6 +9,7 @@ import { KicadPcbDrawingParser } from './KicadPcbDrawingParser.mjs'
 import { KicadPcbModelParser } from './KicadPcbModelParser.mjs'
 import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
 import { KicadPcbTextTurn } from './KicadPcbTextTurn.mjs'
+import { KicadPcbTextBoxLayout } from './KicadPcbTextBoxLayout.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
@@ -627,12 +628,15 @@ function parseBoardText(node, index, boardTextContext) {
  * @returns {object}
  */
 function expandTextModel(text, textContext) {
+    const value = KicadPcbTextVariables.expand(text.value, {
+        ...textContext,
+        text: { layer: text.layer }
+    })
     return {
         ...text,
-        value: KicadPcbTextVariables.expand(text.value, {
-            ...textContext,
-            text: { layer: text.layer }
-        })
+        value: text.textBox
+            ? KicadPcbTextBoxLayout.wrap(value, text, text.textBox.lineWidth)
+            : value
     }
 }
 
