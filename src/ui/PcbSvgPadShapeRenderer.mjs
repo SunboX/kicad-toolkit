@@ -31,7 +31,10 @@ export class PcbSvgPadShapeRenderer {
             return `<circle ${attributes} cx="${formatNumber(pad.x)}" cy="${formatNumber(pad.y)}" r="${formatNumber(Math.max(pad.width, pad.height) / 2)}"/>`
         }
 
-        const polygon = polygonPadPoints(pad)
+        const polygon = KicadPcbPadCopper.polygon(pad).map((point) => ({
+            x: pad.x + point.x,
+            y: pad.y + point.y
+        }))
         if (polygon.length > 0) {
             return `<path ${attributes} ${transform} d="${pathFromPoints(polygon, true)}"/>`
         }
@@ -235,71 +238,6 @@ function curvePath(points) {
         )
     }
     return commands.join(' ')
-}
-
-/**
- * Builds explicit polygon points for pad shapes that cannot be rectangles.
- * @param {object} pad Pad model.
- * @returns {{ x: number, y: number }[]}
- */
-function polygonPadPoints(pad) {
-    if (pad.shape === 'trapezoid') {
-        return KicadPcbPadCopper.trapezoid(pad).map((point) => ({
-            x: pad.x + point.x,
-            y: pad.y + point.y
-        }))
-    }
-    if (pad.chamferRatio && pad.chamfers?.length) {
-        return chamferedRectanglePoints(pad)
-    }
-    return []
-}
-
-/**
- * Builds chamfered rectangle pad points.
- * @param {object} pad Pad model.
- * @returns {{ x: number, y: number }[]}
- */
-function chamferedRectanglePoints(pad) {
-    const left = pad.x - pad.width / 2
-    const right = pad.x + pad.width / 2
-    const top = pad.y - pad.height / 2
-    const bottom = pad.y + pad.height / 2
-    const chamfer = Math.min(
-        Math.min(pad.width, pad.height) * Number(pad.chamferRatio || 0),
-        pad.width / 2,
-        pad.height / 2
-    )
-    const corners = new Set((pad.chamfers || []).map(String))
-    const points = []
-
-    points.push(
-        corners.has('top_left')
-            ? { x: left + chamfer, y: top }
-            : { x: left, y: top }
-    )
-    if (corners.has('top_right')) points.push({ x: right - chamfer, y: top })
-    points.push(
-        corners.has('top_right')
-            ? { x: right, y: top + chamfer }
-            : { x: right, y: top }
-    )
-    if (corners.has('bottom_right')) {
-        points.push({ x: right, y: bottom - chamfer })
-        points.push({ x: right - chamfer, y: bottom })
-    } else {
-        points.push({ x: right, y: bottom })
-    }
-    if (corners.has('bottom_left'))
-        points.push({ x: left + chamfer, y: bottom })
-    points.push(
-        corners.has('bottom_left')
-            ? { x: left, y: bottom - chamfer }
-            : { x: left, y: bottom }
-    )
-    if (corners.has('top_left')) points.push({ x: left, y: top + chamfer })
-
-    return points
 }
 
 /**

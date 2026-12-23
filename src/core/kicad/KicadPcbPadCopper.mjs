@@ -18,6 +18,20 @@ const ANCHOR_TOLERANCE = 0.001
 /** Points nearer to each other than this are one, in millimeters. */
 const SAME_POINT = 1e-6
 
+/** Share of the shorter side that KiCad cuts off if a pad states none. */
+const CHAMFER_RATIO = 0.2
+
+/**
+ * Corners of a rectangle with the clock, by their names in KiCad, with the
+ * directions that lead to them and the angle at which their curve starts.
+ */
+const RECTANGLE_CORNERS = [
+    { name: 'top_left', x: -1, y: -1, angle: Math.PI },
+    { name: 'top_right', x: 1, y: -1, angle: Math.PI * 1.5 },
+    { name: 'bottom_right', x: 1, y: 1, angle: 0 },
+    { name: 'bottom_left', x: -1, y: 1, angle: Math.PI / 2 }
+]
+
 /**
  * A point in millimeters.
  * @typedef {{ x: number, y: number }} Point
@@ -86,15 +100,63 @@ export class KicadPcbPadCopper {
         if (x <= 0 || y <= 0) return []
         const higher = (Number(pad.rectDelta?.x) || 0) / 2
         const wider = (Number(pad.rectDelta?.y) || 0) / 2
-        return [
+        return KicadPcbPadCopper.#distinct([
             { x: wider - x, y: -y - higher },
             { x: x - wider, y: higher - y },
             { x: x + wider, y: y - higher },
             { x: -x - wider, y: y + higher }
-        ].filter(
-            (corner, index, corners) =>
-                Geometry.distance(corner, corners.at(index - 1)) > SAME_POINT
-        )
+        ])
+    }
+
+    /**
+     * Returns the corners of a rectangle with cut corners, in the frame of the
+     * pad and in millimeters. The cut takes a share of the shorter side from
+     * both sides of a corner. The other corners are round if the pad states so,
+     * and curves consist of short straight lines.
+     * @param {object | undefined} pad Pad in millimeters.
+     * @returns {Point[]} Corners, or an empty list for other pads.
+     */
+    static chamfered(pad) {
+        if (!pad?.chamfers?.length || pad.shape === 'custom') return []
+        const width = Number(pad.width) || 0
+        const height = Number(pad.height) || width
+        const side = Math.min(width, height)
+        if (side <= 0) return []
+        const cuts = new Set(pad.chamfers.map(String))
+        const length = (ratio) =>
+            side * Math.min(0.5, Math.max(0, Number(ratio) || 0))
+        const cut = length(pad.chamferRatio ?? CHAMFER_RATIO)
+        const radius = length(pad.roundrectRatio)
+        const curveSteps =
+            radius > 0 ? KicadPcbPadCopper.#corners(radius) / 4 : 1
+
+        const [first, ...others] = RECTANGLE_CORNERS.flatMap((corner) => {
+            // A cut is a curve of one step.
+            const isCut = cuts.has(corner.name)
+            const size = isCut ? cut : radius
+            const steps = isCut ? 1 : curveSteps
+            return Array.from({ length: steps + 1 }, (_, step) => {
+                const angle = corner.angle + ((step / steps) * Math.PI) / 2
+                return {
+                    x: corner.x * (width / 2 - size) + size * Math.cos(angle),
+                    y: corner.y * (height / 2 - size) + size * Math.sin(angle)
+                }
+            })
+        })
+        // The first point lies on the left side, the outline starts above.
+        return KicadPcbPadCopper.#distinct([...others, first])
+    }
+
+    /**
+     * Returns the outline of a pad whose shape is neither a plain rectangle nor
+     * round, nor made of shapes of its own: a trapezoid or a rectangle with cut
+     * corners. It is in the frame of the pad and in millimeters.
+     * @param {object | undefined} pad Pad in millimeters.
+     * @returns {Point[]} Corners, or an empty list for other pads.
+     */
+    static polygon(pad) {
+        const trapezoid = KicadPcbPadCopper.trapezoid(pad)
+        return trapezoid.length ? trapezoid : KicadPcbPadCopper.chamfered(pad)
     }
 
     /**
@@ -182,7 +244,7 @@ export class KicadPcbPadCopper {
     static outline(pad) {
         const shapes = KicadPcbPadCopper.shapes(pad)
         if (!pad?.customPrimitives?.length) {
-            return KicadPcbPadCopper.trapezoid(pad?.kicadPad)
+            return KicadPcbPadCopper.polygon(pad?.kicadPad)
         }
 
         const known = KicadPcbPadCopper.#outlines.get(pad.customPrimitives)
@@ -199,6 +261,18 @@ export class KicadPcbPadCopper {
             )
         KicadPcbPadCopper.#outlines.set(pad.customPrimitives, outline)
         return outline
+    }
+
+    /**
+     * Leaves out points that lie on the one before them.
+     * @param {Point[]} points Points of a closed outline.
+     * @returns {Point[]}
+     */
+    static #distinct(points) {
+        return points.filter(
+            (point, index) =>
+                Geometry.distance(point, points.at(index - 1)) > SAME_POINT
+        )
     }
 
     /**

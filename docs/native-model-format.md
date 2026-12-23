@@ -259,15 +259,19 @@ shape stands on the board. `x` and `y` of a raw pad are the place of its hole.
 pads without a hole. Drawing, clicks, and bounds follow it. A `trapezoid`
 pad keeps its `width` and `height` in its middle. `rectDelta.x` is added to the height
 of its left side and taken from that of its right side, `rectDelta.y` is added to the
-width of its lower side and taken from that of its upper side. Custom pad primitives can
+width of its lower side and taken from that of its upper side. `chamfers` names the
+corners of a `roundrect` pad that are cut off, `chamferRatio` the share of the shorter
+side that a cut takes from both sides (0.2 if the file states none, 0.5 at most). The
+other corners are round as `roundrectRatio` states. A pad with cut corners always has
+this shape, as in KiCad, whatever plain shape its file names. Custom pad primitives can
 include line, circle, polygon, arc, and cubic curve geometry.
 Each has a `strokeWidth` in millimeters, from `(width N)` or
 `(stroke (width N))`, and `fill`. `isTemplate` marks `gr_vector` and `gr_bbox`,
 which are marks for spokes and for the number and no copper. The copper of such
 a pad is its anchor, round unless the pad states `rect`, and all other shapes.
 `KicadPcbPadParser.geometryForPad` returns the polygon around it.
-Circuit JSON SMT pad projections map `roundrect` pads to rectangular pad
-elements with `corner_radius`. Exact 90, 180, and 270 degree rotations are folded
+Circuit JSON SMT pad projections map `roundrect` pads without cut corners to
+rectangular pad elements with `corner_radius`. Exact 90, 180, and 270 degree rotations are folded
 into width/height so simple right-angle pads stay unrotated in serialized
 output; arbitrary pad angles use rotated pad shape names with `ccw_rotation`.
 The projection resolves one authored copper face before emitting each SMD pad.

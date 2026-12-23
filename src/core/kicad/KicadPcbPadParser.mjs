@@ -26,6 +26,7 @@ export class KicadPcbPadParser {
         )
         const layers = layerResolution.layers
         const drill = parseDrill(child(node, 'drill'), String(node[2] || ''))
+        const shape = parseShape(node)
         const id = `pad:${context.footprintReference}:${String(node[1] || '')}:${context.footprintIndex}:${context.padIndex}`
 
         return {
@@ -34,7 +35,7 @@ export class KicadPcbPadParser {
             footprintReference: context.footprintReference,
             number: String(node[1] || ''),
             type: String(node[2] || ''),
-            shape: String(node[3] || 'rect'),
+            shape,
             x: position.x,
             y: position.y,
             rotation: transformPrimitiveRotation(
@@ -51,7 +52,7 @@ export class KicadPcbPadParser {
             drillOffset: drill.offset,
             roundrectRatio: numberValue(
                 child(node, 'roundrect_rratio')?.[1],
-                String(node[3] || '') === 'roundrect' ? 0.25 : 0
+                shape === 'roundrect' ? 0.25 : 0
             ),
             layers,
             side: KicadLayerResolver.sideFromLayers(layers),
@@ -102,10 +103,10 @@ export class KicadPcbPadParser {
             return ovalPadGeometry(center, width, height, rotation)
         }
 
-        const trapezoid = KicadPcbPadCopper.trapezoid(pad)
-        if (trapezoid.length > 2) {
+        const polygon = KicadPcbPadCopper.polygon(pad)
+        if (polygon.length > 2) {
             return Geometry.polygonGeometry(
-                trapezoid.map((point) =>
+                polygon.map((point) =>
                     Geometry.transformPoint(point, { ...center, rotation })
                 )
             )
@@ -120,6 +121,18 @@ export class KicadPcbPadParser {
             })
         )
     }
+}
+
+/**
+ * Reads the shape of a pad. KiCad takes every pad with cut corners as a
+ * rectangle with round corners, whatever else the pad states.
+ * @param {Array} node Pad node.
+ * @returns {string}
+ */
+function parseShape(node) {
+    const shape = String(node[3] || 'rect')
+    const isCut = parseScalarList(child(node, 'chamfer')).length > 0
+    return isCut && shape !== 'custom' ? 'roundrect' : shape
 }
 
 /**
