@@ -7,6 +7,7 @@ import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
+import { KicadPcbTextTurn } from './KicadPcbTextTurn.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
@@ -440,6 +441,8 @@ function parseTextBox(node, index, context) {
         position: points[0] || { x: 0, y: 0 },
         layer,
         side,
+        // Text boxes state the angle within their part.
+        partRotation: context.transform.rotation,
         sourceType,
         textBox: KicadPcbTextBoxMetadata.build(node, {
             sourceType,
@@ -538,11 +541,7 @@ function parseDimension(node, index, context) {
                   value: String(textNode[1] || ''),
                   position: {
                       ...transformLocalPoint(at, context.transform),
-                      // As for other texts, the angle counts as seen from
-                      // the side of a mirrored text.
-                      rotation: parseJustify(textNode).mirrored
-                          ? -rotation
-                          : rotation
+                      rotation
                   },
                   layer: textValue(child(textNode, 'layer')) || layer,
                   side,
@@ -608,9 +607,11 @@ function parseTextLikeNode(node, context) {
         value: context.value,
         x: context.position.x,
         y: context.position.y,
-        rotation: numberValue(
-            child(node, 'angle')?.[1],
-            context.position.rotation || 0
+        rotation: KicadPcbTextTurn.toModel(
+            context.position.rotation ??
+                numberValue(child(node, 'angle')?.[1], 0) +
+                    (context.partRotation || 0),
+            context.layer
         ),
         layer: context.layer,
         side: context.side,

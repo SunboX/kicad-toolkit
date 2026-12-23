@@ -73,6 +73,9 @@ The tests cover:
   vias that two rows describe; pads whose part is missing
 - Pads of made-up boards: turned free outlines, pads without a number, openings
   of the paste mask, holes beside their copper, and round corners
+- Slanted texts of a made-up board on both sides, mirrored and not, of parts and
+  of the board: the turn of the drawing and of the click area, copper texts in
+  3D, dimensions, and text boxes, against the angles KiCad draws
 - Numbers of pads and pins on the way to KiCad: empty and missing lists of names,
   beside named pads and alone, pads of the board, numbers that only the pad or only
   the pin on the sheet states, free numbers, shared names, the number `0`, a

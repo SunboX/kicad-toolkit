@@ -8,6 +8,7 @@ import { KicadPcbBoardMetadataParser } from './KicadPcbBoardMetadataParser.mjs'
 import { KicadPcbDrawingParser } from './KicadPcbDrawingParser.mjs'
 import { KicadPcbModelParser } from './KicadPcbModelParser.mjs'
 import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
+import { KicadPcbTextTurn } from './KicadPcbTextTurn.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
@@ -676,7 +677,7 @@ function parseTextNode(node, context) {
         y: position.y,
         ...(context.isUnlocked ? { isUnlocked: true } : {}),
         // Texts on the bottom count their angle as their side is seen.
-        rotation: normalizeRotation(side === 'back' ? -rotation : rotation),
+        rotation: normalizeRotation(KicadPcbTextTurn.toModel(rotation, layer)),
         layer,
         side,
         ...knockoutField(node),

@@ -8,6 +8,7 @@ import { KicadPcbBarcodeGeometry } from './KicadPcbBarcodeGeometry.mjs'
 import { KicadPcbDimensionGeometry } from './KicadPcbDimensionGeometry.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
+import { KicadPcbTextTurn } from './KicadPcbTextTurn.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const { booleanValue, child, numberValue } = SExpressionTree
@@ -87,9 +88,7 @@ export class KicadPcbAnnotationParser {
                           ? {
                                 x: text.x,
                                 y: text.y,
-                                rotation: text.mirrored
-                                    ? -text.rotation
-                                    : text.rotation,
+                                rotation: KicadPcbTextTurn.fromTop(text),
                                 width: KicadStrokeFont.measureLine(
                                     text.value,
                                     text.sizeX

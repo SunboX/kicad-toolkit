@@ -5,6 +5,7 @@
 // Native KiCad scene API retained for explicit extension use.
 
 import { KicadArcGeometry } from './core/kicad/KicadArcGeometry.mjs'
+import { KicadPcbTextTurn } from './core/kicad/KicadPcbTextTurn.mjs'
 import { PcbScene3dLayerMapper } from './PcbScene3dLayerMapper.mjs'
 import { PcbScene3dCopperTextBuilder } from './PcbScene3dCopperTextBuilder.mjs'
 import { PcbScene3dDrillCutoutBuilder } from './PcbScene3dDrillCutoutBuilder.mjs'
@@ -656,18 +657,14 @@ function transformTextPoint(text, point) {
         y: Number(text?.y || 0)
     }
 
-    if (text?.mirrored) {
-        return rotatePoint(
-            {
-                x: origin.x - (Number(point?.x || 0) - origin.x),
-                y: Number(point?.y || 0)
-            },
-            origin,
-            Number(text?.rotation || 0)
-        )
-    }
+    const read = text?.mirrored
+        ? {
+              x: origin.x - (Number(point?.x || 0) - origin.x),
+              y: Number(point?.y || 0)
+          }
+        : point
 
-    return rotatePoint(point, origin, -Number(text?.rotation || 0))
+    return rotatePoint(read, origin, -KicadPcbTextTurn.fromTop(text))
 }
 
 /**

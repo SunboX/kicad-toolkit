@@ -4,6 +4,7 @@
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadPcbDashedStroke } from '../core/kicad/KicadPcbDashedStroke.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { KicadPcbTextTurn } from '../core/kicad/KicadPcbTextTurn.mjs'
 import { KicadStrokeFont } from './KicadStrokeFont.mjs'
 import { PcbSvgAuxiliaryRenderer } from './PcbSvgAuxiliaryRenderer.mjs'
 import { PcbSvgBoardOutlineBuilder } from './PcbSvgBoardOutlineBuilder.mjs'
@@ -891,18 +892,20 @@ function drawingOrder(drawing) {
 }
 
 /**
- * Builds the SVG text transform, including KiCad mirrored bottom text.
+ * Builds the SVG text transform. A text turns the same way whether it is
+ * mirrored or not, on both sides of the board.
  * @param {object} text
  * @returns {string}
  */
 function textTransform(text) {
+    const angle = -KicadPcbTextTurn.fromTop(text)
     if (!text.mirrored) {
-        return `rotate(${formatNumber(-text.rotation)} ${formatNumber(text.x)} ${formatNumber(text.y)})`
+        return `rotate(${formatNumber(angle)} ${formatNumber(text.x)} ${formatNumber(text.y)})`
     }
 
     return [
         `translate(${formatNumber(text.x)} ${formatNumber(text.y)})`,
-        `rotate(${formatNumber(text.rotation)})`,
+        `rotate(${formatNumber(angle)})`,
         'scale(-1 1)',
         `translate(${formatNumber(-text.x)} ${formatNumber(-text.y)})`
     ].join(' ')

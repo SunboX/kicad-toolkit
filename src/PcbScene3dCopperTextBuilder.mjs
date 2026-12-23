@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbTextTurn } from './core/kicad/KicadPcbTextTurn.mjs'
 import { PcbScene3dLayerMapper } from './PcbScene3dLayerMapper.mjs'
 
 /**
@@ -67,7 +68,7 @@ export class PcbScene3dCopperTextBuilder {
             layer: layerInfo.layer,
             side: layerInfo.side,
             layerId: layerInfo.layerId,
-            rotation: Number(text?.rotation || 0),
+            rotation: PcbScene3dCopperTextBuilder.#readingAngle(text),
             mirrored: Boolean(text?.mirrored),
             hAlign: String(text?.hAlign || 'center'),
             vAlign: String(text?.vAlign || 'center'),
@@ -90,6 +91,17 @@ export class PcbScene3dCopperTextBuilder {
                 units
             )
         }
+    }
+
+    /**
+     * Resolves the angle of a text as it reads. Scenes turn mirrored texts the
+     * other way, on both sides.
+     * @param {object} text Source text primitive.
+     * @returns {number} Angle in degrees.
+     */
+    static #readingAngle(text) {
+        const angle = KicadPcbTextTurn.fromTop(text)
+        return angle && text?.mirrored ? -angle : angle
     }
 
     /**

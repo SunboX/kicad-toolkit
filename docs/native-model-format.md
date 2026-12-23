@@ -25,7 +25,9 @@ artwork on silkscreen, fabrication, and courtyard layers is serialized as
 dedicated path or courtyard elements when parsed graphic primitives are
 available. PCB text maps silkscreen and fabrication layers to dedicated text
 element types and preserves normalized layer, position, rotation, font size,
-stroke width, and hidden-state metadata. PCB route
+stroke width, and hidden-state metadata. Angles of texts on layers of the bottom
+count as that side is seen, so with the clock from the top, and all others against
+it. Neither depends on whether a text is mirrored. PCB route
 elements are built from connected track, arc, and via primitives so contiguous
 same-net copper is represented as a route instead of isolated segments.
 Generated PCB `source_trace.connected_source_port_ids` include every source

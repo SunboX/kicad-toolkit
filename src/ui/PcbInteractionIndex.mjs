@@ -4,6 +4,7 @@
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
 import { KicadPcbPadParser } from '../core/kicad/KicadPcbPadParser.mjs'
+import { KicadPcbTextTurn } from '../core/kicad/KicadPcbTextTurn.mjs'
 import { PcbInteractionItemRegistry } from './PcbInteractionItemRegistry.mjs'
 
 const TYPE_PRIORITY = {
@@ -279,7 +280,7 @@ export class PcbInteractionIndex {
                         y: text.y,
                         width,
                         height,
-                        rotation: text.rotation
+                        rotation: -KicadPcbTextTurn.fromTop(text)
                     }),
                     source: text
                 }
