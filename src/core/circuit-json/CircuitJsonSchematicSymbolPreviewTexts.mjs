@@ -4,6 +4,7 @@
 
 import { KicadSymbolTextPlacement } from '../kicad/KicadSymbolTextPlacement.mjs'
 import { KicadSymbolTextVariables } from '../kicad/KicadSymbolTextVariables.mjs'
+import { KicadTextFont } from '../kicad/KicadTextFont.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonSchematicSymbolPreviewLayout } from './CircuitJsonSchematicSymbolPreviewLayout.mjs'
 
@@ -47,6 +48,7 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
             rotation: text.rotation,
             anchor: CircuitJsonSchematicSymbolPreviewTexts.#anchor(text),
             font_size: text.fontSize,
+            ...KicadTextFont.sheetRow(text),
             ...(text.color ? { color: text.color } : {})
         }))
     }
@@ -126,7 +128,8 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
                 rotation: Layout.rotation(field.at?.rotation),
                 hAlign: field.hAlign || 'center',
                 vAlign: field.vAlign || 'center',
-                fontSize: Primitives.number(field.fontSize, FONT_SIZE)
+                fontSize: Primitives.number(field.fontSize, FONT_SIZE),
+                font: field.font
             }))
     }
 
@@ -140,7 +143,7 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
      * @returns {object[]}
      */
     static #lines(family, text, value, { x, y, rotation }) {
-        const { index, fontSize, hAlign, vAlign, color } = text
+        const { index, fontSize, font, thickness, hAlign, vAlign, color } = text
         const lines = value
             .replace(/\r\n?/gu, '\n')
             .replace(/\n+$/u, '')
@@ -164,6 +167,8 @@ export class CircuitJsonSchematicSymbolPreviewTexts {
                     hAlign,
                     vAlign,
                     fontSize,
+                    font,
+                    thickness,
                     color
                 }
             ]

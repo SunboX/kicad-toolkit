@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectFont as Font } from './CircuitJsonKicadProjectFont.mjs'
 import { CircuitJsonKicadProjectSchematicColor as Color } from './CircuitJsonKicadProjectSchematicColor.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 const DEFAULT_SIZE = 1.27
-const DEFAULT_THICKNESS = 0.15
 const OPPOSITE_SIDES = Object.freeze({
     left: 'right',
     right: 'left',
@@ -45,7 +45,7 @@ export class CircuitJsonKicadProjectSchematicTextStyle {
      * Describes the font of a text.
      * @param {object} element Text row.
      * @param {(length: number) => number} toKicad Turns a length of the rows into millimeters.
-     * @returns {{ size: number, thickness: number, color: Array | null }}
+     * @returns {{ size: number, thickness: number, color: Array | null, face?: string, bold?: true, italic?: true, lineSpacing?: number }}
      */
     static font(element, toKicad) {
         const length = CircuitJsonKicadProjectSchematicTextStyle.#length
@@ -58,9 +58,10 @@ export class CircuitJsonKicadProjectSchematicTextStyle {
             thickness: length(
                 element.thickness || element.stroke_width,
                 toKicad,
-                DEFAULT_THICKNESS
+                0
             ),
-            color: Color.node(element.color)
+            color: Color.node(element.color),
+            ...Font.style(element)
         }
     }
 
@@ -77,16 +78,11 @@ export class CircuitJsonKicadProjectSchematicTextStyle {
         sides = CircuitJsonKicadProjectSchematicTextStyle.placement(element)
             .sides
     ) {
-        const { size, thickness, color } =
+        const { size, ...font } =
             CircuitJsonKicadProjectSchematicTextStyle.font(element, toKicad)
         return [
             'effects',
-            [
-                'font',
-                ['size', size, size],
-                ['thickness', thickness],
-                ...(color ? [color] : [])
-            ],
+            Font.node({ ...font, size: [size, size] }),
             ...(sides.length ? [['justify', ...sides]] : [])
         ]
     }

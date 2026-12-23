@@ -11,12 +11,10 @@ import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
 import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { KicadPcbLayerNames } from './KicadPcbLayerNames.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
-
-// Size of KiCad texts, in millimeters, when a file states none.
-const DEFAULT_TEXT_SIZE = 1.524
 
 // Fields that files up to KiCad 7 state as texts of a certain kind.
 const FIELD_NAMES = new Map([
@@ -661,8 +659,6 @@ function parseTextNode(node, context) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const position = transformLocalPoint(localAt, context.transform)
     const font = child(child(node, 'effects'), 'font')
-    const fontFace = textValue(child(font, 'face'))
-    const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
     const rotation = context.keepUpright
         ? KicadPcbUprightText.rotation(localAt.rotation)
@@ -687,13 +683,9 @@ function parseTextNode(node, context) {
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        // KiCad states the height of its letters before their width.
-        sizeX: numberValue(size[2], numberValue(size[1], 1)),
-        sizeY: numberValue(size[1], 1),
-        thickness: numberValue(child(font, 'thickness')?.[1], 0.12),
+        ...KicadTextFont.onBoard(font),
         visible: context.visible !== false,
-        excludeFromPositionFiles: context.excludeFromPositionFiles === true,
-        ...(fontFace ? { fontFace } : {})
+        excludeFromPositionFiles: context.excludeFromPositionFiles === true
     }
 }
 

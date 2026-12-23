@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectFont as Font } from './CircuitJsonKicadProjectFont.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
 // Settings of a symbol with the names that metadata rows use for them.
@@ -12,6 +13,9 @@ const SYMBOL_FLAGS = [
     { name: 'in_bom', aliases: ['inBom', 'in_bom'] },
     { name: 'on_board', aliases: ['onBoard', 'on_board'] }
 ]
+
+// Pen of fields on a board whose rows state none, in millimeters.
+const BOARD_PEN = 0.15
 
 /**
  * Normalizes KiCad-specific metadata attached to CircuitJSON rows.
@@ -874,7 +878,12 @@ export class CircuitJsonKicadProjectMetadata {
                 ...(property.knockout === true ? ['knockout'] : [])
             ])
         }
-        node.push(CircuitJsonKicadProjectMetadata.#effectsNode(property))
+        node.push(
+            CircuitJsonKicadProjectMetadata.#effectsNode(
+                property,
+                layer ? BOARD_PEN : 0
+            )
+        )
         return node
     }
 
@@ -910,20 +919,20 @@ export class CircuitJsonKicadProjectMetadata {
     /**
      * Builds a KiCad property effects node.
      * @param {object} property Property row.
+     * @param {number} pen Pen of a font that states none, 0 for that of KiCad.
      * @returns {Array}
      */
-    static #effectsNode(property) {
+    static #effectsNode(property, pen) {
         const font = CircuitJsonKicadProjectMetadata.#object(property.font)
         const size = CircuitJsonKicadProjectMetadata.#size(font.size)
         const sides = CircuitJsonKicadProjectMetadata.#tokens(property.justify)
         const effects = [
             'effects',
-            [
-                'font',
-                ['size', size.x, size.y],
-                ['thickness', Utils.number(font.thickness, 0.15)],
-                ...(Array.isArray(font.color) ? [font.color] : [])
-            ],
+            Font.node({
+                ...font,
+                size: [size.x, size.y],
+                thickness: Utils.number(font.thickness, pen)
+            }),
             ...(sides.length ? [['justify', ...sides]] : [])
         ]
         if (

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const DEFAULT_TEXT_SIZE = 1.27
@@ -123,11 +124,14 @@ export class KicadSymbolSettings {
     /**
      * Reads one field.
      * @param {Array} node Property node.
-     * @returns {{ name: string, value: string, isPrivate: boolean, at: { x: number, y: number, rotation: number }, hidden: boolean, fontSize: number, hAlign: string, vAlign: string }}
+     * @returns {{ name: string, value: string, isPrivate: boolean, at: { x: number, y: number, rotation: number }, hidden: boolean, fontSize: number, font: object, hAlign: string, vAlign: string }}
      */
     static #property(node) {
         const effects = SExpressionTree.child(node, 'effects')
         const font = SExpressionTree.child(effects, 'font')
+        const size = SExpressionTree.child(font, 'size')
+        const height = SExpressionTree.numberValue(size, DEFAULT_TEXT_SIZE)
+        const width = SExpressionTree.numberValue(size?.[2], height)
         const justify = (SExpressionTree.child(effects, 'justify') || []).map(
             String
         )
@@ -143,10 +147,8 @@ export class KicadSymbolSettings {
                 rotation: SExpressionTree.numberValue(rotation, 0)
             },
             hidden: KicadHideFlag.isTextHidden(node),
-            fontSize: SExpressionTree.numberValue(
-                SExpressionTree.child(font, 'size'),
-                DEFAULT_TEXT_SIZE
-            ),
+            fontSize: height,
+            font: KicadTextFont.onSheet(font, width, height),
             hAlign:
                 ['left', 'right'].find((side) => justify.includes(side)) ||
                 'center',

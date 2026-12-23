@@ -11,6 +11,7 @@ import { KicadSchematicNetBuilder } from './KicadSchematicNetBuilder.mjs'
 import { KicadSchematicSymbolParser } from './KicadSchematicSymbolParser.mjs'
 import { KicadSchematicSymbolTextBuilder } from './KicadSchematicSymbolTextBuilder.mjs'
 import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SchematicSidecarBuilder } from './SchematicSidecarBuilder.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
@@ -848,6 +849,7 @@ function parseTextFont(node) {
         size: height,
         width,
         height,
+        ...KicadTextFont.onSheet(font, width, height),
         hAlign: firstJustify(justify, ['left', 'center', 'right']) || 'left',
         vAlign: firstJustify(justify, ['top', 'center', 'bottom']) || 'center'
     }

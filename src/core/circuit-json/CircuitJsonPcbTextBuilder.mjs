@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadTextFont } from '../kicad/KicadTextFont.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
@@ -84,7 +85,6 @@ export class CircuitJsonPcbTextBuilder {
             // KiCad does not keep the text readable when its part is turned.
             ...(text.isUnlocked === true ? { is_unlocked: true } : {})
         }
-        const fontFace = Primitives.string(text.fontFace, '')
         const strokeWidth = Primitives.pcbTextStrokeWidth(text)
         const sourceTextKind = Primitives.string(
             text.textKind || text.sourceType || text.propertyName || text.kind,
@@ -97,8 +97,7 @@ export class CircuitJsonPcbTextBuilder {
         )
 
         if (strokeWidth !== undefined) element.stroke_width = strokeWidth
-        // Texts without one take the stroke font of KiCad.
-        if (fontFace) element.source_font_face = fontFace
+        Object.assign(element, KicadTextFont.row(text))
         if (sourceTextKind) element.source_text_kind = sourceTextKind
         if (sourceLayer) element.source_layer = sourceLayer
         if (sourceType) element.source_type = sourceType

@@ -9,6 +9,7 @@ import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 
 const graphicNodeNames = new Set([
     'gr_line',
@@ -29,7 +30,6 @@ const graphicNodeNames = new Set([
 const textBoxNodeNames = new Set(['gr_text_box', 'fp_text_box'])
 
 // Size of KiCad texts, in millimeters, when a file states none.
-const DEFAULT_TEXT_SIZE = 1.524
 
 /**
  * Parses KiCad PCB graphics and routed copper primitives.
@@ -600,11 +600,7 @@ function parseGeneratedItem(node, index, ownerId) {
  */
 function parseTextLikeNode(node, context) {
     const font = child(child(node, 'effects'), 'font')
-    const fontFace = textValue(child(font, 'face'))
-    const size = child(font, 'size') || ['size', DEFAULT_TEXT_SIZE]
     const justify = parseJustify(node)
-    const sizeY = numberValue(size[1], 1)
-    const sizeX = numberValue(size[2], sizeY)
     return {
         id: context.id,
         ownerId: context.ownerId,
@@ -621,18 +617,10 @@ function parseTextLikeNode(node, context) {
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        // KiCad states the height of its letters before their width.
-        sizeX,
-        sizeY,
-        // KiCad derives a width that a text does not state from its size.
-        thickness: numberValue(
-            child(font, 'thickness')?.[1],
-            Math.min(sizeX, sizeY) / (hasFlag(font, 'bold') ? 5 : 8)
-        ),
+        ...KicadTextFont.onBoard(font),
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
         ...(context.isUnlocked ? { isUnlocked: true } : {}),
-        ...(fontFace ? { fontFace } : {}),
         ...(context.sourceType ? { sourceType: context.sourceType } : {}),
         ...(context.textBox ? { textBox: context.textBox } : {})
     }
@@ -875,19 +863,6 @@ function child(node, name) {
  */
 function hasChild(node, name) {
     return Boolean(child(node, name))
-}
-
-/**
- * Returns whether a node states a flag, as a word or as `(flag yes)`.
- * @param {Array | undefined} node Node.
- * @param {string} name Name of the flag.
- * @returns {boolean}
- */
-function hasFlag(node, name) {
-    return (
-        Boolean(node?.slice(1).some((value) => String(value) === name)) ||
-        booleanValue(child(node, name)?.[1], false)
-    )
 }
 
 /**

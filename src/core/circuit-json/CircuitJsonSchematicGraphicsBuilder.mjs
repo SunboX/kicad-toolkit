@@ -6,6 +6,7 @@ import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 import { KicadSchematicFill } from '../kicad/KicadSchematicFill.mjs'
 import { KicadSchematicPolyline } from '../kicad/KicadSchematicPolyline.mjs'
 import { KicadSchematicTextPlacement } from '../kicad/KicadSchematicTextPlacement.mjs'
+import { KicadTextFont } from '../kicad/KicadTextFont.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonSchematicDocumentGraphicsBuilder } from './CircuitJsonSchematicDocumentGraphicsBuilder.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -211,6 +212,7 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 text: textValue,
                 position,
                 font_size: Primitives.number(text.fontSize, 1.27),
+                ...KicadTextFont.sheetRow(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#textPlacement(text),
                 color: CircuitJsonSchematicGraphicsBuilder.#ink(text),
                 ...CircuitJsonSchematicGraphicsBuilder.#ownership(

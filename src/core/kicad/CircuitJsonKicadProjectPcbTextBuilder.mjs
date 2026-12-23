@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectFont as Font } from './CircuitJsonKicadProjectFont.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
 
@@ -105,7 +106,8 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
                 thickness: Utils.number(
                     element.stroke_width ?? element.thickness,
                     0.15
-                )
+                ),
+                ...Font.style(element)
             },
             ...(justify.length ? { justify } : {})
         }
@@ -147,7 +149,7 @@ export class CircuitJsonKicadProjectPcbTextBuilder {
             CircuitJsonKicadProjectPcbTextBuilder.style(element)
         return [
             'effects',
-            ['font', ['size', ...font.size], ['thickness', font.thickness]],
+            Font.node(font),
             ...(justify ? [['justify', ...justify]] : []),
             ...(hidden ? [['hide', 'yes']] : [])
         ]

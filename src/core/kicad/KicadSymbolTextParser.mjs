@@ -4,13 +4,10 @@
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const DEFAULT_SIZE = 1.27
-// KiCad draws bold glyphs with a pen of a fifth of their width, and it limits
-// every pen to a quarter of the glyph.
-const BOLD_PEN_RATIO = 1 / 5
-const WIDEST_PEN_RATIO = 1 / 4
 const BOX_MARGIN_RATIO = 0.8
 
 /**
@@ -94,13 +91,12 @@ export class KicadSymbolTextParser {
         const size = SExpressionTree.child(fontNode, 'size')
         const height = SExpressionTree.numberValue(size?.[1], DEFAULT_SIZE)
         const width = SExpressionTree.numberValue(size?.[2], height)
-        const bold = KicadSymbolTextParser.#hasFlag(fontNode, 'bold')
-        const italic = KicadSymbolTextParser.#hasFlag(fontNode, 'italic')
-        const pen =
-            SExpressionTree.numberValue(
-                SExpressionTree.child(fontNode, 'thickness'),
-                0
-            ) || (bold ? width * BOLD_PEN_RATIO : 0)
+        const {
+            face = '',
+            bold = false,
+            italic = false,
+            thickness
+        } = KicadTextFont.onSheet(fontNode, width, height)
         const justify = (SExpressionTree.child(effects, 'justify') || []).map(
             String
         )
@@ -115,20 +111,11 @@ export class KicadSymbolTextParser {
                 size: height,
                 width,
                 height,
-                face: SExpressionTree.textValue(
-                    SExpressionTree.child(fontNode, 'face')
-                ),
+                face,
                 bold,
                 italic
             },
-            ...(pen > 0
-                ? {
-                      thickness: Math.min(
-                          pen,
-                          Math.min(width, height) * WIDEST_PEN_RATIO
-                      )
-                  }
-                : {}),
+            ...(thickness ? { thickness } : {}),
             ...(italic ? { italic } : {}),
             ...(color ? { color } : {})
         }
@@ -159,20 +146,6 @@ export class KicadSymbolTextParser {
      */
     static #direction(at) {
         return SExpressionTree.numberValue(at?.[3], 0) ? 90 : 0
-    }
-
-    /**
-     * Checks a setting of the font. Older files store it as a bare word, newer
-     * ones as a node with a value.
-     * @param {Array | undefined} node Font node.
-     * @param {string} name Name of the setting.
-     * @returns {boolean}
-     */
-    static #hasFlag(node, name) {
-        const setting = SExpressionTree.child(node, name)
-        return setting
-            ? SExpressionTree.textValue(setting, 'yes') !== 'no'
-            : (node || []).slice(1).includes(name)
     }
 }
 

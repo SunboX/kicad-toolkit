@@ -3,6 +3,7 @@
 
 import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
+import { KicadTextFont } from './KicadTextFont.mjs'
 
 const defaultInkColor = '#1f2430'
 const defaultAccentColor = '#0f6b7a'
@@ -466,13 +467,16 @@ function parseTextFont(node) {
     const font = child(effects, 'font')
     const size = child(font, 'size') || ['size', 1.27, 1.27]
     const justify = child(effects, 'justify') || []
+    const width = numberValue(size[1], 1.27)
+    const height = numberValue(size[2], width)
     return {
-        size: numberValue(size[2], numberValue(size[1], 1.27)),
-        width: numberValue(size[1], 1.27),
-        height: numberValue(size[2], numberValue(size[1], 1.27)),
-        face: textValue(child(font, 'face')),
-        bold: hasScalar(font, 'bold'),
-        italic: hasScalar(font, 'italic'),
+        size: height,
+        width,
+        height,
+        face: '',
+        bold: false,
+        italic: false,
+        ...KicadTextFont.onSheet(font, width, height),
         hAlign: firstJustify(justify, ['left', 'right']) || 'center',
         vAlign: firstJustify(justify, ['top', 'bottom']) || 'center'
     }
@@ -597,16 +601,6 @@ function firstJustify(node, values) {
         .slice(1)
         .map(String)
         .find((value) => values.includes(value))
-}
-
-/**
- * Checks whether a node contains a scalar token.
- * @param {Array | undefined} node Node.
- * @param {string} name Token name.
- * @returns {boolean}
- */
-function hasScalar(node, name) {
-    return (node || []).slice(1).some((value) => String(value) === name)
 }
 
 /**

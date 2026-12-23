@@ -207,6 +207,15 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 - `source_font_face` names the font of a KiCad text, such as `Arial`. A text without it
   takes the stroke font of KiCad. The two stand at different heights: the feet of outline
   letters lie on the base line, those of the stroke font 1/21 of the size below it.
+- `is_bold`, `is_italic`, and `line_spacing` state the rest of the font of a KiCad text or
+  field. They stand only on rows whose font differs from the usual one, and the exporter
+  writes them back together with `source_font_face`. Rows of type `schematic_text` have the
+  first two and `source_font_face` as well.
+- `is_stroke_width_derived` marks a text whose file states no pen. Its `stroke_width` is the
+  pen that KiCad derives: an eighth of the width of the letters, a fifth for bold ones, and at
+  most a quarter of their smaller side. The exporter leaves such a pen to KiCad, which places
+  the text a little further to the side when the file states it. A `schematic_text` has a
+  `stroke_width` only if its pen differs from the usual one of KiCad.
 
 ### Pads of a board
 
