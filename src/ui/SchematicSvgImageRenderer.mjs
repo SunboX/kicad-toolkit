@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { SvgTextFormat } from './SvgTextFormat.mjs'
+
 const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10]
 const defaultPlaceholderSize = 10
 
@@ -237,9 +239,7 @@ function positiveNumber(value) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(3)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 3)
 }
 
 /**

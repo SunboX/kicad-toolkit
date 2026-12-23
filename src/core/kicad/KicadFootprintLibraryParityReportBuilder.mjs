@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
 
 const knownPadShapes = new Set([
     'circle',
@@ -250,7 +251,7 @@ function layers(footprint) {
         }
     }
     return [...layerMap.values()].sort((left, right) =>
-        localeCompare(left.layerKey, right.layerKey)
+        KicadNaturalOrder.compare(left.layerKey, right.layerKey)
     )
 }
 
@@ -488,16 +489,4 @@ function keysBy(rows, field) {
         groups[key].push(row.key)
     }
     return Object.fromEntries(Object.entries(groups).sort())
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }

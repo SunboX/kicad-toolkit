@@ -7,6 +7,7 @@ import { KicadAuxiliaryParserRouter } from './KicadAuxiliaryParserRouter.mjs'
 import { KicadBoardOutlineBuilder } from './KicadBoardOutlineBuilder.mjs'
 import { KicadFootprintLibraryParser } from './KicadFootprintLibraryParser.mjs'
 import { KicadPcbLayerMetadata } from './KicadPcbLayerMetadata.mjs'
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
 import { KicadPcbDocumentSidecarBuilder } from './KicadPcbDocumentSidecarBuilder.mjs'
 import { KicadPcbPickPlacePositionResolver } from './KicadPcbPickPlacePositionResolver.mjs'
 import { KicadPcbParser } from './KicadPcbParser.mjs'
@@ -259,7 +260,9 @@ export class KicadParser {
             kicadBoard: board
         }
         KicadPcbDocumentSidecarBuilder.attach(pcb, {
-            fileName: fileName || board.fileName || ''
+            fileName: fileName || board.fileName || '',
+            includeReports:
+                CircuitJsonModelProjectionContext.forBoard(board).includeReports
         })
 
         return NormalizedModelSchema.attach({
@@ -931,14 +934,10 @@ function groupBoardBomRows(footprints) {
     return [...groups.values()]
         .map((row) => ({
             ...row,
-            designators: row.designators.sort((left, right) =>
-                left.localeCompare(right, undefined, { numeric: true })
-            )
+            designators: row.designators.sort(KicadNaturalOrder.compare)
         }))
         .sort((left, right) =>
-            left.designators[0].localeCompare(right.designators[0], undefined, {
-                numeric: true
-            })
+            KicadNaturalOrder.compare(left.designators[0], right.designators[0])
         )
 }
 

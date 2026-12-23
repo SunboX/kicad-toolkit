@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadPcbLayerMetadata } from '../core/kicad/KicadPcbLayerMetadata.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 const pcbSemanticSchema = 'kicad-toolkit.pcb.svg.semantics.a1'
 
@@ -631,10 +632,7 @@ function roundMetric(value) {
  * @returns {string}
  */
 function escapeHtml(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
+    return SvgTextFormat.text(value)
 }
 
 /**
@@ -643,5 +641,5 @@ function escapeHtml(value) {
  * @returns {string}
  */
 function escapeAttribute(value) {
-    return escapeHtml(value).replaceAll('"', '&quot;')
+    return SvgTextFormat.attribute(value)
 }

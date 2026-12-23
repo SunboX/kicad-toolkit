@@ -11,6 +11,7 @@ import { SchematicSvgPinRenderer } from './SchematicSvgPinRenderer.mjs'
 import { SchematicSvgSemanticMetadata } from './SchematicSvgSemanticMetadata.mjs'
 import { SchematicSvgShapeRenderer } from './SchematicSvgShapeRenderer.mjs'
 import { SchematicSvgSheetEntryRenderer } from './SchematicSvgSheetEntryRenderer.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 import {
     applySchematicTextOffset,
     applySymbolFieldPlacement,
@@ -54,86 +55,11 @@ export class SchematicSvgRenderer {
      * @returns {string}
      */
     static render(documentModel, options = {}) {
-        const schematic = SchematicProjectParameterResolver.resolveSchematic(
-            documentModel?.schematic,
-            options.projectParameters
+        return renderSchematicDrawing(
+            documentModel,
+            options.projectParameters,
+            true
         )
-        if (!schematic) return SchematicSvgRenderer.renderEmpty()
-
-        const sheet = schematic.sheet || { width: 100, height: 80 }
-        const sourceWidth = Number(sheet.width || 100)
-        const sourceHeight = Number(sheet.height || 80)
-        const width = sourceWidth * displayScale
-        const height = sourceHeight * displayScale
-        const title =
-            documentModel.summary?.title ||
-            documentModel.fileName ||
-            'Schematic'
-        const lineCount = (schematic.lines || []).length
-        const componentCount = (schematic.components || []).length
-        const shapeTheme = {
-            resolveBackgroundFillColor: resolveSchematicBackgroundFillColor,
-            resolveForegroundFillColor: resolveSchematicForegroundFillColor,
-            resolveFillColor: resolveSchematicFillColor,
-            resolveInkColor: resolveSchematicInkColor
-        }
-        const shapes = schematicShapePrimitives(schematic)
-        const ruleAreas = shapePrimitivesOfType(schematic.regions, 'ruleArea')
-        const connectionLines = (schematic.lines || []).filter(
-            (line) => !isShapeLine(line)
-        )
-        const semanticContext =
-            SchematicSvgSemanticMetadata.buildContext(schematic)
-        const rootAttributes =
-            SchematicSvgSemanticMetadata.rootAttributes(semanticContext)
-        return [
-            '<section class="svg-panel">',
-            `<header class="svg-panel__header"><h3>${escapeHtml(title)}</h3><p>${lineCount} line segments, ${componentCount} components</p></header>`,
-            `<svg xmlns="http://www.w3.org/2000/svg" class="schematic-svg" viewBox="0 0 ${formatNumber(width)} ${formatNumber(height)}" role="img" aria-label="${escapeAttribute(documentModel.summary?.title || documentModel.fileName || 'Schematic')}" ${rootAttributes}>`,
-            SchematicSvgSemanticMetadata.metadataElement(semanticContext),
-            SchematicRenderOpsSidecarBuilder.metadataElement(schematic),
-            `<rect class="sheet-backdrop" x="0" y="0" width="${formatNumber(width)}" height="${formatNumber(height)}" rx="0"/>`,
-            SchematicSvgShapeRenderer.renderGrid(sheet, width, height, {
-                displayScale,
-                frameColor
-            }),
-            renderSheetChrome(sheet, width, height, documentModel?.fileName),
-            `<g class="schematic-scene" transform="scale(${formatNumber(displayScale)})">`,
-            renderSheetSymbols(schematic.sheetSymbols || []),
-            SchematicSvgSheetEntryRenderer.renderEntries(
-                schematic.sheetEntries || [],
-                {
-                    color: sheetGraphicColor,
-                    renderStrokeText
-                }
-            ),
-            // KiCad fills rule areas first and draws their outlines above the
-            // symbols that they surround.
-            ...[ruleAreas, shapes].map((primitives) =>
-                SchematicSvgShapeRenderer.renderShapeBackgrounds(
-                    primitives,
-                    shapeTheme
-                )
-            ),
-            SchematicSvgImageRenderer.renderImages(schematic.images || []),
-            ...[shapes, ruleAreas].map((primitives) =>
-                SchematicSvgShapeRenderer.renderShapeForegrounds(
-                    primitives,
-                    shapeTheme
-                )
-            ),
-            SchematicSvgFrameRenderer.renderFrames(schematic, {
-                renderStrokeText,
-                resolveFillColor: resolveSchematicFillColor,
-                resolveInkColor: resolveSchematicInkColor
-            }),
-            renderLines(connectionLines, semanticContext),
-            renderPins(schematic.pins || [], semanticContext),
-            renderJunctions(schematic.junctions || []),
-            renderCrosses(schematic.crosses || []),
-            renderTexts(schematic.texts || [], semanticContext),
-            '</g></svg></section>'
-        ].join('')
     }
 
     /**
@@ -148,6 +74,101 @@ export class SchematicSvgRenderer {
             '</svg>'
         ].join('')
     }
+}
+
+/**
+ * Writes the drawing of a sheet with or without its metadata.
+ * @param {object | null} documentModel Document model.
+ * @param {Record<string, unknown> | undefined} projectParameters Values for the text variables of the sheet.
+ * @param {boolean} hasMetadata Whether to write the `<metadata>` elements.
+ * @returns {string}
+ */
+export function renderSchematicDrawing(
+    documentModel,
+    projectParameters,
+    hasMetadata
+) {
+    const schematic = SchematicProjectParameterResolver.resolveSchematic(
+        documentModel?.schematic,
+        projectParameters
+    )
+    if (!schematic) return SchematicSvgRenderer.renderEmpty()
+
+    const sheet = schematic.sheet || { width: 100, height: 80 }
+    const sourceWidth = Number(sheet.width || 100)
+    const sourceHeight = Number(sheet.height || 80)
+    const width = sourceWidth * displayScale
+    const height = sourceHeight * displayScale
+    const title =
+        documentModel.summary?.title || documentModel.fileName || 'Schematic'
+    const lineCount = (schematic.lines || []).length
+    const componentCount = (schematic.components || []).length
+    const shapeTheme = {
+        resolveBackgroundFillColor: resolveSchematicBackgroundFillColor,
+        resolveForegroundFillColor: resolveSchematicForegroundFillColor,
+        resolveFillColor: resolveSchematicFillColor,
+        resolveInkColor: resolveSchematicInkColor
+    }
+    const shapes = schematicShapePrimitives(schematic)
+    const ruleAreas = shapePrimitivesOfType(schematic.regions, 'ruleArea')
+    const connectionLines = (schematic.lines || []).filter(
+        (line) => !isShapeLine(line)
+    )
+    const semanticContext = SchematicSvgSemanticMetadata.buildContext(schematic)
+    const rootAttributes =
+        SchematicSvgSemanticMetadata.rootAttributes(semanticContext)
+    return [
+        '<section class="svg-panel">',
+        `<header class="svg-panel__header"><h3>${escapeHtml(title)}</h3><p>${lineCount} line segments, ${componentCount} components</p></header>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" class="schematic-svg" viewBox="0 0 ${formatNumber(width)} ${formatNumber(height)}" role="img" aria-label="${escapeAttribute(documentModel.summary?.title || documentModel.fileName || 'Schematic')}" ${rootAttributes}>`,
+        ...(hasMetadata
+            ? [
+                  SchematicSvgSemanticMetadata.metadataElement(semanticContext),
+                  SchematicRenderOpsSidecarBuilder.metadataElement(schematic)
+              ]
+            : []),
+        `<rect class="sheet-backdrop" x="0" y="0" width="${formatNumber(width)}" height="${formatNumber(height)}" rx="0"/>`,
+        SchematicSvgShapeRenderer.renderGrid(sheet, width, height, {
+            displayScale,
+            frameColor
+        }),
+        renderSheetChrome(sheet, width, height, documentModel?.fileName),
+        `<g class="schematic-scene" transform="scale(${formatNumber(displayScale)})">`,
+        renderSheetSymbols(schematic.sheetSymbols || []),
+        SchematicSvgSheetEntryRenderer.renderEntries(
+            schematic.sheetEntries || [],
+            {
+                color: sheetGraphicColor,
+                renderStrokeText
+            }
+        ),
+        // KiCad fills rule areas first and draws their outlines above the
+        // symbols that they surround.
+        ...[ruleAreas, shapes].map((primitives) =>
+            SchematicSvgShapeRenderer.renderShapeBackgrounds(
+                primitives,
+                shapeTheme
+            )
+        ),
+        SchematicSvgImageRenderer.renderImages(schematic.images || []),
+        ...[shapes, ruleAreas].map((primitives) =>
+            SchematicSvgShapeRenderer.renderShapeForegrounds(
+                primitives,
+                shapeTheme
+            )
+        ),
+        SchematicSvgFrameRenderer.renderFrames(schematic, {
+            renderStrokeText,
+            resolveFillColor: resolveSchematicFillColor,
+            resolveInkColor: resolveSchematicInkColor
+        }),
+        renderLines(connectionLines, semanticContext),
+        renderPins(schematic.pins || [], semanticContext),
+        renderJunctions(schematic.junctions || []),
+        renderCrosses(schematic.crosses || []),
+        renderTexts(schematic.texts || [], semanticContext),
+        '</g></svg></section>'
+    ].join('')
 }
 
 /**
@@ -903,9 +924,7 @@ function basename(value) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(3)
-        .replace(/\.?0+$/, '')
+    return SvgTextFormat.number(value, 3)
 }
 
 /**

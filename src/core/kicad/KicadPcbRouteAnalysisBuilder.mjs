@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 const schemaId = 'kicad-toolkit.pcb.route-analysis.a1'
 
 /**
@@ -206,7 +208,7 @@ function orderedNetNamesForPcb(pcb, routePrimitives, viaRows) {
     const extraNames = [...routePrimitives, ...viaRows]
         .map((primitive) => primitive.netName)
         .filter((name) => name && !seen.has(name))
-        .sort(localeCompare)
+        .sort(KicadNaturalOrder.compare)
 
     return [...names, ...extraNames]
 }
@@ -290,7 +292,7 @@ function classRowsForPcb(pcb, byNet) {
                 .filter((name, index, all) => {
                     return name && all.indexOf(name) === index
                 })
-                .sort(localeCompare)
+                .sort(KicadNaturalOrder.compare)
 
             return stripUndefined({
                 name: classRecord?.name,
@@ -360,7 +362,7 @@ function differentialPairRowsForPcb(pcb, byNet) {
                 (pair.positiveLengthMil > 0 || pair.negativeLengthMil > 0)
             )
         })
-        .sort((left, right) => localeCompare(left.name, right.name))
+        .sort((left, right) => KicadNaturalOrder.compare(left.name, right.name))
 }
 
 /**
@@ -401,7 +403,9 @@ function layerParticipationRows(primitives, vias) {
             primitiveKeys: sortedStrings(row.primitiveKeys),
             totalLengthMil: round(row.totalLengthMil)
         }))
-        .sort((left, right) => localeCompare(left.layerKey, right.layerKey))
+        .sort((left, right) =>
+            KicadNaturalOrder.compare(left.layerKey, right.layerKey)
+        )
 }
 
 /**
@@ -582,7 +586,9 @@ function netNameForRow(net) {
  * @returns {string[]}
  */
 function sortedStrings(values) {
-    return [...new Set((values || []).filter(Boolean))].sort(localeCompare)
+    return [...new Set((values || []).filter(Boolean))].sort(
+        KicadNaturalOrder.compare
+    )
 }
 
 /**
@@ -608,18 +614,6 @@ function slug(value) {
 function optionalInteger(value) {
     const number = Number(value)
     return Number.isInteger(number) ? number : null
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

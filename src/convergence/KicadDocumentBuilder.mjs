@@ -6,6 +6,7 @@ import { DocumentResult, ToolkitAsset } from 'circuitjson-toolkit/parser'
 
 import { KicadParser } from '../core/kicad/KicadParser.mjs'
 import { CircuitJsonGeneratedAssetContext } from '../core/circuit-json/CircuitJsonGeneratedAssetContext.mjs'
+import { KicadViewModel } from './KicadViewModel.mjs'
 import { ParserInput } from './ParserInput.mjs'
 
 /** Converts native KiCad parses into canonical CircuitJSON envelopes. */
@@ -25,7 +26,10 @@ export class KicadDocumentBuilder {
             {
                 modelAssetNames:
                     KicadDocumentBuilder.#modelAssetNames(normalized),
-                projectRoot: normalized.projectRoot
+                projectRoot: normalized.projectRoot,
+                includeReports: KicadDocumentBuilder.#includesNativeModel(
+                    normalized.options
+                )
             }
         )
     }
@@ -79,10 +83,12 @@ export class KicadDocumentBuilder {
             model,
             normalized.options
         )
-        const runtime =
-            normalized.options.retainSource === 'reference'
+        const runtime = {
+            isTransferred: normalized.options.transferResult === true,
+            ...(normalized.options.retainSource === 'reference'
                 ? { sourceReference: normalized.sourceReference }
-                : {}
+                : {})
+        }
         return DocumentResult.createValidatedOwned(
             {
                 model: canonicalModel,
@@ -124,11 +130,15 @@ export class KicadDocumentBuilder {
         ) {
             return null
         }
-        const includeNative =
-            options.extensions === 'full' ||
-            options.preserveRaw ||
-            (Array.isArray(options.extensions) &&
-                options.extensions.includes('kicad.native-model'))
+        const includeNative = KicadDocumentBuilder.#includesNativeModel(options)
+        const view =
+            !includeNative &&
+            Array.isArray(options.extensions) &&
+            options.extensions.includes(KicadViewModel.EXTENSION_ID)
+                ? KicadViewModel.reduce(
+                      KicadDocumentBuilder.#nativeModel(model)
+                  )
+                : null
         const completeness =
             options.extensions === 'full'
                 ? 'full'
@@ -141,19 +151,35 @@ export class KicadDocumentBuilder {
                 completeness,
                 included: [
                     'kicad.summary',
-                    ...(includeNative ? ['kicad.native-model'] : [])
+                    ...(includeNative ? ['kicad.native-model'] : []),
+                    ...(view ? [KicadViewModel.EXTENSION_ID] : [])
                 ],
-                omitted: []
+                omitted: view?.omitted || []
             },
             kind: String(model?.kind || ''),
             summary: model?.summary || {}
         }
+        if (view) return { ...metadata, native: view.native }
         return includeNative
             ? {
                   ...metadata,
                   native: KicadDocumentBuilder.#nativeModel(model)
               }
             : metadata
+    }
+
+    /**
+     * Checks whether the result keeps the complete native model.
+     * @param {Record<string, any> | undefined} options Common options.
+     * @returns {boolean}
+     */
+    static #includesNativeModel(options) {
+        return Boolean(
+            options?.extensions === 'full' ||
+            options?.preserveRaw ||
+            (Array.isArray(options?.extensions) &&
+                options.extensions.includes('kicad.native-model'))
+        )
     }
 
     /**

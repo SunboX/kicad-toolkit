@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 /**
  * Converts points to an SVG path.
@@ -93,7 +94,5 @@ export function curvePath(drawing) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(4)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 4)
 }

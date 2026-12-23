@@ -40,7 +40,14 @@ export class SExpressionTree {
      * @returns {Array | undefined}
      */
     static child(node, name) {
-        return SExpressionTree.children(node, name)[0]
+        if (typeof name !== 'string' || !name || !Array.isArray(node)) {
+            return SExpressionTree.children(node, name)[0]
+        }
+
+        return node.find(
+            (entry) =>
+                Array.isArray(entry) && SExpressionTree.nodeName(entry) === name
+        )
     }
 
     /**

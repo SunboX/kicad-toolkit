@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 /**
  * Builds deterministic host capability and fallback diagnostics.
  */
@@ -45,7 +47,7 @@ export class KicadHostCapabilityDiagnosticsBuilder {
  */
 function capabilityRows(capabilities) {
     return Object.keys(capabilities || {})
-        .sort(localeCompare)
+        .sort(KicadNaturalOrder.compare)
         .map((key) => {
             const supported = capabilities[key] === true
             return stripUndefined({
@@ -99,18 +101,6 @@ function fallbackDiagnostics(fallbacks) {
  */
 function capabilityCode(key) {
     return 'host.capability.' + key + '.unsupported'
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

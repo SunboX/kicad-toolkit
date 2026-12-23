@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { SchematicSvgShapeRenderer } from './SchematicSvgShapeRenderer.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 /**
  * Renders schematic frame-like annotation objects such as text boxes and tables.
@@ -247,7 +248,5 @@ function rotationTransform(frame) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(3)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 3)
 }

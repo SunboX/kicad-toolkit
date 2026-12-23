@@ -77,6 +77,8 @@ The tests cover:
   deeper layers than CircuitJSON names
 - Pads of made-up boards: turned free outlines, pads without a number, openings
   of the paste mask, holes beside their copper, and round corners
+- Numbers, texts, and attributes of the SVG markup, and the plain drawings of a
+  made-up board and a made-up sheet against the complete ones
 - Slanted texts of a made-up board on both sides, mirrored and not, of parts and
   of the board: the turn of the drawing and of the click area, copper texts in
   3D, dimensions, and text boxes, against the angles KiCad draws

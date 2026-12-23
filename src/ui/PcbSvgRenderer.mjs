@@ -17,6 +17,7 @@ import {
 } from './PcbSvgMetadata.mjs'
 import { PcbSvgSemanticMetadata } from './PcbSvgSemanticMetadata.mjs'
 import { PcbSvgVisibility } from './PcbSvgVisibility.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 import {
     arcPath,
     curvePath,
@@ -41,105 +42,19 @@ export class PcbSvgRenderer {
      * @returns {string}
      */
     static render(board, options = {}) {
-        const renderBoardModel = PcbSvgRenderer.resolveBoardModel(board)
-        if (!renderBoardModel) return PcbSvgRenderer.renderEmpty()
-
-        const side =
-            options.side ||
-            PcbSvgRenderer.resolveRenderSide(board, renderBoardModel)
-        const includeOppositeCopper = options.includeOppositeCopper === true
-        const layerStyles = defaultLayerStyles()
-        const viewBounds = Geometry.expandBounds(renderBoardModel.bounds, 4)
-        const visiblePads = renderBoardModel.pads.filter((pad) => {
-            return (
-                PcbSvgVisibility.isVisibleOnSide(pad, side) ||
-                (includeOppositeCopper &&
-                    PcbSvgVisibility.isOppositeSideCopperPad(pad, side))
-            )
-        })
-        const visibleDrawings = renderBoardModel.drawings.filter((drawing) => {
-            return (
-                (PcbSvgVisibility.isVisibleOnSide(drawing, side) &&
-                    PcbSvgVisibility.isRenderableBoardLayer(drawing)) ||
-                (includeOppositeCopper &&
-                    PcbSvgVisibility.isOppositeSideCopper(drawing, side))
-            )
-        })
-        const visibleCopperDrawings = visibleDrawings.filter((drawing) =>
-            isCopperDrawing(drawing)
-        )
-        const visibleSilkscreenDrawings = visibleDrawings.filter(
-            (drawing) => !isCopperDrawing(drawing)
-        )
-        const visibleTexts = renderBoardModel.texts.filter((text) => {
-            return (
-                PcbSvgVisibility.isVisibleOnSide(text, side) &&
-                PcbSvgVisibility.isVisibleText(text) &&
-                !PcbSvgVisibility.isExcludedReferenceText(text) &&
-                PcbSvgVisibility.isRenderableBoardLayer(text)
-            )
-        })
-        const visibleViaDrills = visibleDrawings.filter((drawing) => {
-            return drawing.type === 'via' && drawing.drill
-        })
-        const semanticContext = PcbSvgSemanticMetadata.buildContext(
-            renderBoardModel,
+        // The options of this method are part of the recorded API, so it names
+        // them itself.
+        return renderPcbDrawing(
+            board,
             {
-                viewKind: options.viewKind || 'top-composite',
-                layerView: options.layerView || null,
-                includedLayerKeys: options.includedLayerKeys
-            }
+                side: options?.side,
+                includeOppositeCopper: options?.includeOppositeCopper,
+                viewKind: options?.viewKind,
+                layerView: options?.layerView,
+                includedLayerKeys: options?.includedLayerKeys
+            },
+            true
         )
-        const rootAttributes =
-            PcbSvgSemanticMetadata.rootAttributes(semanticContext)
-
-        return [
-            `<svg xmlns="http://www.w3.org/2000/svg" class="pcb-svg" viewBox="${formatNumber(viewBounds.minX)} ${formatNumber(viewBounds.minY)} ${formatNumber(viewBounds.width)} ${formatNumber(viewBounds.height)}" role="img" aria-label="${escapeAttribute(renderBoardModel.title || renderBoardModel.fileName || 'PCB')}"${optionalAttribute(rootAttributes)}>`,
-            PcbSvgSemanticMetadata.metadataElement(semanticContext),
-            `<g class="pcb-scene"${sceneTransformAttribute(renderBoardModel.bounds, side)}>`,
-            renderBoard(
-                renderBoardModel,
-                viewBounds,
-                layerStyles,
-                semanticContext
-            ),
-            visibleCopperDrawings
-                .sort(compareDrawingOrder)
-                .map((drawing) =>
-                    renderDrawing(drawing, layerStyles, semanticContext)
-                )
-                .join(''),
-            // Above the copper, which would cover them, and below everything
-            // that must stay readable.
-            PcbSvgKeepoutRenderer.render(renderBoardModel, {
-                side,
-                includeOpposite: includeOppositeCopper,
-                layerKeys: semanticContext.includedLayerKeys,
-                style: layerStyles.keepouts
-            }),
-            visibleSilkscreenDrawings
-                .sort(compareDrawingOrder)
-                .map((drawing) =>
-                    renderDrawing(drawing, layerStyles, semanticContext)
-                )
-                .join(''),
-            visibleTexts
-                .map((text) => renderText(text, layerStyles, semanticContext))
-                .join(''),
-            visiblePads
-                .map((pad) => renderPad(pad, layerStyles, semanticContext))
-                .join(''),
-            visibleViaDrills
-                .map((drawing) =>
-                    renderViaDrill(drawing, layerStyles, semanticContext)
-                )
-                .join(''),
-            visiblePads
-                .map((pad) => renderPadDrill(pad, layerStyles, semanticContext))
-                .join(''),
-            '</g>',
-            '</svg>'
-        ].join('')
     }
 
     /**
@@ -206,6 +121,112 @@ export class PcbSvgRenderer {
             '</svg>'
         ].join('')
     }
+}
+
+/**
+ * Writes the drawing of a board with or without its metadata.
+ * @param {object | null} board Board or document model.
+ * @param {object} options Options of `PcbSvgRenderer.render()`.
+ * @param {boolean} hasMetadata Whether to write the `<metadata>` element.
+ * @returns {string}
+ */
+export function renderPcbDrawing(board, options, hasMetadata) {
+    const renderBoardModel = PcbSvgRenderer.resolveBoardModel(board)
+    if (!renderBoardModel) return PcbSvgRenderer.renderEmpty()
+
+    const side =
+        options.side ||
+        PcbSvgRenderer.resolveRenderSide(board, renderBoardModel)
+    const includeOppositeCopper = options.includeOppositeCopper === true
+    const layerStyles = defaultLayerStyles()
+    const viewBounds = Geometry.expandBounds(renderBoardModel.bounds, 4)
+    const visiblePads = renderBoardModel.pads.filter((pad) => {
+        return (
+            PcbSvgVisibility.isVisibleOnSide(pad, side) ||
+            (includeOppositeCopper &&
+                PcbSvgVisibility.isOppositeSideCopperPad(pad, side))
+        )
+    })
+    const visibleDrawings = renderBoardModel.drawings.filter((drawing) => {
+        return (
+            (PcbSvgVisibility.isVisibleOnSide(drawing, side) &&
+                PcbSvgVisibility.isRenderableBoardLayer(drawing)) ||
+            (includeOppositeCopper &&
+                PcbSvgVisibility.isOppositeSideCopper(drawing, side))
+        )
+    })
+    const visibleCopperDrawings = visibleDrawings.filter((drawing) =>
+        isCopperDrawing(drawing)
+    )
+    const visibleSilkscreenDrawings = visibleDrawings.filter(
+        (drawing) => !isCopperDrawing(drawing)
+    )
+    const visibleTexts = renderBoardModel.texts.filter((text) => {
+        return (
+            PcbSvgVisibility.isVisibleOnSide(text, side) &&
+            PcbSvgVisibility.isVisibleText(text) &&
+            !PcbSvgVisibility.isExcludedReferenceText(text) &&
+            PcbSvgVisibility.isRenderableBoardLayer(text)
+        )
+    })
+    const visibleViaDrills = visibleDrawings.filter((drawing) => {
+        return drawing.type === 'via' && drawing.drill
+    })
+    const semanticContext = PcbSvgSemanticMetadata.buildContext(
+        renderBoardModel,
+        {
+            viewKind: options.viewKind || 'top-composite',
+            layerView: options.layerView || null,
+            includedLayerKeys: options.includedLayerKeys
+        }
+    )
+    const rootAttributes =
+        PcbSvgSemanticMetadata.rootAttributes(semanticContext)
+
+    return [
+        `<svg xmlns="http://www.w3.org/2000/svg" class="pcb-svg" viewBox="${formatNumber(viewBounds.minX)} ${formatNumber(viewBounds.minY)} ${formatNumber(viewBounds.width)} ${formatNumber(viewBounds.height)}" role="img" aria-label="${escapeAttribute(renderBoardModel.title || renderBoardModel.fileName || 'PCB')}"${optionalAttribute(rootAttributes)}>`,
+        hasMetadata
+            ? PcbSvgSemanticMetadata.metadataElement(semanticContext)
+            : '',
+        `<g class="pcb-scene"${sceneTransformAttribute(renderBoardModel.bounds, side)}>`,
+        renderBoard(renderBoardModel, viewBounds, layerStyles, semanticContext),
+        visibleCopperDrawings
+            .sort(compareDrawingOrder)
+            .map((drawing) =>
+                renderDrawing(drawing, layerStyles, semanticContext)
+            )
+            .join(''),
+        // Above the copper, which would cover them, and below everything
+        // that must stay readable.
+        PcbSvgKeepoutRenderer.render(renderBoardModel, {
+            side,
+            includeOpposite: includeOppositeCopper,
+            layerKeys: semanticContext.includedLayerKeys,
+            style: layerStyles.keepouts
+        }),
+        visibleSilkscreenDrawings
+            .sort(compareDrawingOrder)
+            .map((drawing) =>
+                renderDrawing(drawing, layerStyles, semanticContext)
+            )
+            .join(''),
+        visibleTexts
+            .map((text) => renderText(text, layerStyles, semanticContext))
+            .join(''),
+        visiblePads
+            .map((pad) => renderPad(pad, layerStyles, semanticContext))
+            .join(''),
+        visibleViaDrills
+            .map((drawing) =>
+                renderViaDrill(drawing, layerStyles, semanticContext)
+            )
+            .join(''),
+        visiblePads
+            .map((pad) => renderPadDrill(pad, layerStyles, semanticContext))
+            .join(''),
+        '</g>',
+        '</svg>'
+    ].join('')
 }
 
 /**
@@ -917,9 +938,7 @@ function textTransform(text) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(4)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 4)
 }
 
 /**
@@ -928,10 +947,7 @@ function formatNumber(value) {
  * @returns {string}
  */
 function escapeText(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
+    return SvgTextFormat.text(value)
 }
 
 /**
@@ -940,5 +956,5 @@ function escapeText(value) {
  * @returns {string}
  */
 function escapeAttribute(value) {
-    return escapeText(value).replaceAll('"', '&quot;')
+    return SvgTextFormat.attribute(value)
 }

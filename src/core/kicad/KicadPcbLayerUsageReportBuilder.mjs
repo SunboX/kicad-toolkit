@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
 
 const schemaId = 'kicad-toolkit.pcb.layer-usage.a1'
 
@@ -247,7 +248,7 @@ function orderedLayerKeys(declaredRows, useGroups) {
     const declaredKeys = declaredRows.map((row) => row.layerKey)
     const undeclaredKeys = Object.keys(useGroups)
         .filter((key) => !declaredKeys.includes(key))
-        .sort(localeCompare)
+        .sort(KicadNaturalOrder.compare)
     return [...declaredKeys, ...undeclaredKeys]
 }
 
@@ -396,7 +397,7 @@ function uniqueStrings(values) {
  * @returns {string[]}
  */
 function sortedStrings(values) {
-    return uniqueStrings(values).sort(localeCompare)
+    return uniqueStrings(values).sort(KicadNaturalOrder.compare)
 }
 
 /**
@@ -407,18 +408,6 @@ function sortedStrings(values) {
 function optionalInteger(value) {
     const number = Number(value)
     return Number.isInteger(number) ? number : null
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

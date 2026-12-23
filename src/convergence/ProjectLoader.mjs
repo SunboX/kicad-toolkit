@@ -14,6 +14,7 @@ import {
 } from 'circuitjson-toolkit/project'
 
 import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
+import { KicadViewModel } from './KicadViewModel.mjs'
 import { KicadAsyncInputOwnership } from './KicadAsyncInputOwnership.mjs'
 import { KicadProjectArchive } from './KicadProjectArchive.mjs'
 import { KicadSharedSuffix } from './KicadSharedSuffix.mjs'
@@ -33,11 +34,13 @@ const PARSER_OPTION_KEYS = [
     'retainSource',
     'worker',
     'transferInput',
+    'transferResult',
     'signal',
     'onProgress'
 ]
 const EXTENSION_IDS = new Set([
     'kicad.native-model',
+    KicadViewModel.EXTENSION_ID,
     'kicad.project-context',
     'kicad.entry-order',
     'kicad.archive'

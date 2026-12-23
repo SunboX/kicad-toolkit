@@ -4,6 +4,7 @@
 import { KicadPcbReviewDrillMetadataBuilder } from './KicadPcbReviewDrillMetadataBuilder.mjs'
 import { KicadPcbReviewPolygonRealizationBuilder } from './KicadPcbReviewPolygonRealizationBuilder.mjs'
 import { KicadPcbReviewRouteHighlightProfileBuilder } from './KicadPcbReviewRouteHighlightProfileBuilder.mjs'
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
 
 /**
  * Builds PCB review metadata for KiCad route and assembly workflows.
@@ -206,7 +207,7 @@ function primitiveKeysByNet(routeAnalysis) {
     }
     return Object.fromEntries(
         Object.entries(entries).sort(([left], [right]) =>
-            localeCompare(left, right)
+            KicadNaturalOrder.compare(left, right)
         )
     )
 }
@@ -306,7 +307,9 @@ function modelKeys(value) {
  * @returns {string[]}
  */
 function sortedStrings(values) {
-    return [...new Set((values || []).filter(Boolean))].sort(localeCompare)
+    return [...new Set((values || []).filter(Boolean))].sort(
+        KicadNaturalOrder.compare
+    )
 }
 
 /**
@@ -322,18 +325,6 @@ function slug(value) {
             .replace(/[^a-z0-9]+/gu, '-')
             .replace(/^-+|-+$/gu, '') || 'item'
     )
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

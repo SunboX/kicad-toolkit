@@ -106,7 +106,8 @@ explicit extension subpaths. See the [migration guide](docs/migration.md).
 - Shared CircuitJSON rendering, interaction, query, manufacturing, simulation,
   and right-handed Z-up 3D scene services
 - Opt-in `kicad.native-model` retention with a guarded resolver for native
-  schematic, PCB, layer, and interaction fidelity without reparsing
+  schematic, PCB, layer, and interaction fidelity without reparsing, and the
+  smaller `kicad.view-model` for viewers that need no reports
 - Canonical `cad_component` rows for every visible footprint model, with exact
   project asset paths and independent board-placement and model-local
   transforms for direct viewer and ECAD Forge consumption, and the unit that

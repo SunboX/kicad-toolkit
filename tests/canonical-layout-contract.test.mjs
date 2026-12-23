@@ -21,7 +21,10 @@ const COMMON_EXPORTS = [
     './workers/parser.worker.mjs',
     './styles/renderers.css'
 ]
-const KICAD_CONVERGENCE_EXTENSION_EXPORTS = ['KicadExtensionResolver']
+const KICAD_CONVERGENCE_EXTENSION_EXPORTS = [
+    'KicadExtensionResolver',
+    'KicadPlainSvgRenderer'
+]
 
 test('package exposes the complete common layout', async () => {
     const pkg = JSON.parse(

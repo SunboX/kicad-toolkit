@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 const netlistSchema = 'kicad-toolkit.netlist.a1'
 
 /**
@@ -54,7 +56,9 @@ export class ProjectNetlistExporter {
                 excludedDesignators: net.excludedDesignators || []
             }))
             .filter((net) => net.name)
-            .sort((left, right) => naturalSort(left.name, right.name))
+            .sort((left, right) =>
+                KicadNaturalOrder.compare(left.name, right.name)
+            )
 
         return {
             schema: netlistSchema,
@@ -76,8 +80,8 @@ function netPins(net) {
 
     return dedupePins(pins).sort((left, right) => {
         return (
-            naturalSort(left.component, right.component) ||
-            naturalSort(left.pin, right.pin)
+            KicadNaturalOrder.compare(left.component, right.component) ||
+            KicadNaturalOrder.compare(left.pin, right.pin)
         )
     })
 }
@@ -310,16 +314,4 @@ function stripEmpty(value) {
  */
 function trim(value) {
     return String(value || '').trim()
-}
-
-/**
- * Sorts KiCad designator-like values naturally.
- * @param {string} left First value.
- * @param {string} right Second value.
- * @returns {number}
- */
-function naturalSort(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }

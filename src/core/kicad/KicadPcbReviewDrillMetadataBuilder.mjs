@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 /**
  * Builds KiCad drill overlay and draw-order review metadata.
  */
@@ -76,7 +78,9 @@ function layerDrawOrder(pcb) {
     }
 
     return [...descriptors.values()]
-        .sort((left, right) => localeCompare(left.layerKey, right.layerKey))
+        .sort((left, right) =>
+            KicadNaturalOrder.compare(left.layerKey, right.layerKey)
+        )
         .map((layer, drawOrder) => ({ ...layer, drawOrder }))
 }
 
@@ -212,19 +216,9 @@ function layerRole(layer, key) {
  * @returns {string[]}
  */
 function sortedStrings(values) {
-    return [...new Set((values || []).filter(Boolean))].sort(localeCompare)
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
+    return [...new Set((values || []).filter(Boolean))].sort(
+        KicadNaturalOrder.compare
+    )
 }
 
 /**

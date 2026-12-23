@@ -4,6 +4,7 @@
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadSchematicHatch } from '../core/kicad/KicadSchematicHatch.mjs'
 import { KicadSchematicPolyline } from '../core/kicad/KicadSchematicPolyline.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 // Lengths of a stroke pattern in stroke widths. Rule areas have those of KiCad,
 // whose dashes and dots have round ends.
@@ -514,9 +515,7 @@ function pathFromPoints(points) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(3)
-        .replace(/\.?0+$/, '')
+    return SvgTextFormat.number(value, 3)
 }
 
 /**

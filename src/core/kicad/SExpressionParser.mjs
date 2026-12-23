@@ -15,6 +15,14 @@ const simpleEscapes = Object.freeze({
     '\\': '\\'
 })
 
+const openCode = 0x28
+const closeCode = 0x29
+const quoteCode = 0x22
+const hashCode = 0x23
+const semicolonCode = 0x3b
+const backslashCode = 0x5c
+const barCode = 0x7c
+
 /**
  * Parser for KiCad-style S-expression files.
  */
@@ -134,35 +142,40 @@ export class SExpressionParser {
      */
     static #scan(source) {
         const text = String(source || '')
+        const isWide = /[^\0-\xff]/.test(text)
         const tokens = []
         const texts = []
         let index = 0
 
         while (index < text.length) {
-            const char = text[index]
+            const code = text.charCodeAt(index)
 
-            if (/\s/.test(char)) {
+            if (SExpressionParser.#isWhitespace(code)) {
                 index += 1
                 continue
             }
 
             if (
-                char === ';' ||
-                (char === '#' &&
+                code === semicolonCode ||
+                (code === hashCode &&
                     SExpressionParser.isLineCommentStart(text, index))
             ) {
                 index = SExpressionParser.skipComment(text, index)
                 continue
             }
 
-            if (char === '(' || char === ')' || char === '|') {
-                tokens.push(char)
+            if (code === openCode || code === closeCode || code === barCode) {
+                tokens.push(text[index])
                 index += 1
                 continue
             }
 
-            if (char === '"') {
-                const parsed = SExpressionParser.readString(text, index)
+            if (code === quoteCode) {
+                const parsed = SExpressionParser.#readString(
+                    text,
+                    index,
+                    isWide
+                )
                 // Brackets, signs, the decimal point, and digits lie in this range.
                 const first = parsed.value.charCodeAt(0)
                 if (first >= 40 && first <= 57) texts.push(tokens.length)
@@ -171,7 +184,7 @@ export class SExpressionParser {
                 continue
             }
 
-            const parsed = SExpressionParser.readAtom(text, index)
+            const parsed = SExpressionParser.#readAtom(text, index, isWide)
             tokens.push(parsed.value)
             index = parsed.nextIndex
         }
@@ -185,6 +198,12 @@ export class SExpressionParser {
      * @returns {string | number}
      */
     static normalizeToken(token) {
+        // Numbers start with a digit, a sign, or the decimal point.
+        if (typeof token === 'string') {
+            const first = token.charCodeAt(0)
+            if (first > 0x39 || first < 0x2b) return token
+        }
+
         if (/^[+-]?0x[0-9a-fA-F_]+$/i.test(token)) {
             const sign = String(token).startsWith('-') ? -1 : 1
             const unsigned = String(token).replace(/^[+-]?0x/i, '')
@@ -218,24 +237,48 @@ export class SExpressionParser {
      * @returns {{ value: string, nextIndex: number }}
      */
     static readString(text, index) {
+        const { value, nextIndex } = SExpressionParser.#readString(
+            text,
+            index,
+            false
+        )
+        return { value, nextIndex }
+    }
+
+    /**
+     * Reads a quoted string of a file.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the opening quote.
+     * @param {boolean} isWide Whether the file holds characters of two bytes.
+     * @returns {{ value: string, nextIndex: number }}
+     */
+    static #readString(text, index, isWide) {
         let cursor = index + 1
+        let start = cursor
         let value = ''
 
         while (cursor < text.length) {
-            const char = text[cursor]
-            if (char === '\\') {
+            const code = text.charCodeAt(cursor)
+            if (code === backslashCode) {
                 const parsed = SExpressionParser.readEscapeSequence(
                     text,
                     cursor + 1
                 )
-                value += parsed.value
+                value +=
+                    SExpressionParser.#cut(text, start, cursor, isWide) +
+                    parsed.value
                 cursor = parsed.nextIndex
+                start = cursor
                 continue
             }
-            if (char === '"') {
-                return { value, nextIndex: cursor + 1 }
+            if (code === quoteCode) {
+                return {
+                    value:
+                        value +
+                        SExpressionParser.#cut(text, start, cursor, isWide),
+                    nextIndex: cursor + 1
+                }
             }
-            value += char
             cursor += 1
         }
 
@@ -249,25 +292,78 @@ export class SExpressionParser {
      * @returns {{ value: string, nextIndex: number }}
      */
     static readAtom(text, index) {
-        let cursor = index
-        let value = ''
+        const { value, nextIndex } = SExpressionParser.#readAtom(
+            text,
+            index,
+            false
+        )
+        return { value, nextIndex }
+    }
 
-        while (cursor < text.length) {
-            const char = text[cursor]
-            if (
-                /\s/.test(char) ||
-                char === '(' ||
-                char === ')' ||
-                char === '|' ||
-                char === ';'
-            ) {
-                break
-            }
-            value += char
+    /**
+     * Reads an unquoted atom of a file.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the first character.
+     * @param {boolean} isWide Whether the file holds characters of two bytes.
+     * @returns {{ value: string, nextIndex: number }}
+     */
+    static #readAtom(text, index, isWide) {
+        let cursor = index
+
+        while (
+            cursor < text.length &&
+            !SExpressionParser.#endsAtom(text.charCodeAt(cursor))
+        ) {
             cursor += 1
         }
 
-        return { value, nextIndex: cursor }
+        return {
+            value: SExpressionParser.#cut(text, index, cursor, isWide),
+            nextIndex: cursor
+        }
+    }
+
+    /**
+     * Cuts one piece out of a text. A piece of a wide text would need two bytes
+     * for each of its characters, even for plain letters, so it is put together
+     * from them instead.
+     * @param {string} text Source text.
+     * @param {number} start First character.
+     * @param {number} end Character behind the last one.
+     * @param {boolean} isWide Whether the text holds characters of two bytes.
+     * @returns {string}
+     */
+    static #cut(text, start, end, isWide) {
+        if (!isWide) return text.slice(start, end)
+
+        let value = ''
+        for (let index = start; index < end; index += 1) value += text[index]
+        return value
+    }
+
+    /**
+     * Checks whether a character stands behind an unquoted atom.
+     * @param {number} code Character code.
+     * @returns {boolean}
+     */
+    static #endsAtom(code) {
+        return (
+            code === openCode ||
+            code === closeCode ||
+            code === barCode ||
+            code === semicolonCode ||
+            SExpressionParser.#isWhitespace(code)
+        )
+    }
+
+    /**
+     * Checks whether a character is white space as `\s` knows it.
+     * @param {number} code Character code.
+     * @returns {boolean}
+     */
+    static #isWhitespace(code) {
+        if (code <= 0x20) return code === 0x20 || (code >= 9 && code <= 13)
+        return code >= 0xa0 && /\s/.test(String.fromCharCode(code))
     }
 
     /**

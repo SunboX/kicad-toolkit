@@ -3,6 +3,7 @@
 
 import { drawingMetadataAttributeList } from './PcbSvgMetadata.mjs'
 import { pathFromContours, pathFromPoints } from './PcbSvgPathBuilder.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 const roundedStrokeAttributes = 'stroke-linecap="round" stroke-linejoin="round"'
 
@@ -140,9 +141,7 @@ function resolveStrokeWidth(style, fallback) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(4)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 4)
 }
 
 /**
@@ -151,10 +150,7 @@ function formatNumber(value) {
  * @returns {string}
  */
 function escapeText(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
+    return SvgTextFormat.text(value)
 }
 
 /**
@@ -163,5 +159,5 @@ function escapeText(value) {
  * @returns {string}
  */
 function escapeAttribute(value) {
-    return escapeText(value).replaceAll('"', '&quot;')
+    return SvgTextFormat.attribute(value)
 }

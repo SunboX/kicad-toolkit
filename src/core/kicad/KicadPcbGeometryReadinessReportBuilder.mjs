@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from './Geometry.mjs'
+import { KicadFootprintPrimitiveIndex } from './KicadFootprintPrimitiveIndex.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbDrawingParser } from './KicadPcbDrawingParser.mjs'
 import { KicadPcbPadParser } from './KicadPcbPadParser.mjs'
@@ -261,14 +262,27 @@ function customPadFindings(pcb) {
  */
 function courtyardFindings(pcb) {
     const findings = []
-    for (const footprint of footprintRows(pcb)) {
-        const pads = footprintPads(footprint, pcb)
-        const padPoints = pads.flatMap(KicadPcbPadParser.pointsForPad)
-        if (padPoints.length === 0) continue
-
-        const courtyardDrawings = footprintDrawings(footprint, pcb).filter(
+    const pads = new KicadFootprintPrimitiveIndex([
+        ...(pcb.pads || []),
+        ...(sourceBoard(pcb).pads || [])
+    ])
+    const courtyards = new KicadFootprintPrimitiveIndex(
+        [...(pcb.drawings || []), ...(sourceBoard(pcb).drawings || [])].filter(
             isCourtyardDrawing
         )
+    )
+    for (const footprint of footprintRows(pcb)) {
+        const footprintId = sourceKey(footprint)
+        const padPoints = uniqueObjects([
+            ...(footprint.pads || []),
+            ...pads.primitivesOf(footprintId)
+        ]).flatMap(KicadPcbPadParser.pointsForPad)
+        if (padPoints.length === 0) continue
+
+        const courtyardDrawings = uniqueObjects([
+            ...(footprint.drawings || []).filter(isCourtyardDrawing),
+            ...courtyards.primitivesOf(footprintId)
+        ])
         const padBounds = Geometry.boundsFromPoints(padPoints)
         if (courtyardDrawings.length === 0) {
             findings.push({
@@ -793,56 +807,6 @@ function footprintRows(pcb) {
 }
 
 /**
- * Lists pads belonging to one footprint.
- * @param {object} footprint Footprint row.
- * @param {object} pcb PCB model.
- * @returns {object[]}
- */
-function footprintPads(footprint, pcb) {
-    const footprintId = sourceKey(footprint)
-    return uniqueObjects([
-        ...(footprint.pads || []),
-        ...(pcb.pads || []).filter((pad) =>
-            belongsToFootprint(pad, footprintId)
-        ),
-        ...(sourceBoard(pcb).pads || []).filter((pad) =>
-            belongsToFootprint(pad, footprintId)
-        )
-    ])
-}
-
-/**
- * Lists drawings belonging to one footprint.
- * @param {object} footprint Footprint row.
- * @param {object} pcb PCB model.
- * @returns {object[]}
- */
-function footprintDrawings(footprint, pcb) {
-    const footprintId = sourceKey(footprint)
-    return uniqueObjects([
-        ...(footprint.drawings || []),
-        ...(pcb.drawings || []).filter((drawing) =>
-            belongsToFootprint(drawing, footprintId)
-        ),
-        ...(sourceBoard(pcb).drawings || []).filter((drawing) =>
-            belongsToFootprint(drawing, footprintId)
-        )
-    ])
-}
-
-/**
- * Returns true when a primitive belongs to a footprint id.
- * @param {object} primitive Primitive row.
- * @param {string} footprintId Footprint id.
- * @returns {boolean}
- */
-function belongsToFootprint(primitive, footprintId) {
-    return [primitive?.footprintId, primitive?.ownerId, primitive?.ownerIndex]
-        .map(String)
-        .includes(footprintId)
-}
-
-/**
  * Returns true when a drawing is on a courtyard layer.
  * @param {object} drawing Drawing row.
  * @returns {boolean}
@@ -915,7 +879,7 @@ function keysBy(rows, field) {
  * @returns {object[]}
  */
 function uniqueObjects(values) {
-    return values.filter((value, index, all) => all.indexOf(value) === index)
+    return [...new Set(values)]
 }
 
 /**

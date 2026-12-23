@@ -4,6 +4,7 @@
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { NumberExtent } from '../core/kicad/NumberExtent.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 const pointEpsilon = 0.01
 
@@ -208,7 +209,5 @@ export class PcbSvgBoardOutlineBuilder {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(4)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 4)
 }

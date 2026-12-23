@@ -4,6 +4,7 @@
 import { pathFromPoints } from './PcbSvgPathBuilder.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
+import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 /**
  * Renders pad copper and drill shapes.
@@ -275,7 +276,5 @@ function distance(first, second) {
  * @returns {string}
  */
 function formatNumber(value) {
-    return Number(value || 0)
-        .toFixed(4)
-        .replace(/\.?0+$/u, '')
+    return SvgTextFormat.number(value, 4)
 }

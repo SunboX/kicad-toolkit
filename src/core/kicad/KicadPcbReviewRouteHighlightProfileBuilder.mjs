@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 /**
  * Builds route-highlight profile rows for KiCad PCB review metadata.
  */
@@ -85,7 +87,7 @@ export class KicadPcbReviewRouteHighlightProfileBuilder {
         }
 
         return [...classNames.entries()]
-            .sort(([left], [right]) => localeCompare(left, right))
+            .sort(([left], [right]) => KicadNaturalOrder.compare(left, right))
             .map(([name, netNames]) =>
                 KicadPcbReviewRouteHighlightProfileBuilder.#highlightProfile({
                     selectorKind: 'differential-pair-class',
@@ -185,7 +187,9 @@ export class KicadPcbReviewRouteHighlightProfileBuilder {
                 primitiveKeys: sortedStrings([...group.primitiveKeys]),
                 routedLengthMil: round(group.routedLengthMil)
             }))
-            .sort((left, right) => localeCompare(left.layerKey, right.layerKey))
+            .sort((left, right) =>
+                KicadNaturalOrder.compare(left.layerKey, right.layerKey)
+            )
     }
 }
 
@@ -233,7 +237,9 @@ function highlightStyle(selectorKind) {
  * @returns {string[]}
  */
 function sortedStrings(values) {
-    return [...new Set((values || []).filter(Boolean))].sort(localeCompare)
+    return [...new Set((values || []).filter(Boolean))].sort(
+        KicadNaturalOrder.compare
+    )
 }
 
 /**
@@ -249,18 +255,6 @@ function slug(value) {
             .replace(/[^a-z0-9]+/gu, '-')
             .replace(/^-+|-+$/gu, '') || 'item'
     )
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

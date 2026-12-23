@@ -66,12 +66,20 @@ decoding: raw caller data remains untrusted, and every public parser parameter,
 validation rule, document field, and return shape is unchanged.
 
 Common options include `worker`, `signal`, `onProgress`, `extensions`,
-`preserveRaw`, `decodeAssets`, `retainSource`, `transferInput`, and `reports`.
+`preserveRaw`, `decodeAssets`, `retainSource`, `transferInput`,
+`transferResult`, and `reports`.
 Unknown extension/report ids fail with `ERR_CAPABILITY_UNAVAILABLE`.
 Worker parsing sends only the same public `{ fileName, data, assets? }` input
 shape. Full binary assets remain available in the returned document;
 `transferInput: false` preserves caller buffers and `transferInput: true`
 transfers exact transferable buffers.
+
+`transferResult: true` is for a host that parses in a worker of its own and
+sends the result to another context at once. The canonical model is validated
+and frozen as always, but the native extension stays open, because the receiver
+seals the copy that it gets, for example with
+`CircuitJsonDocumentContext.prepareStructuredCloneAsync()`. Do not keep such a
+result in the context that parsed it.
 
 The parser supports native `.kicad_sch`, `.kicad_pcb`, `.kicad_mod`,
 `.kicad_sym`, `.kicad_jobset`, `.kicad_dru`, `.kicad_wks`, `.net`, `.cmp`,
@@ -114,6 +122,17 @@ does not invoke accessors or reparse source data.
 `ProjectLoader.load()` and `loadAsync()` accept the same
 `extensions: ['kicad.native-model']` option and retain the native model on each
 returned KiCad document.
+
+Viewers can ask for `extensions: ['kicad.view-model']` instead. It is the native
+model with everything that is drawn, listed, or exported, but without the
+reports about a board (`layerUsage`, `regionSemantics`, `fidelityDiagnostics`,
+`geometryReadiness`, `modelReadiness`, `rigidFlexTopology`, `routeAnalysis`,
+`reviewMetadata`, and `footprintExtractionManifest`) and without the raw tree
+and the geometry report of a sheet (`kicadAst` and `geometryReadiness`). These
+reports are not even built then, so large boards open sooner and take less
+memory. `$meta.omitted` names the parts that are missing, and
+`KicadExtensionResolver.nativeModel(document)` returns this model like the
+complete one. If both ids are selected, the result holds the complete model.
 
 ## Project loading
 

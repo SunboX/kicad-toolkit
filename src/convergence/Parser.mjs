@@ -10,6 +10,7 @@ import {
 
 import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
 import { KicadAsyncInputOwnership } from './KicadAsyncInputOwnership.mjs'
+import { KicadViewModel } from './KicadViewModel.mjs'
 import { KicadWorkerClient } from './KicadWorkerClient.mjs'
 import { ParserInput } from './ParserInput.mjs'
 
@@ -23,7 +24,10 @@ const PROGRESS_MESSAGES = {
     validate: 'Validating canonical CircuitJSON.',
     complete: 'KiCad parsing complete.'
 }
-const EXTENSION_IDS = new Set(['kicad.native-model'])
+const EXTENSION_IDS = new Set([
+    'kicad.native-model',
+    KicadViewModel.EXTENSION_ID
+])
 
 /** Parses KiCad documents into canonical CircuitJSON envelopes. */
 export class Parser {

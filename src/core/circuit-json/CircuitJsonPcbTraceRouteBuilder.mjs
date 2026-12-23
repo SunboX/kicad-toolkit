@@ -54,6 +54,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
                 )
             )
         ].filter(Boolean)
+        const endpoints = new CircuitJsonRouteEndpointResolver(portPlacements)
         let traceIndex = 0
 
         for (const groupEdges of CircuitJsonPcbTraceRouteBuilder.#edgeGroups(
@@ -64,7 +65,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
                 idScope,
                 groupEdges,
                 traceIndex,
-                portPlacements
+                endpoints
             )
         }
     }
@@ -243,16 +244,10 @@ export class CircuitJsonPcbTraceRouteBuilder {
      * @param {string} idScope Deterministic id scope.
      * @param {object[]} edges Net-scoped graph edges.
      * @param {number} traceIndex Initial trace index.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @returns {number}
      */
-    static #appendGroup(
-        circuitJson,
-        idScope,
-        edges,
-        traceIndex,
-        portPlacements
-    ) {
+    static #appendGroup(circuitJson, idScope, edges, traceIndex, endpoints) {
         const graph = CircuitJsonPcbTraceRouteBuilder.#graph(edges)
         const unvisited = new Set(edges.map((edge) => edge.id))
         let nextTraceIndex = traceIndex
@@ -268,7 +263,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
             const startKey = CircuitJsonPcbTraceRouteBuilder.#startKey(
                 componentIds,
                 graph,
-                portPlacements
+                endpoints
             )
             const path = CircuitJsonPcbTraceRouteBuilder.#walkPath(
                 startKey,
@@ -287,7 +282,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
                 path,
                 route,
                 nextTraceIndex,
-                portPlacements
+                endpoints
             )
             nextTraceIndex += 1
         }
@@ -377,10 +372,10 @@ export class CircuitJsonPcbTraceRouteBuilder {
      * Chooses a stable path start node.
      * @param {Set<string>} componentIds Component edge ids.
      * @param {object} graph Graph indexes.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @returns {string}
      */
-    static #startKey(componentIds, graph, portPlacements) {
+    static #startKey(componentIds, graph, endpoints) {
         const nodeKeys = CircuitJsonPcbTraceRouteBuilder.#componentNodeKeys(
             componentIds,
             graph
@@ -399,7 +394,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
             CircuitJsonPcbTraceRouteBuilder.#hasPortAtNode(
                 nodeKey,
                 graph,
-                portPlacements
+                endpoints
             )
         )
 
@@ -476,7 +471,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
      * @param {object[]} path Ordered graph path.
      * @param {object[]} route Circuit JSON route points.
      * @param {number} traceIndex Trace index.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @returns {void}
      */
     static #appendTrace(
@@ -486,7 +481,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
         path,
         route,
         traceIndex,
-        portPlacements
+        endpoints
     ) {
         const sourceNetId = path
             .map((oriented) => oriented.edge.sourceNetId)
@@ -499,7 +494,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
         const connectedSourcePortIds =
             CircuitJsonPcbTraceRouteBuilder.#connectedSourcePortIds(
                 route,
-                portPlacements,
+                endpoints,
                 sourceNetId
             )
 
@@ -523,30 +518,20 @@ export class CircuitJsonPcbTraceRouteBuilder {
     /**
      * Returns source port ids connected to trace endpoints.
      * @param {object[]} route Circuit JSON route points.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @param {string | undefined} sourceNetId Source net id.
      * @returns {string[]}
      */
-    static #connectedSourcePortIds(route, portPlacements, sourceNetId) {
+    static #connectedSourcePortIds(route, endpoints, sourceNetId) {
         const firstWire = route.find((point) => point.route_type === 'wire')
         const lastWire = [...route]
             .reverse()
             .find((point) => point.route_type === 'wire')
         const startPort = firstWire
-            ? CircuitJsonRouteEndpointResolver.findPort(
-                  portPlacements,
-                  firstWire,
-                  firstWire.layer,
-                  sourceNetId
-              )
+            ? endpoints.findPort(firstWire, firstWire.layer, sourceNetId)
             : undefined
         const endPort = lastWire
-            ? CircuitJsonRouteEndpointResolver.findPort(
-                  portPlacements,
-                  lastWire,
-                  lastWire.layer,
-                  sourceNetId
-              )
+            ? endpoints.findPort(lastWire, lastWire.layer, sourceNetId)
             : undefined
 
         if (startPort && firstWire)
@@ -555,7 +540,7 @@ export class CircuitJsonPcbTraceRouteBuilder {
 
         return CircuitJsonPcbTraceRouteBuilder.#routeSourcePortIds(
             route,
-            portPlacements,
+            endpoints,
             sourceNetId
         )
     }
@@ -563,18 +548,17 @@ export class CircuitJsonPcbTraceRouteBuilder {
     /**
      * Returns source port ids for all route points that touch PCB ports.
      * @param {object[]} route Circuit JSON route points.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @param {string | undefined} sourceNetId Source net id.
      * @returns {string[]}
      */
-    static #routeSourcePortIds(route, portPlacements, sourceNetId) {
+    static #routeSourcePortIds(route, endpoints, sourceNetId) {
         const placements = []
 
         for (const point of route) {
             if (point.route_type !== 'wire') continue
 
-            const placement = CircuitJsonRouteEndpointResolver.findPort(
-                portPlacements,
+            const placement = endpoints.findPort(
                 point,
                 point.layer,
                 sourceNetId
@@ -686,19 +670,13 @@ export class CircuitJsonPcbTraceRouteBuilder {
      * Returns true when a graph node has a matching PCB port.
      * @param {string} nodeKey Node key.
      * @param {object} graph Graph indexes.
-     * @param {object[]} portPlacements Known PCB port placements.
+     * @param {CircuitJsonRouteEndpointResolver} endpoints Ports at the ends of routes.
      * @returns {boolean}
      */
-    static #hasPortAtNode(nodeKey, graph, portPlacements) {
+    static #hasPortAtNode(nodeKey, graph, endpoints) {
         const node = graph.nodes.get(nodeKey)
         return Boolean(
-            node &&
-            CircuitJsonRouteEndpointResolver.findPort(
-                portPlacements,
-                node.point,
-                node.layer,
-                undefined
-            )
+            node && endpoints.findPort(node.point, node.layer, undefined)
         )
     }
 

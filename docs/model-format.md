@@ -319,7 +319,9 @@ exact decoded bytes. Image base64 is never stored inline in CircuitJSON.
 The default `extensions: 'canonical'` retains compact KiCad kind and summary
 metadata. Select `extensions: 'full'`, `preserveRaw: true`, or
 `extensions: ['kicad.native-model']` to retain the renderer-compatibility model
-under `document.extensions.kicad.native` without reparsing.
+under `document.extensions.kicad.native` without reparsing. With
+`extensions: ['kicad.view-model']` the same place holds this model without its
+reports, whose names stand in `$meta.omitted`.
 
 Consumers should resolve that optional model through
 `KicadExtensionResolver.nativeModel(document)` from

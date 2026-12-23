@@ -20,13 +20,18 @@ export class KicadPcbDocumentSidecarBuilder {
     /**
      * Attaches route, review, and placed-footprint sidecars.
      * @param {object} pcb Normalized PCB model.
-     * @param {{ fileName?: string }} [options] Sidecar options.
+     * @param {{ fileName?: string, includeReports?: boolean }} [options] Sidecar options. Without reports, only the layer stack and the dimensions are attached.
      * @returns {object}
      */
     static attach(pcb, options = {}) {
+        pcb.layerStack = KicadPcbLayerStackReadModelBuilder.build(pcb)
+        if (options.includeReports === false) {
+            pcb.dimensions = KicadPcbDimensionReadModelBuilder.build(pcb)
+            return pcb
+        }
+
         const routeAnalysis = KicadPcbRouteAnalysisBuilder.build(pcb)
 
-        pcb.layerStack = KicadPcbLayerStackReadModelBuilder.build(pcb)
         pcb.layerUsage = KicadPcbLayerUsageReportBuilder.build(pcb)
         pcb.dimensions = KicadPcbDimensionReadModelBuilder.build(pcb)
         pcb.regionSemantics = KicadPcbRegionSemanticsBuilder.build(pcb)

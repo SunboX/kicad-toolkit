@@ -279,3 +279,163 @@ test('documents have a line for every entry of a long node', () => {
     assert.deepEqual(SExpressionParser.parse(text), root)
     assert.equal(SExpressionSerializer.serialize(root).includes('\n'), false)
 })
+
+test('SExpressionParser separates atoms at every kind of white space', () => {
+    const spaces = [
+        ' ',
+        '\t',
+        '\n',
+        '\r',
+        '\r\n',
+        '\v',
+        '\f',
+        '\u00a0',
+        '\u1680',
+        '\u2003',
+        '\u2028',
+        '\u2029',
+        '\u3000',
+        '\ufeff'
+    ]
+    for (const space of spaces) {
+        assert.deepEqual(
+            SExpressionParser.parse(
+                `${space}(root${space}a${space}${space}(b${space}2)${space})${space}`
+            ),
+            ['root', 'a', ['b', 2]],
+            JSON.stringify(space)
+        )
+    }
+    // Characters that only look like white space belong to an atom.
+    for (const letter of ['\u0000', '\u0085', '\u180e', '\u200b']) {
+        assert.deepEqual(
+            SExpressionParser.parse(`(root a${letter}b)`),
+            ['root', `a${letter}b`],
+            JSON.stringify(letter)
+        )
+    }
+})
+
+test('SExpressionParser reads texts with characters of every width', () => {
+    for (const letters of ['Ω', 'µ', '電', '😀', 'e\u0301', '\ud83d']) {
+        assert.deepEqual(
+            SExpressionParser.parse(
+                String.raw`(root "${letters}" "a${letters}\"b\x41${letters}" ${letters}1 "" 5 "5")`
+            ),
+            [
+                'root',
+                letters,
+                `a${letters}"bA${letters}`,
+                `${letters}1`,
+                '',
+                5,
+                '5'
+            ],
+            JSON.stringify(letters)
+        )
+    }
+})
+
+test('SExpressionParser tells numbers from atoms that begin like them', () => {
+    const numbers = {
+        0: 0,
+        '-0': -0,
+        '+5': 5,
+        '-5': -5,
+        '.5': 0.5,
+        '-.5': -0.5,
+        '5.': 5,
+        '007': 7,
+        '1e3': 1000,
+        '1.5E-3': 0.0015,
+        '1e400': Infinity,
+        '0x10': 16,
+        '-0x1F': -31,
+        '0xffff_ffff': 4294967295,
+        12345678901234567890: 12345678901234567890
+    }
+    for (const [atom, number] of Object.entries(numbers)) {
+        const parsed = SExpressionParser.parse(`(root ${atom})`)
+        assert.ok(Object.is(parsed[1], number), `${atom} as ${parsed[1]}`)
+    }
+    const atoms = [
+        '-',
+        '+',
+        '.',
+        '/',
+        ',5',
+        '1,5',
+        '1_000',
+        '5V',
+        '5-6',
+        '1e',
+        '1e+',
+        '.e3',
+        '0x',
+        '0xg',
+        'x10',
+        '--5',
+        '*.Cu',
+        'NaN',
+        'Infinity',
+        '20201017T1200',
+        '12345678-1234-1234-1234-123456789abc'
+    ]
+    for (const atom of atoms) {
+        assert.deepEqual(SExpressionParser.parse(`(root ${atom})`), [
+            'root',
+            atom
+        ])
+    }
+})
+
+test('SExpressionParser ends atoms at brackets, bars, and comments', () => {
+    assert.deepEqual(
+        SExpressionParser.parse('(root a(b 1)c;rest )\n d|e "f"g)'),
+        ['root', 'a', ['b', 1], 'c', 'd', '|', 'e', 'f', 'g']
+    )
+    assert.deepEqual(SExpressionParser.parse('(root a#1 "#" #2\n 3)'), [
+        'root',
+        'a#1',
+        '#',
+        '#2',
+        3
+    ])
+    assert.throws(
+        () => SExpressionParser.parse('(root "open)'),
+        /Unclosed quoted string/u
+    )
+    assert.throws(() => SExpressionParser.parse('(root (a)'), /Unclosed/u)
+})
+
+/**
+ * Verifies the functions that read a single token on their own.
+ */
+test('SExpressionParser reads single strings and atoms', () => {
+    for (const [text, index, value, nextIndex] of [
+        ['(name "A \\"B\\" \\x43")', 6, 'A "B" C', 20],
+        ['"Ω 5"', 0, 'Ω 5', 5],
+        ['""', 0, '', 2]
+    ]) {
+        assert.deepEqual(SExpressionParser.readString(text, index), {
+            value,
+            nextIndex
+        })
+    }
+    for (const [text, index, value, nextIndex] of [
+        ['(at 1.5)', 4, '1.5', 7],
+        ['µm "x"', 0, 'µm', 2],
+        ['name', 0, 'name', 4]
+    ]) {
+        assert.deepEqual(SExpressionParser.readAtom(text, index), {
+            value,
+            nextIndex
+        })
+    }
+    assert.throws(
+        () => SExpressionParser.readString('"open', 0),
+        /Unclosed quoted string/u
+    )
+    assert.equal(SExpressionParser.readString.length, 2)
+    assert.equal(SExpressionParser.readAtom.length, 2)
+})

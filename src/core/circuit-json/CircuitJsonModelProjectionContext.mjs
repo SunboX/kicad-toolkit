@@ -33,7 +33,11 @@ export class CircuitJsonModelProjectionContext {
             projectRoot:
                 CircuitJsonModelProjectionContext.#data(
                     descriptors.projectRoot
-                ) ?? null
+                ) ?? null,
+            includeReports:
+                CircuitJsonModelProjectionContext.#data(
+                    descriptors.includeReports
+                ) !== false
         })
         return board
     }
@@ -41,13 +45,14 @@ export class CircuitJsonModelProjectionContext {
     /**
      * Returns projection context for one native board.
      * @param {unknown} board Native board model.
-     * @returns {{ modelAssetNames: string[], projectRoot: string | null }} Context.
+     * @returns {{ modelAssetNames: string[], projectRoot: string | null, includeReports: boolean }} Context.
      */
     static forBoard(board) {
         return (
             (board && typeof board === 'object' && CONTEXTS.get(board)) || {
                 modelAssetNames: [],
-                projectRoot: null
+                projectRoot: null,
+                includeReports: true
             }
         )
     }

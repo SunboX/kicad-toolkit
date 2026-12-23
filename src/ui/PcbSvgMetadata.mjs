@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { SvgTextFormat } from './SvgTextFormat.mjs'
+
 /**
  * Builds layer and material metadata attributes for SVG drawing primitives.
  * @param {{ layer?: unknown, material?: unknown }} item
@@ -63,10 +65,7 @@ function layerListValue(value) {
  * @returns {string}
  */
 function escapeText(value) {
-    return String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
+    return SvgTextFormat.text(value)
 }
 
 /**
@@ -75,5 +74,5 @@ function escapeText(value) {
  * @returns {string}
  */
 function escapeAttribute(value) {
-    return escapeText(value).replaceAll('"', '&quot;')
+    return SvgTextFormat.attribute(value)
 }

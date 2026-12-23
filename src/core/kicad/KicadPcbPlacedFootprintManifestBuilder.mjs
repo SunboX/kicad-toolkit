@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
+
 /**
  * Builds read-only extraction manifests for placed KiCad PCB footprints.
  */
@@ -199,7 +201,7 @@ function layers(group) {
         }
     }
     return [...layerMap.values()].sort((left, right) =>
-        localeCompare(left.layerKey, right.layerKey)
+        KicadNaturalOrder.compare(left.layerKey, right.layerKey)
     )
 }
 
@@ -424,18 +426,6 @@ function slug(value) {
             .replace(/[^a-z0-9]+/gu, '-')
             .replace(/^-+|-+$/gu, '') || 'item'
     )
-}
-
-/**
- * Compares strings with numeric ordering.
- * @param {string} left Left string.
- * @param {string} right Right string.
- * @returns {number}
- */
-function localeCompare(left, right) {
-    return String(left).localeCompare(String(right), undefined, {
-        numeric: true
-    })
 }
 
 /**

@@ -667,6 +667,20 @@ semantic `data-*` attributes plus metadata sidecars for layers, nets,
 components, pins, pads, drills, schematic render operations, and rendered view
 context.
 
+The sidecars state once more, for programs, what a drawing contains. Hosts that
+only show drawings can take `KicadPlainSvgRenderer` instead, which was added in
+1.3.60:
+
+```js
+import { KicadPlainSvgRenderer } from 'kicad-toolkit/extensions'
+
+KicadPlainSvgRenderer.renderPcb(board, { side: 'back' })
+KicadPlainSvgRenderer.renderSchematic(sheet)
+```
+
+Both methods take the options of the `render()` methods. Their markup has no
+`<metadata>` elements and is otherwise the same.
+
 ## 3D Scene Data
 
 ```js

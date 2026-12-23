@@ -4,6 +4,7 @@
 export * from 'circuitjson-toolkit/extensions'
 
 export { KicadExtensionResolver } from './convergence/KicadExtensionResolver.mjs'
+export { KicadPlainSvgRenderer } from './ui/KicadPlainSvgRenderer.mjs'
 
 export * from './legacy-parser.mjs'
 export * from './legacy-renderers.mjs'
