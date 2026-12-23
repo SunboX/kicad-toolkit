@@ -251,7 +251,7 @@ primitive, pin function/type, and net metadata. Supported shape names include
 KiCad pad shapes such as `rect`, `circle`, `oval`, `trapezoid`, `roundrect`,
 and `custom`; unknown names remain preserved on the raw pad fields and map to a
 deterministic fallback shape hint. Parser helpers expose geometry-aware pad
-bound points for rectangular, circular, and oval pads so rotated pads contribute
+bound points for every pad shape so rotated pads contribute
 accurate lower-level footprint and board extents. `rotation` is the angle of a
 pad relative to its part, and `shapeRotation` the clockwise angle with which its
 shape stands on the board. `x` and `y` of a raw pad are the place of its hole.
@@ -259,7 +259,9 @@ shape stands on the board. `x` and `y` of a raw pad are the place of its hole.
 pads without a hole. Drawing, clicks, and bounds follow it. A `trapezoid`
 pad keeps its `width` and `height` in its middle. `rectDelta.x` is added to the height
 of its left side and taken from that of its right side, `rectDelta.y` is added to the
-width of its lower side and taken from that of its upper side. `chamfers` names the
+width of its lower side and taken from that of its upper side. `roundrectRatio` is the
+share of the shorter side that the radius of a `roundrect` pad has (0.25 if the file states
+none, 0.5 at most), the same along both sides of a corner. `chamfers` names the
 corners of a `roundrect` pad that are cut off, `chamferRatio` the share of the shorter
 side that a cut takes from both sides (0.2 if the file states none, 0.5 at most). The
 other corners are round as `roundrectRatio` states. A pad with cut corners always has
@@ -269,7 +271,9 @@ Each has a `strokeWidth` in millimeters, from `(width N)` or
 `(stroke (width N))`, and `fill`. `isTemplate` marks `gr_vector` and `gr_bbox`,
 which are marks for spokes and for the number and no copper. The copper of such
 a pad is its anchor, round unless the pad states `rect`, and all other shapes.
-`KicadPcbPadParser.geometryForPad` returns the polygon around it.
+`KicadPcbPadParser.geometryForPad` returns the polygon around it. For a `roundrect` pad
+it returns the polygon of the centers of its corners and their `radius`; a polygon with a
+`radius` covers everything that is no farther away from it.
 Circuit JSON SMT pad projections map `roundrect` pads without cut corners to
 rectangular pad elements with `corner_radius`. Exact 90, 180, and 270 degree rotations are folded
 into width/height so simple right-angle pads stay unrotated in serialized

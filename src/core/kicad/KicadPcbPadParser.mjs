@@ -76,7 +76,8 @@ export class KicadPcbPadParser {
 
     /**
      * Returns the copper geometry descriptor for a pad. A pad with shapes of
-     * its own is the polygon around all of its copper.
+     * its own is the polygon around all of its copper. A rectangle with round
+     * corners is the polygon of their centers with their radius around it.
      * @param {object} pad Pad.
      * @returns {object}
      */
@@ -112,14 +113,16 @@ export class KicadPcbPadParser {
             )
         }
 
-        return Geometry.polygonGeometry(
+        const radius = KicadPcbPadCopper.cornerRadius(pad)
+        const rectangle = Geometry.polygonGeometry(
             Geometry.rotatedRectanglePoints({
                 ...center,
-                width,
-                height,
+                width: width - 2 * radius,
+                height: height - 2 * radius,
                 rotation
             })
         )
+        return radius > 0 ? { ...rectangle, radius } : rectangle
     }
 }
 

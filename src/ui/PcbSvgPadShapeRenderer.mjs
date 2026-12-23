@@ -251,11 +251,10 @@ function padRadiusAttributes(pad) {
         return ` rx="${formatNumber(radius)}" ry="${formatNumber(radius)}"`
     }
 
-    if (pad.shape === 'roundrect') {
-        return ` rx="${formatNumber(pad.width * pad.roundrectRatio)}" ry="${formatNumber(pad.height * pad.roundrectRatio)}"`
-    }
-
-    return ''
+    const radius = KicadPcbPadCopper.cornerRadius(pad)
+    return radius > 0
+        ? ` rx="${formatNumber(radius)}" ry="${formatNumber(radius)}"`
+        : ''
 }
 
 /**

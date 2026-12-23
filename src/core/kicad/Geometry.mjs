@@ -105,7 +105,8 @@ export class Geometry {
     }
 
     /**
-     * Builds a polygon geometry descriptor.
+     * Builds a polygon geometry descriptor. One that also states a `radius`
+     * covers what is no farther away from the polygon, so its corners are round.
      * @param {{ x: number, y: number }[]} points Polygon points.
      * @returns {{ kind: 'polygon', points: { x: number, y: number }[] }}
      */
@@ -147,9 +148,16 @@ export class Geometry {
             ]
         }
         if (geometry.kind === 'polygon') {
-            return (Array.isArray(geometry.points) ? geometry.points : []).map(
-                pointValue
-            )
+            const points = (
+                Array.isArray(geometry.points) ? geometry.points : []
+            ).map(pointValue)
+            const radius = polygonRadius(geometry)
+            if (!radius || !points.length) return points
+            const { minX, minY, maxX, maxY } = Geometry.boundsFromPoints(points)
+            return [
+                { x: minX - radius, y: minY - radius },
+                { x: maxX + radius, y: maxY + radius }
+            ]
         }
         if (geometry.kind === 'compound') {
             return (
@@ -329,7 +337,11 @@ function analyticClearance(first, second) {
     }
 
     if (firstKind === 'polygon' && secondKind === 'polygon') {
-        return polygonToPolygonDistance(first.points || [], second.points || [])
+        return (
+            polygonToPolygonDistance(first.points || [], second.points || []) -
+            polygonRadius(first) -
+            polygonRadius(second)
+        )
     }
 
     if (firstSegment && secondKind === 'polygon') {
@@ -338,7 +350,9 @@ function analyticClearance(first, second) {
                 firstSegment.start,
                 firstSegment.end,
                 second.points || []
-            ) - firstSegment.radius
+            ) -
+            firstSegment.radius -
+            polygonRadius(second)
         )
     }
 
@@ -371,6 +385,15 @@ function segmentLike(geometry) {
         }
     }
     return null
+}
+
+/**
+ * Returns how far a polygon descriptor reaches around its polygon.
+ * @param {{ radius?: number }} geometry Geometry descriptor.
+ * @returns {number}
+ */
+function polygonRadius(geometry) {
+    return Math.max(0, Number(geometry.radius) || 0)
 }
 
 /**

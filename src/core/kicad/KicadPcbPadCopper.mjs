@@ -21,6 +21,9 @@ const SAME_POINT = 1e-6
 /** Share of the shorter side that KiCad cuts off if a pad states none. */
 const CHAMFER_RATIO = 0.2
 
+/** Largest share of the shorter side that a corner takes in KiCad. */
+const MAX_CORNER_RATIO = 0.5
+
 /**
  * Corners of a rectangle with the clock, by their names in KiCad, with the
  * directions that lead to them and the angle at which their curve starts.
@@ -109,6 +112,18 @@ export class KicadPcbPadCopper {
     }
 
     /**
+     * Returns the radius of the round corners of a rectangle. It is a share of
+     * the shorter side and the same along both sides of a corner.
+     * @param {object | undefined} pad Pad in millimeters.
+     * @returns {number} Radius, or 0 for pads of another shape.
+     */
+    static cornerRadius(pad) {
+        return pad?.shape === 'roundrect'
+            ? KicadPcbPadCopper.#cornerLength(pad, pad.roundrectRatio)
+            : 0
+    }
+
+    /**
      * Returns the corners of a rectangle with cut corners, in the frame of the
      * pad and in millimeters. The cut takes a share of the shorter side from
      * both sides of a corner. The other corners are round if the pad states so,
@@ -120,13 +135,13 @@ export class KicadPcbPadCopper {
         if (!pad?.chamfers?.length || pad.shape === 'custom') return []
         const width = Number(pad.width) || 0
         const height = Number(pad.height) || width
-        const side = Math.min(width, height)
-        if (side <= 0) return []
+        if (Math.min(width, height) <= 0) return []
         const cuts = new Set(pad.chamfers.map(String))
-        const length = (ratio) =>
-            side * Math.min(0.5, Math.max(0, Number(ratio) || 0))
-        const cut = length(pad.chamferRatio ?? CHAMFER_RATIO)
-        const radius = length(pad.roundrectRatio)
+        const cut = KicadPcbPadCopper.#cornerLength(
+            pad,
+            pad.chamferRatio ?? CHAMFER_RATIO
+        )
+        const radius = KicadPcbPadCopper.#cornerLength(pad, pad.roundrectRatio)
         const curveSteps =
             radius > 0 ? KicadPcbPadCopper.#corners(radius) / 4 : 1
 
@@ -150,7 +165,8 @@ export class KicadPcbPadCopper {
     /**
      * Returns the outline of a pad whose shape is neither a plain rectangle nor
      * round, nor made of shapes of its own: a trapezoid or a rectangle with cut
-     * corners. It is in the frame of the pad and in millimeters.
+     * corners. It is in the frame of the pad and in millimeters. Rectangles with
+     * nothing but round corners have none, `cornerRadius` describes them.
      * @param {object | undefined} pad Pad in millimeters.
      * @returns {Point[]} Corners, or an empty list for other pads.
      */
@@ -261,6 +277,19 @@ export class KicadPcbPadCopper {
             )
         KicadPcbPadCopper.#outlines.set(pad.customPrimitives, outline)
         return outline
+    }
+
+    /**
+     * Returns how much a corner takes from both sides of a rectangle.
+     * @param {object} pad Pad in millimeters.
+     * @param {number | undefined} ratio Share of the shorter side.
+     * @returns {number}
+     */
+    static #cornerLength(pad, ratio) {
+        const width = Number(pad.width) || 0
+        const side = Math.min(width, Number(pad.height) || width)
+        const share = Math.min(MAX_CORNER_RATIO, Number(ratio) || 0)
+        return Math.max(0, side) * Math.max(0, share)
     }
 
     /**

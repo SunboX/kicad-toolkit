@@ -488,9 +488,10 @@ layer names.
 
 `Geometry` includes generic board-coordinate helpers for rotated rectangle
 points, circle/segment/polygon descriptors, geometry bounds, and analytic edge
-clearance between supported shapes. `KicadPcbPadParser.pointsForPad()` uses
-those helpers so rotated rectangular pads and oval pads contribute accurate
-bounds points to footprint and board bounds.
+clearance between supported shapes. A polygon descriptor may state a `radius`,
+the reach around it, for rectangles with round corners.
+`KicadPcbPadParser.pointsForPad()` uses those helpers so turned pads and pads with
+round corners contribute accurate bounds points to footprint and board bounds.
 
 ## Capabilities And Reports
 
