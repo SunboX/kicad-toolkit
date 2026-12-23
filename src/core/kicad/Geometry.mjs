@@ -489,20 +489,68 @@ function direction(start, end, point) {
 }
 
 /**
+ * Returns the points of a polygon as numbers. Filled zones have up to
+ * hundreds of thousands of corners and are measured with every click and move
+ * of the mouse, so points that are numbers already are not copied. The loops
+ * over them count, since an iterator creates one object per corner.
+ * @param {{ x: number, y: number }[]} polygon Polygon.
+ * @returns {{ x: number, y: number }[]}
+ */
+function polygonPoints(polygon) {
+    for (let index = 0; index < polygon.length; index += 1) {
+        const point = polygon[index]
+        if (!Number.isFinite(point?.x) || !Number.isFinite(point.y)) {
+            return polygon.map(pointValue)
+        }
+    }
+    return polygon
+}
+
+/**
+ * Computes the squared distance from a point to a segment without creating
+ * objects.
+ * @param {{ x: number, y: number }} point Point.
+ * @param {{ x: number, y: number }} start Segment start.
+ * @param {{ x: number, y: number }} end Segment end.
+ * @returns {number}
+ */
+function squaredSegmentDistance(point, start, end) {
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    let x = point.x - start.x
+    let y = point.y - start.y
+    const lengthSquared = dx * dx + dy * dy
+    if (lengthSquared > 0) {
+        const t = Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSquared))
+        x -= t * dx
+        y -= t * dy
+    }
+    return x * x + y * y
+}
+
+/**
  * Computes shortest distance from a point to a polygon.
  * @param {{ x: number, y: number }} point Point.
  * @param {{ x: number, y: number }[]} polygon Polygon.
  * @returns {number}
  */
 function pointToPolygonDistance(point, polygon) {
-    const points = polygon.map(pointValue)
+    const points = polygonPoints(polygon)
     if (points.length === 0) return 0
     if (pointInPolygon(point, points)) return 0
-    return NumberExtent.min(
-        polygonEdges(points).map(([start, end]) =>
-            pointToSegmentDistance(point, start, end)
-        )
-    )
+    let nearest = Infinity
+    if (points.length > 1) {
+        let start = points[points.length - 1]
+        for (let index = 0; index < points.length; index += 1) {
+            const end = points[index]
+            nearest = Math.min(
+                nearest,
+                squaredSegmentDistance(point, start, end)
+            )
+            start = end
+        }
+    }
+    return Math.sqrt(nearest)
 }
 
 /**
@@ -513,23 +561,24 @@ function pointToPolygonDistance(point, polygon) {
  * @returns {number}
  */
 function segmentToPolygonDistance(start, end, polygon) {
-    const points = polygon.map(pointValue)
+    const points = polygonPoints(polygon)
     if (points.length === 0) return 0
-    if (pointInPolygon(start, points) || pointInPolygon(end, points)) return 0
-    if (
-        polygonEdges(points).some((edge) =>
-            segmentsIntersect(start, end, ...edge)
-        )
-    ) {
-        return 0
+    const startDistance = pointToPolygonDistance(start, points)
+    // A circle is a segment without length and needs no second look.
+    if (startDistance === 0 || (start === end && points.length > 1)) {
+        return startDistance
     }
-    return Math.min(
-        pointToPolygonDistance(start, points),
-        pointToPolygonDistance(end, points),
-        NumberExtent.min(
-            points.map((point) => pointToSegmentDistance(point, start, end))
-        )
-    )
+    const endDistance = pointToPolygonDistance(end, points)
+    if (endDistance === 0) return 0
+    let nearest = Infinity
+    let previous = points[points.length - 1]
+    for (let index = 0; index < points.length; index += 1) {
+        const point = points[index]
+        if (segmentsIntersect(start, end, previous, point)) return 0
+        nearest = Math.min(nearest, squaredSegmentDistance(point, start, end))
+        previous = point
+    }
+    return Math.min(startDistance, endDistance, Math.sqrt(nearest))
 }
 
 /**

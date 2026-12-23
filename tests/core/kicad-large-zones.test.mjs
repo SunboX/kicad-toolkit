@@ -105,6 +105,53 @@ test('distances between areas with very many corners are measured', () => {
     }
 })
 
+test('clicks measure areas in place instead of copying their corners', () => {
+    // A copy for every click and move of the mouse fills the memory.
+    const points = corners().slice(0, 1000)
+    for (const name of ['map', 'slice', 'filter', Symbol.iterator]) {
+        Object.defineProperty(points, name, {
+            value: () => assert.fail(`corners are read with ${String(name)}`)
+        })
+    }
+    const area = { kind: 'polygon', points }
+    const clearance = (geometry) =>
+        Geometry.clearanceBetweenGeometries(geometry, area).clearance
+    const start = { x: CENTER + RADIUS + 3, y: CENTER }
+
+    assert.equal(clearance(Geometry.circleGeometry(start, 1)), 2)
+    assert.equal(
+        clearance({
+            kind: 'segment',
+            start,
+            end: { x: start.x + 4, y: CENTER },
+            radius: 0.5
+        }),
+        2.5
+    )
+})
+
+test('distances to areas read incomplete corners as before', () => {
+    const area = {
+        kind: 'polygon',
+        points: [{ x: '0', y: 0 }, { x: 10 }, { x: 10, y: 10 }, { y: '10' }]
+    }
+    const clearance = (x, y, end = null) =>
+        Geometry.clearanceBetweenGeometries(
+            end
+                ? { kind: 'segment', start: { x, y }, end, radius: 0 }
+                : Geometry.circleGeometry({ x, y }, 0),
+            area
+        ).clearance
+
+    assert.equal(clearance(5, 5), 0)
+    assert.equal(clearance(13, 14), 5)
+    assert.equal(clearance(-2, 5), 2)
+    // Both ends lie outside, the segment crosses the area or its corner is
+    // closer than its ends are.
+    assert.equal(clearance(-5, 5, { x: 15, y: 5 }), 0)
+    assert.equal(clearance(9, 13, { x: 13, y: 9 }), 1.414214)
+})
+
 test('extents take any count and behave like the functions of Math', () => {
     for (const values of [[], [3], [2, -4, 7], [1, NaN, 2], [-0, 0]]) {
         assert.ok(Object.is(NumberExtent.min(values), Math.min(...values)))
