@@ -9,6 +9,7 @@ import { CircuitJsonModelProjectionContext } from './CircuitJsonModelProjectionC
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonGeneratedAssetContext } from './CircuitJsonGeneratedAssetContext.mjs'
 import { CircuitJsonPcbArtworkBuilder } from './CircuitJsonPcbArtworkBuilder.mjs'
+import { CircuitJsonPcbCopperLayerNames } from './CircuitJsonPcbCopperLayerNames.mjs'
 import { CircuitJsonPcbCopperPourBuilder } from './CircuitJsonPcbCopperPourBuilder.mjs'
 import { CircuitJsonPcbCadComponentBuilder } from './CircuitJsonPcbCadComponentBuilder.mjs'
 import { CircuitJsonPcbKeepoutBuilder } from './CircuitJsonPcbKeepoutBuilder.mjs'
@@ -79,6 +80,7 @@ export class CircuitJsonModelAdapter {
                 idScope
             )
         }
+        CircuitJsonPcbCopperLayerNames.apply(circuitJson)
         CircuitJsonModelAdapter.#appendBom(circuitJson, model, idScope)
         CircuitJsonSourceComponentCanonicalizer.normalize(circuitJson)
         CircuitJsonProjectMetadataBuilder.finalize(

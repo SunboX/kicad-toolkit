@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
+import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 
 const ZONE_TYPES = [
@@ -45,10 +46,9 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
      * Builds the keepout zone nodes of the board. Keepouts of parts belong
      * into their footprints.
      * @param {object} context Export context.
-     * @param {{ copperLayer: Function }} options Builder hooks.
      * @returns {Array[]}
      */
-    static keepoutNodes(context, options) {
+    static keepoutNodes(context) {
         return context.elements
             .filter(
                 (element) =>
@@ -58,8 +58,7 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
             .map((element, index) =>
                 CircuitJsonKicadProjectPcbZoneBuilder.keepoutNode(
                     element,
-                    index,
-                    options
+                    index
                 )
             )
             .filter(Boolean)
@@ -69,17 +68,15 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
      * Builds the keepout zone nodes of one footprint. KiCad states them in
      * places of the board, not of the footprint.
      * @param {{ element: object, index: number }[]} rows PCB rows of the part.
-     * @param {{ copperLayer: Function }} options Builder hooks.
      * @returns {Array[]}
      */
-    static footprintKeepoutNodes(rows, options) {
+    static footprintKeepoutNodes(rows) {
         return rows
             .filter(({ element }) => element?.type === KEEPOUT_TYPE)
             .map(({ element, index }) =>
                 CircuitJsonKicadProjectPcbZoneBuilder.keepoutNode(
                     element,
-                    index,
-                    options
+                    index
                 )
             )
             .filter(Boolean)
@@ -98,7 +95,9 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
         if (!rings.outer.length) return null
         const netName = options.netName(context, element)
         const netId = netName ? context.netMap.get(netName) || 0 : 0
-        const layer = options.copperLayer(element.layer)
+        const layer = options.copperLayer(
+            Layers.exact(element.layer, element.source_layer)
+        )
 
         return [
             'zone',
@@ -147,10 +146,9 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
      * Builds one PCB keepout zone node.
      * @param {object} element Keepout element.
      * @param {number} index Keepout index.
-     * @param {{ copperLayer: Function }} options Builder hooks.
      * @returns {Array | null}
      */
-    static keepoutNode(element, index, options) {
+    static keepoutNode(element, index) {
         const rings = CircuitJsonKicadProjectPcbZoneBuilder.rings(element)
         if (!rings.outer.length) return null
         const id = CircuitJsonKicadProjectPcbZoneBuilder.keepoutId(
@@ -159,10 +157,8 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
         )
         const targets =
             CircuitJsonKicadProjectPcbZoneBuilder.keepoutTargets(element)
-        const layers = CircuitJsonKicadProjectPcbZoneBuilder.keepoutLayers(
-            element,
-            options
-        )
+        const layers =
+            CircuitJsonKicadProjectPcbZoneBuilder.keepoutLayers(element)
 
         return [
             'zone',
@@ -235,10 +231,9 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
      * Resolves the layers of a keepout: the copper layers, and the further
      * ones that a KiCad file named.
      * @param {object} element Keepout element.
-     * @param {{ copperLayer: Function }} options Builder hooks.
      * @returns {string[]}
      */
-    static keepoutLayers(element, options) {
+    static keepoutLayers(element) {
         const copper =
             Array.isArray(element.layers) && element.layers.length
                 ? element.layers
@@ -252,7 +247,7 @@ export class CircuitJsonKicadProjectPcbZoneBuilder {
         )
         return [
             ...new Set([
-                ...copper.map((layer) => options.copperLayer(layer)),
+                ...Layers.exactList(copper, element.source_layers),
                 ...further
             ])
         ]

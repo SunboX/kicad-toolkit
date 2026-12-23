@@ -218,9 +218,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ...Metadata.footprintEmbeddedFontNodes(row),
             ...CircuitJsonKicadProjectPcbBuilder.padNodes(context, row),
             ...ArtworkBuilder.nodes(context, row),
-            ...ZoneBuilder.footprintKeepoutNodes(PcbRows.owned(context, row), {
-                copperLayer: Layers.copper
-            }),
+            ...ZoneBuilder.footprintKeepoutNodes(PcbRows.owned(context, row)),
             ...ModelBuilder.modelNodes(context, row)
         ]
     }
@@ -496,6 +494,24 @@ export class CircuitJsonKicadProjectPcbBuilder {
      */
     static routePointLayer(point, role) {
         if (!point) return ''
+        const layer = CircuitJsonKicadProjectPcbBuilder.#namedPointLayer(
+            point,
+            role
+        )
+        const stated =
+            point.route_type === 'via'
+                ? point.source_layers?.[role === 'start' ? 1 : 0]
+                : point.source_layer
+        return Layers.exact(layer, stated)
+    }
+
+    /**
+     * Resolves the layer that a route point names.
+     * @param {object} point Route point.
+     * @param {'start' | 'end'} role Segment role.
+     * @returns {unknown}
+     */
+    static #namedPointLayer(point, role) {
         if (point.route_type === 'through_pad') {
             return role === 'start'
                 ? point.end_layer || point.to_layer || point.layer
@@ -557,9 +573,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
      * @returns {Array[]}
      */
     static keepoutZones(context) {
-        return ZoneBuilder.keepoutNodes(context, {
-            copperLayer: Layers.copper
-        })
+        return ZoneBuilder.keepoutNodes(context)
     }
 
     /**
@@ -643,7 +657,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
             ? layers
             : [via.from_layer, via.to_layer].filter(Boolean)
         if (!resolvedLayers.length) return ['F.Cu', 'B.Cu']
-        return resolvedLayers.map((layer) => Layers.copper(layer))
+        return Layers.exactList(resolvedLayers, via.source_layers)
     }
 
     /**

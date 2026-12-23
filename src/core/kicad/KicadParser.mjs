@@ -424,6 +424,8 @@ function normalizePad(pad, footprints) {
         componentIndex: componentIndexForFootprint(footprints, pad.footprintId),
         offsetTopX: toMil(layers.top.offset.x),
         offsetTopY: toMil(layers.top.offset.y),
+        offsetMidX: toMil(layers.mid.offset.x),
+        offsetMidY: toMil(layers.mid.offset.y),
         offsetBottomX: toMil(layers.bottom.offset.x),
         offsetBottomY: toMil(layers.bottom.offset.y),
         padMode: padModeCode(pad.padstack?.mode),

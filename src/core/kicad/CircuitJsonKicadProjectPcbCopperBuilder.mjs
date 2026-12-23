@@ -221,7 +221,10 @@ export class CircuitJsonKicadProjectPcbCopperBuilder {
             tail: [
                 ['stroke', ['width', width], ['type', 'solid']],
                 ...Layers.copperNodes(
-                    element.layer ?? element.route?.[0]?.layer,
+                    Layers.exact(
+                        element.layer ?? element.route?.[0]?.layer,
+                        element.source_layer ?? element.route?.[0]?.source_layer
+                    ),
                     element
                 ),
                 ...net,

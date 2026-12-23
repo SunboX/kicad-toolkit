@@ -241,6 +241,11 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   bridges that have no width. Marks for spokes and for the number are no copper.
 - `source_layers` lists the KiCad layers of a pad that differ from the usual
   ones, for example of a pad without paste.
+- CircuitJSON names eight inner copper layers, KiCad has thirty. Everything deeper
+  than `In8.Cu` is on `inner8` too, so copper from the inside never appears on the
+  outside. Rows and points of a route on these layers state the exact one as
+  `source_layer`. Those on several layers, such as vias, ports, and keepouts, list
+  all of them as `source_layers`. The exporter reads both.
 - `source_net_id` names the net of a pad to which no track leads.
 
 Coordinates of a KiCad sheet or symbol are millimeters. Other sources may count

@@ -111,6 +111,40 @@ export class CircuitJsonKicadProjectPcbLayers {
     }
 
     /**
+     * Returns the exact layer of a row. Several deep inner layers share the
+     * last name that CircuitJSON has, and the KiCad layer beside tells them
+     * apart. It never moves copper between the inside and the outside.
+     * @param {unknown} layer Layer that the row names.
+     * @param {unknown} stated KiCad layer that the row states beside.
+     * @returns {unknown}
+     */
+    static exact(layer, stated) {
+        const { copper } = CircuitJsonKicadProjectPcbLayers
+        return isInner(copper(layer)) && isInner(stated) ? stated : layer
+    }
+
+    /**
+     * Resolves the copper layers of a row on several ones, from the top to the
+     * bottom.
+     * @param {unknown[]} layers Layers that the row names.
+     * @param {unknown} stated KiCad layers that the row states beside.
+     * @returns {string[]}
+     */
+    static exactList(layers, stated) {
+        const names = layers.map((layer) =>
+            CircuitJsonKicadProjectPcbLayers.copper(layer)
+        )
+        const inner = (Array.isArray(stated) ? stated : []).filter(isInner)
+        if (!inner.length || !names.some(isInner)) return names
+        const outer = names.filter((name) => !isInner(name))
+        return [...new Set([...outer, ...inner])].sort(
+            (left, right) =>
+                KicadLayerResolver.ordinalForLayer(left) -
+                KicadLayerResolver.ordinalForLayer(right)
+        )
+    }
+
+    /**
      * Counts the copper layers a board needs for its stated stack and for the
      * layers its rows use.
      * @param {object} context Export context.
@@ -132,9 +166,13 @@ export class CircuitJsonKicadProjectPcbLayers {
                                   entry?.layer,
                                   entry?.from_layer,
                                   entry?.to_layer,
-                                  ...(Array.isArray(entry?.layers)
-                                      ? entry.layers
-                                      : [])
+                                  entry?.source_layer,
+                                  ...[
+                                      entry?.layers,
+                                      entry?.source_layers
+                                  ].flatMap((layers) =>
+                                      Array.isArray(layers) ? layers : []
+                                  )
                               ])
                               .map((layer) =>
                                   CircuitJsonKicadProjectPcbLayers.#innerNumber(
@@ -163,6 +201,15 @@ export class CircuitJsonKicadProjectPcbLayers {
         const match = /^(?:inner(\d+)|in(\d+)\.cu)$/iu.exec(Utils.text(name))
         return match ? Number(match[1] || match[2]) : 0
     }
+}
+
+/**
+ * Returns whether a name is that of an inner copper layer of KiCad.
+ * @param {unknown} name Layer name.
+ * @returns {boolean}
+ */
+function isInner(name) {
+    return KicadLayerResolver.layerClass(Utils.text(name)) === 'inner_copper'
 }
 
 /**

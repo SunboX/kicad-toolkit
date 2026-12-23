@@ -14,19 +14,19 @@ export class CircuitJsonModelAdapterPadFace {
      * @returns {unknown}
      */
     static shapeName(pad, layer) {
-        const isBottom = layer === 'bottom'
-        const activeName = isBottom ? pad.shapeBottomName : pad.shapeTopName
-        const oppositeName = isBottom ? pad.shapeTopName : pad.shapeBottomName
-        const activeCode = isBottom ? pad.shapeBottom : pad.shapeTop
-        const oppositeCode = isBottom ? pad.shapeTop : pad.shapeBottom
+        const [active, ...others] = CircuitJsonModelAdapterPadFace.#faces(layer)
+        const codes = [active, ...others].map((face) =>
+            CircuitJsonModelAdapterPadFace.#shapeNameFromCode(
+                pad['shape' + face]
+            )
+        )
 
         return (
-            activeName ||
+            pad[`shape${active}Name`] ||
             pad.shapeName ||
             pad.shape ||
-            oppositeName ||
-            CircuitJsonModelAdapterPadFace.#shapeNameFromCode(activeCode) ||
-            CircuitJsonModelAdapterPadFace.#shapeNameFromCode(oppositeCode) ||
+            others.map((face) => pad[`shape${face}Name`]).find(Boolean) ||
+            codes.find(Boolean) ||
             ''
         )
     }
@@ -39,15 +39,14 @@ export class CircuitJsonModelAdapterPadFace {
      * @returns {number}
      */
     static size(pad, layer, axis) {
-        const isBottom = layer === 'bottom'
-        const activeKey = `size${isBottom ? 'Bottom' : 'Top'}${axis}`
-        const oppositeKey = `size${isBottom ? 'Top' : 'Bottom'}${axis}`
-        const rawKey = axis === 'X' ? 'width' : 'height'
+        const [active, ...others] = CircuitJsonModelAdapterPadFace.#faces(layer)
+        const raw = Number(pad[axis === 'X' ? 'width' : 'height'])
         const candidates = [
-            pad[activeKey],
+            pad[`size${active}${axis}`],
             pad[`size${axis}`],
-            pad[oppositeKey],
-            pad[rawKey]
+            ...others.map((face) => pad[`size${face}${axis}`]),
+            // Fields that a KiCad pad states itself are in millimeters.
+            pad.kicadPad ? raw * MILS_PER_MM : raw
         ]
 
         for (const candidate of candidates) {
@@ -64,22 +63,28 @@ export class CircuitJsonModelAdapterPadFace {
      * @returns {{ x: number, y: number }}
      */
     static offset(pad, layer) {
-        const isBottom = layer === 'bottom'
-        const activeSide = isBottom ? 'Bottom' : 'Top'
-        const oppositeSide = isBottom ? 'Top' : 'Bottom'
-
-        return {
-            x: CircuitJsonModelAdapterPadFace.#firstFinite([
-                pad[`offset${activeSide}X`],
-                pad.offsetX,
-                pad[`offset${oppositeSide}X`]
-            ]),
-            y: CircuitJsonModelAdapterPadFace.#firstFinite([
-                pad[`offset${activeSide}Y`],
-                pad.offsetY,
-                pad[`offset${oppositeSide}Y`]
+        const [active, ...others] = CircuitJsonModelAdapterPadFace.#faces(layer)
+        const [x, y] = ['X', 'Y'].map((axis) =>
+            CircuitJsonModelAdapterPadFace.#firstFinite([
+                pad[`offset${active}${axis}`],
+                pad[`offset${axis}`],
+                ...others.map((face) => pad[`offset${face}${axis}`])
             ])
-        }
+        )
+
+        return { x, y }
+    }
+
+    /**
+     * Resolves the corner radius of the active face.
+     * @param {Record<string, unknown>} pad Renderer-model pad.
+     * @param {string} layer Canonical copper layer.
+     * @returns {unknown} Percentage as the renderer model states it.
+     */
+    static cornerRadius(pad, layer) {
+        return pad[
+            'cornerRadius' + CircuitJsonModelAdapterPadFace.#faces(layer)[0]
+        ]
     }
 
     /**
@@ -112,6 +117,8 @@ export class CircuitJsonModelAdapterPadFace {
         if (explicit !== undefined && explicit !== null) {
             return Boolean(explicit)
         }
+        // No solder mask lies on copper inside of a board.
+        if (layer.startsWith('inner')) return undefined
 
         const tenting =
             layer === 'bottom' ? pad.isTentingBottom : pad.isTentingTop
@@ -147,6 +154,19 @@ export class CircuitJsonModelAdapterPadFace {
 
         const expansion = Number(pad.solderMaskExpansion)
         return Number.isFinite(expansion) ? round(expansion / MILS_PER_MM) : 0
+    }
+
+    /**
+     * Lists the faces of a pad as its fields name them, beginning with the one
+     * on a layer. Fields of the other ones stand in for missing ones.
+     * @param {string} layer Canonical copper layer.
+     * @returns {string[]}
+     */
+    static #faces(layer) {
+        if (layer === 'bottom') return ['Bottom', 'Top']
+        return layer.startsWith('inner')
+            ? ['Mid', 'Top', 'Bottom']
+            : ['Top', 'Bottom']
     }
 
     /**

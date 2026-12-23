@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPcbLayers as Layers } from './CircuitJsonKicadProjectPcbLayers.mjs'
 import { CircuitJsonKicadProjectPcbNetResolver as NetResolver } from './CircuitJsonKicadProjectPcbNetResolver.mjs'
 import { CircuitJsonKicadProjectPcbPadGeometry as Geometry } from './CircuitJsonKicadProjectPcbPadGeometry.mjs'
 import { CircuitJsonKicadProjectPcbRows as PcbRows } from './CircuitJsonKicadProjectPcbRows.mjs'
@@ -178,11 +179,12 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
             return pad.source_layers.map((layer) => Utils.text(layer))
         }
         if (type !== 'smd') return ['*.Cu', '*.Mask']
-        const side =
-            Utils.side(CircuitJsonKicadProjectPcbPadBuilder.#layer(pad)) ===
-            'bottom'
-                ? 'B'
-                : 'F'
+        const copper = Layers.copper(
+            CircuitJsonKicadProjectPcbPadBuilder.#layer(pad)
+        )
+        const side = /^([FB])\./u.exec(copper)?.[1]
+        // Copper inside of a board has no openings in the masks.
+        if (!side) return [copper]
         if (pad.type === OPENING_TYPE) return [side + '.Paste']
         return pad.is_covered_with_solder_mask === true
             ? [side + '.Cu', side + '.Paste']

@@ -459,10 +459,10 @@ export class CircuitJsonModelAdapterPrimitives {
             return CircuitJsonModelAdapterPrimitives.round(explicitRadius)
         }
 
-        const activeCornerRadius =
-            CircuitJsonModelAdapterPrimitives.layerName(pad) === 'bottom'
-                ? pad.cornerRadiusBottom
-                : pad.cornerRadiusTop
+        const activeCornerRadius = CircuitJsonModelAdapterPadFace.cornerRadius(
+            pad,
+            CircuitJsonModelAdapterPrimitives.layerName(pad)
+        )
         const ratio =
             CircuitJsonModelAdapterPrimitives.#percentRatio(
                 activeCornerRadius
