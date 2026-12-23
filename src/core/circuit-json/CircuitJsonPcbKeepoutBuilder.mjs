@@ -4,6 +4,7 @@
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { KicadPcbKeepoutAreas } from '../kicad/KicadPcbKeepoutAreas.mjs'
+import { NumberExtent } from '../kicad/NumberExtent.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 
@@ -88,8 +89,8 @@ export class CircuitJsonPcbKeepoutBuilder {
     static #shape(points) {
         const xs = points.map((point) => point.x)
         const ys = points.map((point) => point.y)
-        const [left, right] = [Math.min(...xs), Math.max(...xs)]
-        const [low, high] = [Math.min(...ys), Math.max(...ys)]
+        const [left, right] = [NumberExtent.min(xs), NumberExtent.max(xs)]
+        const [low, high] = [NumberExtent.min(ys), NumberExtent.max(ys)]
         const isBox =
             points.length === 4 &&
             points.every((point, index) => {

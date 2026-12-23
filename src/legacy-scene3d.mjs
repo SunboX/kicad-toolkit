@@ -19,6 +19,7 @@ import { KicadScene3dModelRegistryAdapter } from './KicadScene3dModelRegistryAda
 import { KicadScene3dWrlUnitScaleAdapter } from './KicadScene3dWrlUnitScaleAdapter.mjs'
 import { PcbFootprintPadAxisNormalizer } from './ui/PcbFootprintPadAxisNormalizer.mjs'
 import { KicadStrokeFont } from './ui/KicadStrokeFont.mjs'
+import { NumberExtent } from './core/kicad/NumberExtent.mjs'
 
 const milsPerMillimeter = 1000 / 25.4
 const kicadTextLineSpacingRatio = 1.61
@@ -887,10 +888,10 @@ function drawingBounds(points) {
     }
 
     return {
-        minX: Math.min(...normalizedPoints.map((point) => point.x)),
-        minY: Math.min(...normalizedPoints.map((point) => point.y)),
-        maxX: Math.max(...normalizedPoints.map((point) => point.x)),
-        maxY: Math.max(...normalizedPoints.map((point) => point.y))
+        minX: NumberExtent.min(normalizedPoints.map((point) => point.x)),
+        minY: NumberExtent.min(normalizedPoints.map((point) => point.y)),
+        maxX: NumberExtent.max(normalizedPoints.map((point) => point.x)),
+        maxY: NumberExtent.max(normalizedPoints.map((point) => point.y))
     }
 }
 

@@ -583,7 +583,9 @@ export class KicadProjectLoader {
                 })
             }
             const target = grouped.get(key)
-            target.designators.push(...row.designators)
+            for (const designator of row.designators) {
+                target.designators.push(designator)
+            }
             target.quantity = target.designators.length
         }
         return [...grouped.values()]

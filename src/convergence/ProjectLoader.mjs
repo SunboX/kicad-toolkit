@@ -430,7 +430,7 @@ export class ProjectLoader {
                 totalBytes,
                 name
             )
-            attachedAssets.push(...assets)
+            for (const asset of assets) attachedAssets.push(asset)
             prepared.push({ name, bytes })
         }
         const originalNames = ArchiveEntryPath.unique(
@@ -591,7 +591,9 @@ export class ProjectLoader {
                 )
             )
             state.documents.push(document)
-            state.diagnostics.push(...(document.diagnostics || []))
+            for (const diagnostic of document.diagnostics || []) {
+                state.diagnostics.push(diagnostic)
+            }
             state.successfulCandidateCount += 1
         } catch (error) {
             state.failureCount += 1

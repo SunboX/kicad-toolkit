@@ -327,6 +327,8 @@ Filled zone objects preserve the first contour on `points` for compatibility
 and expose all recovered contours on `contours` when the source filled polygon
 contains multiple point lists. Circuit JSON polygon projections keep the first
 contour in `segments` and expose additive contour segment groups on `contours`.
+The first of these groups is the same list as `segments`, since fills hold most of
+a large board.
 Circuit JSON output also emits copper-layer zone projections as
 `pcb_copper_pour` polygon elements. Via layer spans are preserved when the
 source declares explicit start and end copper layers.

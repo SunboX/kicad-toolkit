@@ -57,17 +57,16 @@ export class CircuitJsonPcbArtworkBuilder {
                     )
                 )
                 .filter(Boolean)
-            circuitJson.push(
-                ...(elements.length
-                    ? elements
-                    : CircuitJsonPcbArtworkBuilder.#drawnCopper(
-                          circuitJson,
-                          idScope,
-                          drawing,
-                          drawingIndex,
-                          options
-                      ))
-            )
+            const rows = elements.length
+                ? elements
+                : CircuitJsonPcbArtworkBuilder.#drawnCopper(
+                      circuitJson,
+                      idScope,
+                      drawing,
+                      drawingIndex,
+                      options
+                  )
+            for (const row of rows) circuitJson.push(row)
         }
     }
 

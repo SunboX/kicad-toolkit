@@ -1,3 +1,5 @@
+import { NumberExtent } from './NumberExtent.mjs'
+
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -219,11 +221,21 @@ export class Geometry {
      * @returns {{ minX: number, minY: number, maxX: number, maxY: number, width: number, height: number }}
      */
     static boundsFromPoints(points) {
-        const finitePoints = points.filter((point) => {
-            return Number.isFinite(point.x) && Number.isFinite(point.y)
-        })
+        // Filled zones of large boards have more points than one call may
+        // take arguments, so the bounds are collected point by point.
+        let minX = Infinity
+        let minY = Infinity
+        let maxX = -Infinity
+        let maxY = -Infinity
+        for (const { x, y } of points) {
+            if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+            minX = Math.min(minX, x)
+            minY = Math.min(minY, y)
+            maxX = Math.max(maxX, x)
+            maxY = Math.max(maxY, y)
+        }
 
-        if (finitePoints.length === 0) {
+        if (minX === Infinity) {
             return {
                 minX: 0,
                 minY: 0,
@@ -233,13 +245,6 @@ export class Geometry {
                 height: 1
             }
         }
-
-        const xs = finitePoints.map((point) => point.x)
-        const ys = finitePoints.map((point) => point.y)
-        const minX = Math.min(...xs)
-        const minY = Math.min(...ys)
-        const maxX = Math.max(...xs)
-        const maxY = Math.max(...ys)
 
         return {
             minX,
@@ -316,7 +321,7 @@ function analyticClearance(first, second) {
         const clearances = (first.parts || [])
             .map((part) => analyticClearance(part, second))
             .filter((clearance) => clearance !== null)
-        return clearances.length ? Math.min(...clearances) : null
+        return clearances.length ? NumberExtent.min(clearances) : null
     }
     if (secondKind === 'compound') return analyticClearance(second, first)
 
@@ -493,8 +498,8 @@ function pointToPolygonDistance(point, polygon) {
     const points = polygon.map(pointValue)
     if (points.length === 0) return 0
     if (pointInPolygon(point, points)) return 0
-    return Math.min(
-        ...polygonEdges(points).map(([start, end]) =>
+    return NumberExtent.min(
+        polygonEdges(points).map(([start, end]) =>
             pointToSegmentDistance(point, start, end)
         )
     )
@@ -521,7 +526,9 @@ function segmentToPolygonDistance(start, end, polygon) {
     return Math.min(
         pointToPolygonDistance(start, points),
         pointToPolygonDistance(end, points),
-        ...points.map((point) => pointToSegmentDistance(point, start, end))
+        NumberExtent.min(
+            points.map((point) => pointToSegmentDistance(point, start, end))
+        )
     )
 }
 
@@ -547,11 +554,15 @@ function polygonToPolygonDistance(first, second) {
         }
     }
     return Math.min(
-        ...firstPoints.map((point) =>
-            pointToPolygonDistance(point, secondPoints)
+        NumberExtent.min(
+            firstPoints.map((point) =>
+                pointToPolygonDistance(point, secondPoints)
+            )
         ),
-        ...secondPoints.map((point) =>
-            pointToPolygonDistance(point, firstPoints)
+        NumberExtent.min(
+            secondPoints.map((point) =>
+                pointToPolygonDistance(point, firstPoints)
+            )
         )
     )
 }

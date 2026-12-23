@@ -1,3 +1,5 @@
+import { NumberExtent } from './core/kicad/NumberExtent.mjs'
+
 const CIRCLE_SEGMENTS = 32
 const ROUNDED_RECT_CORNER_SEGMENTS = 16
 const RENDER_PAD_SHAPE_RECTANGULAR = 2
@@ -704,10 +706,10 @@ export class KicadScene3dSilkscreenKeepoutAdapter {
         const ys = points.map((point) => point.y)
 
         return {
-            minX: Math.min(...xs),
-            minY: Math.min(...ys),
-            maxX: Math.max(...xs),
-            maxY: Math.max(...ys)
+            minX: NumberExtent.min(xs),
+            minY: NumberExtent.min(ys),
+            maxX: NumberExtent.max(xs),
+            maxY: NumberExtent.max(ys)
         }
     }
 

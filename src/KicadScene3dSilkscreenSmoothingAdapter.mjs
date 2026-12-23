@@ -1,3 +1,5 @@
+import { NumberExtent } from './core/kicad/NumberExtent.mjs'
+
 const SMOOTH_CIRCLE_SEGMENTS = 256
 const SMOOTH_ROUNDED_CORNER_SEGMENTS = 16
 const SMOOTH_CAPSULE_CAP_SEGMENTS = 32
@@ -181,8 +183,8 @@ export class KicadScene3dSilkscreenSmoothingAdapter {
         )
         const radius =
             radii.reduce((sum, value) => sum + value, 0) / radii.length
-        const maxError = Math.max(
-            ...radii.map((value) => Math.abs(value - radius))
+        const maxError = NumberExtent.max(
+            radii.map((value) => Math.abs(value - radius))
         )
         const tolerance = Math.max(
             GEOMETRY_EPSILON,
@@ -431,8 +433,8 @@ export class KicadScene3dSilkscreenSmoothingAdapter {
             return null
         }
 
-        const maxError = Math.max(
-            ...points.map((point) => {
+        const maxError = NumberExtent.max(
+            points.map((point) => {
                 const radius = Math.hypot(
                     point.x - circle.centerX,
                     point.y - circle.centerY

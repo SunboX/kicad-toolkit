@@ -1,3 +1,5 @@
+import { NumberExtent } from './core/kicad/NumberExtent.mjs'
+
 // SPDX-FileCopyrightText: 2026 André Fiedler
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -518,10 +520,10 @@ export class PcbScene3dSilkscreenCutoutBuilder {
         const ys = points.map((point) => point.y)
 
         return {
-            minX: Math.min(...xs),
-            minY: Math.min(...ys),
-            maxX: Math.max(...xs),
-            maxY: Math.max(...ys)
+            minX: NumberExtent.min(xs),
+            minY: NumberExtent.min(ys),
+            maxX: NumberExtent.max(xs),
+            maxY: NumberExtent.max(ys)
         }
     }
 }

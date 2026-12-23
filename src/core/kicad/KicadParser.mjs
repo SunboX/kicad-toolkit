@@ -873,7 +873,11 @@ function componentIndexForFootprint(footprints, footprintId) {
  * @returns {object}
  */
 function zonePolygonFromDrawing(zone) {
-    const contours = zone.contours?.length ? zone.contours : [zone.points || []]
+    const contours = (
+        zone.contours?.length ? zone.contours : [zone.points || []]
+    ).map((points) =>
+        KicadBoardOutlineBuilder.segmentsFromPoints(points, toMil)
+    )
     return {
         layer: zone.layer,
         ...optionalNetIndex(zone.netIndex),
@@ -882,17 +886,11 @@ function zonePolygonFromDrawing(zone) {
         connectPads: zone.connectPads || {},
         minThickness: zone.minThickness,
         fillPolicy: zone.fillPolicy || {},
-        segments: KicadBoardOutlineBuilder.segmentsFromPoints(
-            contours[0] || [],
-            toMil
-        ),
-        contours: contours
-            .map((points) =>
-                KicadBoardOutlineBuilder.segmentsFromPoints(points, toMil)
-            )
-            .filter((entry) => {
-                return entry.length > 0
-            })
+        // The outer contour is shared, since fills hold most of a large board.
+        segments: contours[0],
+        contours: contours.filter((entry) => {
+            return entry.length > 0
+        })
     }
 }
 

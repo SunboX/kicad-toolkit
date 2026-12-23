@@ -4,6 +4,7 @@
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterElements as Elements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives as Primitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { NumberExtent } from '../kicad/NumberExtent.mjs'
 
 /**
  * Projects parsed pads of boards and library footprints into CircuitJSON.
@@ -230,8 +231,8 @@ export class CircuitJsonPcbPadBuilder {
     static #box(points) {
         const xs = points.map((point) => point.x)
         const ys = points.map((point) => point.y)
-        const [left, right] = [Math.min(...xs), Math.max(...xs)]
-        const [low, high] = [Math.min(...ys), Math.max(...ys)]
+        const [left, right] = [NumberExtent.min(xs), NumberExtent.max(xs)]
+        const [low, high] = [NumberExtent.min(ys), NumberExtent.max(ys)]
         return {
             x: Primitives.round((left + right) / 2),
             y: Primitives.round((low + high) / 2),

@@ -148,9 +148,9 @@ export class KicadBoardOutlineBuilder {
                 )
                     ? match.points.slice(1)
                     : [...match.points].reverse().slice(1)
-                points.push(
-                    ...nextPoints.map(KicadBoardOutlineBuilder.#pointObject)
-                )
+                for (const point of nextPoints) {
+                    points.push(KicadBoardOutlineBuilder.#pointObject(point))
+                }
             }
 
             contours.push(KicadBoardOutlineBuilder.#closedContour(points))

@@ -3,6 +3,7 @@
 
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { NumberExtent } from '../core/kicad/NumberExtent.mjs'
 
 const pointEpsilon = 0.01
 
@@ -34,8 +35,10 @@ export class PcbSvgBoardOutlineBuilder {
                     .join(' ') + ' Z',
             strokeWidth: Math.max(
                 0.08,
-                ...chain.segments.map(
-                    (segment) => Number(segment.strokeWidth) || 0.08
+                NumberExtent.max(
+                    chain.segments.map(
+                        (segment) => Number(segment.strokeWidth) || 0.08
+                    )
                 )
             )
         }

@@ -1,3 +1,5 @@
+import { NumberExtent } from './NumberExtent.mjs'
+
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -251,8 +253,8 @@ function padAnchorBoundsCenter(padAnchors) {
     const ys = padAnchors.map((point) => point.y)
 
     return {
-        x: (Math.min(...xs) + Math.max(...xs)) / 2,
-        y: (Math.min(...ys) + Math.max(...ys)) / 2,
+        x: (NumberExtent.min(xs) + NumberExtent.max(xs)) / 2,
+        y: (NumberExtent.min(ys) + NumberExtent.max(ys)) / 2,
         source: 'pad-anchor-center'
     }
 }
