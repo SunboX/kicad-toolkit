@@ -694,7 +694,7 @@ test('CircuitJsonKicadProjectExporter exports multilayer traces and route vias',
     assert.match(pcbText, /\(1 "In1\.Cu" signal\)/)
     assert.match(pcbText, /\(2 "In2\.Cu" signal\)/)
     assert.match(pcbText, /\(layer "In1\.Cu"\)/)
-    assert.match(pcbText, /\(via\s+\(at 2 0\)\s+\(size 0\.7\)/)
+    assert.match(pcbText, /\(via\s+blind\s+\(at 2 0\)\s+\(size 0\.7\)/)
     assert.match(pcbText, /\(layers "F\.Cu" "In1\.Cu"\)/)
 })
 

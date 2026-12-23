@@ -180,7 +180,10 @@ export class CircuitJsonKicadProjectPcbPadBuilder {
         }
         if (type !== 'smd') return ['*.Cu', '*.Mask']
         const copper = Layers.copper(
-            CircuitJsonKicadProjectPcbPadBuilder.#layer(pad)
+            Layers.exact(
+                CircuitJsonKicadProjectPcbPadBuilder.#layer(pad),
+                pad.source_layer
+            )
         )
         const side = /^([FB])\./u.exec(copper)?.[1]
         // Copper inside of a board has no openings in the masks.

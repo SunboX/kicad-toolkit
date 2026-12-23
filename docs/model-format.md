@@ -245,7 +245,8 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   than `In8.Cu` is on `inner8` too, so copper from the inside never appears on the
   outside. Rows and points of a route on these layers state the exact one as
   `source_layer`. Those on several layers, such as vias, ports, and keepouts, list
-  all of them as `source_layers`. The exporter reads both.
+  all of them as `source_layers`. The exporter reads both. A via of KiCad names the
+  two layers at its ends, so the exporter takes the outer ones of a longer list.
 - `source_net_id` names the net of a pad to which no track leads.
 
 Coordinates of a KiCad sheet or symbol are millimeters. Other sources may count

@@ -145,6 +145,39 @@ export class CircuitJsonKicadProjectPcbLayers {
     }
 
     /**
+     * Resolves the two layers at which a via ends, the upper one first. Rows
+     * may list all layers in between, and KiCad opens no board with a via that
+     * names more or less than two. One that does not tell both of its ends goes
+     * through the board.
+     * @param {unknown[]} layers Layers that the row names.
+     * @param {unknown} stated KiCad layers that the row states beside.
+     * @returns {string[]}
+     */
+    static ends(layers, stated) {
+        const names = CircuitJsonKicadProjectPcbLayers.exactList(layers, stated)
+        const sorted = [...new Set(names)].sort(
+            (left, right) =>
+                KicadLayerResolver.ordinalForLayer(left) -
+                KicadLayerResolver.ordinalForLayer(right)
+        )
+        return sorted.length > 1 ? [sorted[0], sorted.at(-1)] : ['F.Cu', 'B.Cu']
+    }
+
+    /**
+     * Returns whether one via reaches all layers that another one does.
+     * @param {string[]} ends Layers at the ends of the one, the upper one first.
+     * @param {string[]} others Layers at the ends of the other.
+     * @returns {boolean}
+     */
+    static covers(ends, others) {
+        const place = (name) => KicadLayerResolver.ordinalForLayer(name)
+        return (
+            place(ends[0]) <= place(others[0]) &&
+            place(ends[1]) >= place(others[1])
+        )
+    }
+
+    /**
      * Counts the copper layers a board needs for its stated stack and for the
      * layers its rows use.
      * @param {object} context Export context.

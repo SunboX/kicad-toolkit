@@ -71,6 +71,9 @@ The tests cover:
   and rows of KiCad, Altium, tscircuit, and unnamed software with the direction
   and the sense of their angles; fields, lines, fills, and 3D models of parts;
   vias that two rows describe; pads whose part is missing
+- Copper layers on the way to KiCad: vias that end inside of the board, that list
+  all layers in between, or that a route names with fewer layers, and pads on
+  deeper layers than CircuitJSON names
 - Pads of made-up boards: turned free outlines, pads without a number, openings
   of the paste mask, holes beside their copper, and round corners
 - Slanted texts of a made-up board on both sides, mirrored and not, of parts and

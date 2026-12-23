@@ -380,15 +380,23 @@ export class CircuitJsonKicadProjectPcbBuilder {
             const net = NetResolver.netName(context, row.via)
             const key = CircuitJsonKicadProjectPcbBuilder.viaPlaceKey(row.via)
             const samePlace = byPlace.get(key) || []
-            // One of two rows for a hole often does not know the net.
+            const layers = CircuitJsonKicadProjectPcbBuilder.viaLayers(row.via)
+            // One of two rows for a hole often does not know the net, and a
+            // route may name only the layers that it connects.
             const known = samePlace.find(
-                (entry) => !entry.net || !net || entry.net === net
+                (entry) =>
+                    (!entry.net || !net || entry.net === net) &&
+                    (Layers.covers(entry.layers, layers) ||
+                        Layers.covers(layers, entry.layers))
             )
             if (known) {
                 known.net ||= net
+                if (!Layers.covers(known.layers, layers)) {
+                    Object.assign(known, { via: row.via, layers })
+                }
                 continue
             }
-            const entry = { ...row, net }
+            const entry = { ...row, net, layers }
             byPlace.set(key, [...samePlace, entry])
             rows.push(entry)
         }
@@ -437,13 +445,17 @@ export class CircuitJsonKicadProjectPcbBuilder {
     static viaNode(context, via, index) {
         const point = Utils.point(via) || { x: 0, y: 0 }
         const netName = NetResolver.netName(context, via)
+        const layers = CircuitJsonKicadProjectPcbBuilder.viaLayers(via)
+        const isThrough = layers[0] === 'F.Cu' && layers[1] === 'B.Cu'
 
         return [
             'via',
+            // Without this word KiCad lets every via go through the board.
+            ...(isThrough ? [] : ['blind']),
             ['at', point.x, -point.y],
             ['size', Utils.number(via.outer_diameter ?? via.diameter, 0.8)],
             ['drill', Utils.number(via.hole_diameter, 0.4)],
-            ['layers', ...CircuitJsonKicadProjectPcbBuilder.viaLayers(via)],
+            ['layers', ...layers],
             ['net', netName ? context.netMap.get(netName) || 0 : 0],
             ['uuid', Utils.uuid('via:' + (via.pcb_via_id || index))]
         ]
@@ -460,10 +472,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
             Utils.round(point.x),
             Utils.round(point.y),
             Utils.number(via.outer_diameter ?? via.diameter, 0.8),
-            Utils.number(via.hole_diameter, 0.4),
-            CircuitJsonKicadProjectPcbBuilder.viaLayers(via)
-                .toSorted()
-                .join('/')
+            Utils.number(via.hole_diameter, 0.4)
         ].join(':')
     }
 
@@ -647,7 +656,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
     }
 
     /**
-     * Resolves KiCad via layers.
+     * Resolves the two KiCad layers at which a via ends.
      * @param {object} via Via element.
      * @returns {string[]}
      */
@@ -656,8 +665,7 @@ export class CircuitJsonKicadProjectPcbBuilder {
         const resolvedLayers = layers.length
             ? layers
             : [via.from_layer, via.to_layer].filter(Boolean)
-        if (!resolvedLayers.length) return ['F.Cu', 'B.Cu']
-        return Layers.exactList(resolvedLayers, via.source_layers)
+        return Layers.ends(resolvedLayers, via.source_layers)
     }
 
     /**
