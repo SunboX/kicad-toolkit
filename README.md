@@ -107,7 +107,9 @@ explicit extension subpaths. See the [migration guide](docs/migration.md).
   and right-handed Z-up 3D scene services
 - Opt-in `kicad.native-model` retention with a guarded resolver for native
   schematic, PCB, layer, and interaction fidelity without reparsing, and the
-  smaller `kicad.view-model` for viewers that need no reports
+  smaller `kicad.view-model` for viewers that need no reports. They can draw the
+  document that they show first before the rest of its project is read
+  ([`firstDocument`](docs/api.md#first-document))
 - Canonical `cad_component` rows for every visible footprint model, with exact
   project asset paths and independent board-placement and model-local
   transforms for direct viewer and ECAD Forge consumption, and the unit that

@@ -79,6 +79,13 @@ The tests cover:
   of the paste mask, holes beside their copper, and round corners
 - Numbers, texts, and attributes of the SVG markup, and the plain drawings of a
   made-up board and a made-up sheet against the complete ones
+- Joined tracks and silkscreen lines of a made-up board: only neighbors of one net,
+  layer, part, and look, at most 16 in one element, and the same order of all objects
+- The document that a viewer wants first: the order of reading, drawings equal to those
+  of the finished documents, archives, files that cannot be read, errors of the viewer,
+  and the names of nets with slashes, signs, and equal simple names
+- Rows of filled areas, their numbers, and the net rows of a board, for boards with and
+  without a list of nets
 - Slanted texts of a made-up board on both sides, mirrored and not, of parts and
   of the board: the turn of the drawing and of the click area, copper texts in
   3D, dimensions, and text boxes, against the angles KiCad draws

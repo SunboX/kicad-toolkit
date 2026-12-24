@@ -28,6 +28,9 @@ available through explicit extensions.
   `ArrayBuffer`
 - S-expression parser utilities needed by KiCad files
 - Direct board-file and project ZIP loading helpers
+- A model for viewers without the reports that they do not show, and the model of one
+  chosen document before the rest of its project is read
+- Board drawings that join neighboring tracks into fewer elements on request
 - KiCad library table, `.pretty`, `.kicad_symdir`, `.kicad_blocks`, and
   `.kicad_block` manifest, search, and render-manifest helpers
 - Project summary, grouped BOM, companion asset, asset inventory, jobset
