@@ -108,6 +108,86 @@ function readOrder(rows) {
         .map((row) => row.detail)
 }
 
+/**
+ * Encodes one board whose tracks belong to the given nets.
+ * @param {string[]} netNames Names of the nets.
+ * @param {(name: string, index: number) => string} reference How a track states its net.
+ * @param {string} [list] List of the nets, which newer files leave out.
+ * @returns {Uint8Array} Board bytes.
+ */
+function boardWithNets(netNames, reference, list = '') {
+    return ENCODER.encode(
+        '(kicad_pcb (version 20221018) (generator neutral)' +
+            ' (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)) ' +
+            list +
+            ' (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts") (width 0.1))' +
+            netNames
+                .map(
+                    (name, index) =>
+                        ` (segment (start 5 ${index + 2}) (end 20 ${index + 2})` +
+                        ` (width 0.3) (layer "F.Cu") (net ${reference(name, index)}))`
+                )
+                .join('') +
+            ')'
+    )
+}
+
+test('a viewer learns how the document will name the nets of a board', async () => {
+    const netNames = ['/A-B', '/A_B', '+3V3', '/1V8', 'GND', '~{RESET}', 'Ä']
+    const boards = {
+        'listed.kicad_pcb': boardWithNets(
+            netNames,
+            (name, index) => String(index + 1),
+            ['', ...netNames]
+                .map((name, index) => `(net ${index} "${name}")`)
+                .join(' ')
+        ),
+        'unlisted.kicad_pcb': boardWithNets(netNames, (name) => `"${name}"`)
+    }
+
+    for (const [name, data] of Object.entries(boards)) {
+        const seen = []
+        const { documents } = await ProjectLoader.loadAsync(
+            entriesOf({ [name]: data, [SHEET]: sheet('ONE') }),
+            {
+                ...VIEW,
+                firstDocument: {
+                    select: () => name,
+                    onNativeModel: (native, fileName, sourceNets) =>
+                        seen.push(...sourceNets)
+                }
+            }
+        )
+        const rows = documents
+            .find((document) => document.source.fileName === name)
+            .model.filter((element) => element.type === 'source_net')
+        const names = (nets) => nets.map((net) => [net.name, net.raw_name])
+
+        assert.equal(rows.length, netNames.length, name)
+        assert.deepEqual(names(seen), names(rows), name)
+        assert.deepEqual(
+            rows.map((net) => net.raw_name || net.name),
+            netNames,
+            name
+        )
+        assert.equal(new Set(rows.map((net) => net.name)).size, rows.length)
+    }
+})
+
+test('a viewer gets no nets of a sheet', async () => {
+    const seen = []
+    await ProjectLoader.loadAsync(entriesOf(projectFiles()), {
+        ...VIEW,
+        firstDocument: {
+            select: () => SHEET,
+            onNativeModel: (native, fileName, sourceNets) =>
+                seen.push([fileName, sourceNets])
+        }
+    })
+
+    assert.deepEqual(seen, [[SHEET, []]])
+})
+
 test('a viewer has one file read first without changing the project', async () => {
     const plain = await ProjectLoader.loadAsync(entriesOf(projectFiles()), VIEW)
     for (const name of FILES) {

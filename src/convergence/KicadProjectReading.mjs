@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonPcbNetBuilder } from '../core/circuit-json/CircuitJsonPcbNetBuilder.mjs'
 import { ParserInput } from './ParserInput.mjs'
 
 /**
@@ -29,7 +30,7 @@ export class KicadProjectReading {
 
     /**
      * @param {object[]} candidates Entries of the documents.
-     * @param {{ select: (fileNames: string[]) => unknown, onNativeModel: (native: object, fileName: string) => void } | null} [viewer] Normalized `firstDocument` option.
+     * @param {{ select: (fileNames: string[]) => unknown, onNativeModel: (native: object, fileName: string, sourceNets: object[]) => void } | null} [viewer] Normalized `firstDocument` option.
      */
     constructor(candidates, viewer = null) {
         this.#candidates = candidates
@@ -114,7 +115,11 @@ export class KicadProjectReading {
 
         return (native) => {
             try {
-                this.#viewer.onNativeModel(native, entry.name)
+                this.#viewer.onNativeModel(
+                    native,
+                    entry.name,
+                    KicadProjectReading.#sourceNets(native)
+                )
             } catch (cause) {
                 // The file itself is fine, so it must not count as unreadable.
                 this.#viewerFailure = { cause }
@@ -148,6 +153,19 @@ export class KicadProjectReading {
      */
     assertViewer() {
         if (this.#viewerFailure) throw this.#viewerFailure.cause
+    }
+
+    /**
+     * Returns the rows that the document of a board will have for its nets. A
+     * drawing names the nets as the file does, and only these rows tell how the
+     * document names them.
+     * @param {Record<string, any>} native Native model.
+     * @returns {object[]} Nothing for files without a board.
+     */
+    static #sourceNets(native) {
+        const rows = []
+        if (native.pcb) CircuitJsonPcbNetBuilder.append(rows, '', native.pcb)
+        return rows
     }
 }
 

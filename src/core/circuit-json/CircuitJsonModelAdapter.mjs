@@ -14,6 +14,7 @@ import { CircuitJsonPcbCopperPourBuilder } from './CircuitJsonPcbCopperPourBuild
 import { CircuitJsonPcbCadComponentBuilder } from './CircuitJsonPcbCadComponentBuilder.mjs'
 import { CircuitJsonPcbKeepoutBuilder } from './CircuitJsonPcbKeepoutBuilder.mjs'
 import { CircuitJsonPcbLibraryBuilder } from './CircuitJsonPcbLibraryBuilder.mjs'
+import { CircuitJsonPcbNetBuilder } from './CircuitJsonPcbNetBuilder.mjs'
 import { CircuitJsonPcbPadBuilder } from './CircuitJsonPcbPadBuilder.mjs'
 import { CircuitJsonPcbPartIdentity } from './CircuitJsonPcbPartIdentity.mjs'
 import { CircuitJsonPcbTextBuilder } from './CircuitJsonPcbTextBuilder.mjs'
@@ -348,7 +349,6 @@ export class CircuitJsonModelAdapter {
      */
     static #appendPcb(circuitJson, model, idScope, options) {
         const pcb = model.pcb || {}
-        const sourceNetIds = new Map()
         const portPlacements = []
         const boardId = Primitives.id(idScope, ['pcb_board'])
 
@@ -360,22 +360,11 @@ export class CircuitJsonModelAdapter {
             idScope
         )
 
-        for (const [netIndex, net] of Primitives.array(pcb.nets).entries()) {
-            const netName = Primitives.string(
-                net.name || net.netName,
-                `NET_${netIndex + 1}`
-            )
-            const sourceNetId = Primitives.sourceNetId(
-                idScope,
-                net.name || net.netName || netIndex
-            )
-            sourceNetIds.set(
-                String(net.name || net.netName || netIndex),
-                sourceNetId
-            )
-            sourceNetIds.set(netName, sourceNetId)
-            Elements.appendMissingSourceNet(circuitJson, sourceNetId, netName)
-        }
+        const sourceNetIds = CircuitJsonPcbNetBuilder.append(
+            circuitJson,
+            idScope,
+            pcb
+        )
 
         const parts = CircuitJsonPcbPartIdentity.of(pcb.components, idScope)
         const componentIds = CircuitJsonPcbPartIdentity.index(

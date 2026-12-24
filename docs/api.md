@@ -188,7 +188,7 @@ const project = await ProjectLoader.loadAsync(entries, {
     firstDocument: {
         select: (fileNames) =>
             fileNames.find((name) => /\.kicad_pcb$/iu.test(name)),
-        onNativeModel: (native, fileName) =>
+        onNativeModel: (native, fileName, sourceNets) =>
             show(fileName, PcbSvgRenderer.render(native, { side: 'top' }))
     }
 })
@@ -201,7 +201,11 @@ model as soon as it is complete, which is after about half the time that the
 whole document takes. The drawings of this model are those of the finished
 document. The model may hold more than the result keeps. It must not be
 changed, and not be used after the call, since the loader goes on working with
-it.
+it. `sourceNets` lists the `source_net` rows that the document of a board will
+have, without its scope in their ids. The drawing names the nets as the file
+does, for example `/GPIO0`, and these rows tell the `name` that the document
+uses instead, here `GPIO0`, beside the `raw_name`. The list is empty for all
+other files.
 
 The order of documents and diagnostics in the result does not depend on the
 choice. If `select` returns no name of the list, all files are read in their
