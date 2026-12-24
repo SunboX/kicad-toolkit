@@ -419,6 +419,48 @@ test('browser entrypoints do not load Node built-ins', async () => {
 })
 
 /**
+ * The workflow publishes without anyone confirming it, so a release has to pass
+ * the tests first, and nothing may be published from a branch.
+ * npm compares the repository address with the repository of the workflow.
+ */
+test('releases reach npm only tested and only from a version tag', async () => {
+    const packageConfig = JSON.parse(
+        await readFile(new URL('../package.json', import.meta.url), 'utf8')
+    )
+    const workflow = await readFile(
+        new URL('../.github/workflows/publish.yml', import.meta.url),
+        'utf8'
+    )
+    const [testPart, publishPart] = workflow.split(/^ {4}publish:$/m)
+
+    assert.equal(
+        packageConfig.repository.url,
+        'git+https://github.com/SunboX/kicad-toolkit.git'
+    )
+    assert.match(testPart, /^ {4}release:\n {8}types: \[published\]$/m)
+    assert.match(testPart, /^ {4}cancel-in-progress: false\n {4}queue: max$/m)
+    assert.match(testPart, /^ {14}run: npm test$/m)
+    assert.doesNotMatch(testPart, /id-token/)
+    assert.match(publishPart, /^ {8}needs: test$/m)
+    assert.match(publishPart, /^ {8}if: github\.ref_type == 'tag'$/m)
+    assert.match(publishPart, /^ {12}id-token: write$/m)
+    assert.match(
+        publishPart,
+        /const expected = 'v' \+ pkg\.version.*process\.exit\(1\)/
+    )
+    assert.match(publishPart, /^ {18}fetch-depth: 0$/m)
+    assert.match(
+        publishPart,
+        /!= "\$\(git tag --list 'v\*' --sort=-version:refname \| head -n 1\)" \]; then\n {22}OPTIONS=\(--tag older\)$/m
+    )
+    assert.match(
+        publishPart,
+        /^ {18}if ! npm publish "\$\{OPTIONS\[@\]\}"; then$/m
+    )
+    assert.doesNotMatch(workflow, /secrets\./)
+})
+
+/**
  * Asserts a module exposes exactly the expected named API.
  *
  * @param {Record<string, unknown>} api Module namespace to inspect.

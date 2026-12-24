@@ -159,7 +159,7 @@
     },
     "repository": {
         "type": "git",
-        "url": "git+ssh://git@github.com/SunboX/kicad-toolkit.git"
+        "url": "git+https://github.com/SunboX/kicad-toolkit.git"
     },
     "bugs": {
         "url": "https://github.com/SunboX/kicad-toolkit/issues"
