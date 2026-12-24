@@ -76,3 +76,15 @@ function escapeText(value) {
 function escapeAttribute(value) {
     return SvgTextFormat.attribute(value)
 }
+
+/**
+ * Builds footprint metadata attributes for SVG primitives.
+ * @param {unknown} ownerId
+ * @returns {string[]}
+ */
+export function componentAttributeList(ownerId) {
+    const id = String(ownerId || '').trim()
+    if (!id || id === 'board') return []
+
+    return [`data-footprint-id="${escapeAttribute(id)}"`]
+}

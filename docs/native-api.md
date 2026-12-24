@@ -681,6 +681,13 @@ KicadPlainSvgRenderer.renderSchematic(sheet)
 Both methods take the options of the `render()` methods. Their markup has no
 `<metadata>` elements and is otherwise the same.
 
+Since 1.3.63, `renderPcb()` also takes `joinTracks: true`. Neighboring tracks and
+lines of the silkscreen that share their look, layer, net, and part then become one
+`<path>`, up to 16 in one. This halves the elements of many boards, so that browsers
+show them sooner and need less memory. Everything stays above and below the same
+objects. Tracks and lines have no `data-element-key` then, since an element can stand
+for several of them.
+
 ## 3D Scene Data
 
 ```js

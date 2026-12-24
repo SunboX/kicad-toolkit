@@ -4,18 +4,19 @@
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadPcbDashedStroke } from '../core/kicad/KicadPcbDashedStroke.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
-import { KicadPcbTextTurn } from '../core/kicad/KicadPcbTextTurn.mjs'
-import { KicadStrokeFont } from './KicadStrokeFont.mjs'
 import { PcbSvgAuxiliaryRenderer } from './PcbSvgAuxiliaryRenderer.mjs'
 import { PcbSvgBoardOutlineBuilder } from './PcbSvgBoardOutlineBuilder.mjs'
+import { PcbSvgJoinedLines } from './PcbSvgJoinedLines.mjs'
 import { PcbSvgKeepoutRenderer } from './PcbSvgKeepoutRenderer.mjs'
-import { defaultLayerStyles } from './PcbSvgLayerStyles.mjs'
+import { defaultLayerStyles, resolveStrokeWidth } from './PcbSvgLayerStyles.mjs'
 import { PcbSvgPadShapeRenderer } from './PcbSvgPadShapeRenderer.mjs'
 import {
+    componentAttributeList,
     drawingMetadataAttributeList,
     padMetadataAttributeList
 } from './PcbSvgMetadata.mjs'
 import { PcbSvgSemanticMetadata } from './PcbSvgSemanticMetadata.mjs'
+import { PcbSvgTextRenderer } from './PcbSvgTextRenderer.mjs'
 import { PcbSvgVisibility } from './PcbSvgVisibility.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
 import {
@@ -25,11 +26,10 @@ import {
     pathFromPoints
 } from './PcbSvgPathBuilder.mjs'
 
-const kicadTextLineSpacingRatio = 1.61
-const kicadFirstLineHeightRatio = 1.17
-const kicadStrokeBaselineFudgeRatio = 0.052
 const defaultPadStrokeWidth = 0.16
 const roundedStrokeAttributes = 'stroke-linecap="round" stroke-linejoin="round"'
+// Elements that stand for several objects have no key of a single one.
+const withoutKey = { 'data-element-key': undefined }
 
 /**
  * Renders normalized KiCad boards into manual-style SVG.
@@ -182,6 +182,12 @@ export function renderPcbDrawing(board, options, hasMetadata) {
     )
     const rootAttributes =
         PcbSvgSemanticMetadata.rootAttributes(semanticContext)
+    const renderAll = (drawings) =>
+        (options.joinTracks === true ? renderJoinedDrawings : renderDrawings)(
+            drawings.sort(compareDrawingOrder),
+            layerStyles,
+            semanticContext
+        )
 
     return [
         `<svg xmlns="http://www.w3.org/2000/svg" class="pcb-svg" viewBox="${formatNumber(viewBounds.minX)} ${formatNumber(viewBounds.minY)} ${formatNumber(viewBounds.width)} ${formatNumber(viewBounds.height)}" role="img" aria-label="${escapeAttribute(renderBoardModel.title || renderBoardModel.fileName || 'PCB')}"${optionalAttribute(rootAttributes)}>`,
@@ -190,12 +196,7 @@ export function renderPcbDrawing(board, options, hasMetadata) {
             : '',
         `<g class="pcb-scene"${sceneTransformAttribute(renderBoardModel.bounds, side)}>`,
         renderBoard(renderBoardModel, viewBounds, layerStyles, semanticContext),
-        visibleCopperDrawings
-            .sort(compareDrawingOrder)
-            .map((drawing) =>
-                renderDrawing(drawing, layerStyles, semanticContext)
-            )
-            .join(''),
+        renderAll(visibleCopperDrawings),
         // Above the copper, which would cover them, and below everything
         // that must stay readable.
         PcbSvgKeepoutRenderer.render(renderBoardModel, {
@@ -204,14 +205,11 @@ export function renderPcbDrawing(board, options, hasMetadata) {
             layerKeys: semanticContext.includedLayerKeys,
             style: layerStyles.keepouts
         }),
-        visibleSilkscreenDrawings
-            .sort(compareDrawingOrder)
-            .map((drawing) =>
-                renderDrawing(drawing, layerStyles, semanticContext)
-            )
-            .join(''),
+        renderAll(visibleSilkscreenDrawings),
         visibleTexts
-            .map((text) => renderText(text, layerStyles, semanticContext))
+            .map((text) =>
+                PcbSvgTextRenderer.render(text, layerStyles, semanticContext)
+            )
             .join(''),
         visiblePads
             .map((pad) => renderPad(pad, layerStyles, semanticContext))
@@ -286,6 +284,66 @@ function renderBoard(board, bounds, layerStyles, semanticContext) {
 }
 
 /**
+ * Renders drawing primitives, one element each.
+ * @param {object[]} drawings
+ * @param {Record<string, object>} layerStyles
+ * @param {object} semanticContext
+ * @returns {string}
+ */
+function renderDrawings(drawings, layerStyles, semanticContext) {
+    return drawings
+        .map((drawing) => renderDrawing(drawing, layerStyles, semanticContext))
+        .join('')
+}
+
+/**
+ * Renders drawing primitives. Neighboring tracks and lines that share their
+ * look, layer, net, and part become one element.
+ * @param {object[]} drawings
+ * @param {Record<string, object>} layerStyles
+ * @param {object} semanticContext
+ * @returns {string}
+ */
+function renderJoinedDrawings(drawings, layerStyles, semanticContext) {
+    const lines = new PcbSvgJoinedLines()
+    for (const drawing of drawings) {
+        const attributes = lineAttributes(drawing, layerStyles, semanticContext)
+        if (attributes) lines.add(attributes, drawing.start, drawing.end)
+        else lines.append(renderDrawing(drawing, layerStyles, semanticContext))
+    }
+    return lines.toString()
+}
+
+/**
+ * Builds the attributes that a track or a line without gaps may share.
+ * @param {object} drawing
+ * @param {Record<string, object>} layerStyles
+ * @param {object} semanticContext
+ * @returns {string} Attributes, empty for all other shapes.
+ */
+function lineAttributes(drawing, layerStyles, semanticContext) {
+    if (drawing.type === 'segment') {
+        return segmentAttributes(
+            drawing,
+            layerStyles,
+            semanticContext,
+            withoutKey
+        )
+    }
+    if (
+        drawing.type !== 'line' ||
+        KicadPcbDashedStroke.hasGaps(drawing.strokeStyle)
+    ) {
+        return ''
+    }
+
+    const style = drawingStyle(drawing, layerStyles)
+    return style
+        ? drawingAttributes(drawing, style, semanticContext, withoutKey)
+        : ''
+}
+
+/**
  * Renders a drawing primitive.
  * @param {object} drawing
  * @param {Record<string, object>} layerStyles
@@ -311,28 +369,11 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
     const style = drawingStyle(drawing, layerStyles)
     if (!style) return ''
 
-    const strokeWidth = resolveStrokeWidth(
-        style.layerStyle,
-        Number(drawing.strokeWidth) || 0
-    )
-    const stroke = drawing.fill && strokeWidth <= 0.01 ? 'none' : style.stroke
     const fill = drawing.fill ? style.fill : 'none'
     const fillOpacity = drawing.fill
         ? optionalAttribute(fillOpacityAttribute(style.layerStyle))
         : ''
-    const base = [
-        `class="pcb-drawing pcb-drawing--${style.name}"`,
-        ...drawingMetadataAttributeList(drawing),
-        PcbSvgSemanticMetadata.primitiveAttributes(
-            drawing,
-            'drawing',
-            semanticContext
-        ),
-        ...componentAttributeList(drawing.ownerId),
-        `stroke="${stroke}"`,
-        `stroke-width="${formatNumber(strokeWidth)}"`,
-        roundedStrokeAttributes
-    ].join(' ')
+    const base = drawingAttributes(drawing, style, semanticContext)
 
     const pieces = KicadPcbDashedStroke.pieces(drawing)
     if (pieces[0] !== drawing) {
@@ -340,7 +381,7 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
     }
 
     if (drawing.type === 'line') {
-        return `<line ${base} x1="${formatNumber(drawing.start.x)}" y1="${formatNumber(drawing.start.y)}" x2="${formatNumber(drawing.end.x)}" y2="${formatNumber(drawing.end.y)}"/>`
+        return PcbSvgJoinedLines.single(base, drawing.start, drawing.end)
     }
 
     if (drawing.type === 'rect') {
@@ -391,6 +432,36 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
 }
 
 /**
+ * Builds the attributes of one drawing except its geometry.
+ * @param {object} drawing
+ * @param {object} style Style of `drawingStyle()`.
+ * @param {object} semanticContext
+ * @param {Record<string, unknown>} [extra] Data attributes to add or leave out.
+ * @returns {string}
+ */
+function drawingAttributes(drawing, style, semanticContext, extra) {
+    const strokeWidth = resolveStrokeWidth(
+        style.layerStyle,
+        Number(drawing.strokeWidth) || 0
+    )
+    const stroke = drawing.fill && strokeWidth <= 0.01 ? 'none' : style.stroke
+    return [
+        `class="pcb-drawing pcb-drawing--${style.name}"`,
+        ...drawingMetadataAttributeList(drawing),
+        PcbSvgSemanticMetadata.primitiveAttributes(
+            drawing,
+            'drawing',
+            semanticContext,
+            extra
+        ),
+        ...componentAttributeList(drawing.ownerId),
+        `stroke="${stroke}"`,
+        `stroke-width="${formatNumber(strokeWidth)}"`,
+        roundedStrokeAttributes
+    ].join(' ')
+}
+
+/**
  * Converts one line or arc of a dashed shape to SVG path syntax.
  * @param {object} piece Line or arc.
  * @returns {string}
@@ -408,6 +479,21 @@ function piecePath(piece) {
  * @returns {string}
  */
 function renderSegment(segment, layerStyles, semanticContext) {
+    const attributes = segmentAttributes(segment, layerStyles, semanticContext)
+    return attributes
+        ? PcbSvgJoinedLines.single(attributes, segment.start, segment.end)
+        : ''
+}
+
+/**
+ * Builds the attributes of one track segment except its ends.
+ * @param {object} segment
+ * @param {Record<string, object>} layerStyles
+ * @param {object} semanticContext
+ * @param {Record<string, unknown>} [extra] Data attributes to add or leave out.
+ * @returns {string} Attributes, empty for an invisible track.
+ */
+function segmentAttributes(segment, layerStyles, semanticContext, extra) {
     const style = layerStyles.traces
     if (!style.visible) return ''
 
@@ -416,14 +502,15 @@ function renderSegment(segment, layerStyles, semanticContext) {
         PcbSvgSemanticMetadata.primitiveAttributes(
             segment,
             'track',
-            semanticContext
+            semanticContext,
+            extra
         )
     ].join(' ')
     const strokeWidth = resolveStrokeWidth(
         style,
         Math.max(segment.strokeWidth || 0.2, 0.06)
     )
-    return `<line class="pcb-segment"${optionalAttribute(metadata)} stroke="${style.borderColor}" stroke-width="${formatNumber(strokeWidth)}" ${roundedStrokeAttributes} x1="${formatNumber(segment.start.x)}" y1="${formatNumber(segment.start.y)}" x2="${formatNumber(segment.end.x)}" y2="${formatNumber(segment.end.y)}"/>`
+    return `class="pcb-segment"${optionalAttribute(metadata)} stroke="${style.borderColor}" stroke-width="${formatNumber(strokeWidth)}" ${roundedStrokeAttributes}`
 }
 
 /**
@@ -581,210 +668,6 @@ function renderPadDrill(pad, layerStyles, semanticContext) {
 }
 
 /**
- * Renders text.
- * @param {object} text
- * @param {Record<string, object>} layerStyles
- * @returns {string}
- */
-function renderText(text, layerStyles, semanticContext) {
-    const style = layerStyles.silkscreen
-    if (!style.visible) return ''
-
-    const lines = String(text.value || '').split('\n')
-    const lineSpacing = textLineSpacing(text)
-    const strokeWidth = resolveStrokeWidth(style, textStrokeWidth(text))
-    const attrs = [
-        'class="pcb-label"',
-        ...drawingMetadataAttributeList(text),
-        PcbSvgSemanticMetadata.primitiveAttributes(
-            text,
-            'text',
-            semanticContext
-        ),
-        ...componentAttributeList(text.ownerId),
-        `aria-label="${escapeAttribute(text.value)}"`,
-        'fill="none"',
-        `stroke="${style.borderColor}"`,
-        `stroke-width="${formatNumber(strokeWidth)}"`,
-        'stroke-linecap="round"',
-        'stroke-linejoin="round"',
-        `transform="${textTransform(text)}"`
-    ].join(' ')
-
-    return `<g ${attrs}>${lines.map((line, index) => renderTextLine(text, line, index, lines.length, lineSpacing)).join('')}</g>`
-}
-
-/**
- * Renders one KiCad stroke-font text line.
- * @param {object} text
- * @param {string} line
- * @param {number} index
- * @param {number} lineCount
- * @param {number} lineSpacing
- * @returns {string}
- */
-function renderTextLine(text, line, index, lineCount, lineSpacing) {
-    const sizeX = textWidth(text)
-    const sizeY = textHeight(text)
-    const layout = KicadStrokeFont.layoutLine(line, {
-        x: 0,
-        y: 0,
-        sizeX,
-        sizeY
-    })
-    const x = textLineX(text, layout.width)
-    const y = textLineY(text, index, lineCount, lineSpacing)
-    const strokes = layout.strokes.map((stroke) =>
-        stroke.map((point) => ({ x: point.x + x, y: point.y + y }))
-    )
-    const attrs = [
-        'class="pcb-label-line"',
-        `data-line="${escapeAttribute(line)}"`,
-        `data-x="${formatNumber(x)}"`,
-        `data-y="${formatNumber(y)}"`
-    ].join(' ')
-
-    return `<g ${attrs}>${strokes.map(renderTextStroke).join('')}</g>`
-}
-
-/**
- * Renders one KiCad stroke-font pen-down stroke.
- * @param {{ x: number, y: number }[]} points
- * @returns {string}
- */
-function renderTextStroke(points) {
-    return `<path class="pcb-label-stroke" d="${pathFromPoints(points, false)}"/>`
-}
-
-/**
- * Calculates KiCad-like baseline spacing for multiline text.
- * @param {object} text
- * @returns {number}
- */
-function textLineSpacing(text) {
-    return textHeight(text) * kicadTextLineSpacingRatio
-}
-
-/**
- * Resolves KiCad's vertical stroke size for font and baseline metrics.
- * @param {object} text
- * @returns {number}
- */
-function textHeight(text) {
-    return positiveTextSize(text.sizeY, text.sizeX)
-}
-
-/**
- * Resolves KiCad's horizontal stroke size for glyph scaling.
- * @param {object} text
- * @returns {number}
- */
-function textWidth(text) {
-    return positiveTextSize(text.sizeX, text.sizeY)
-}
-
-/**
- * Resolves a KiCad text size without imposing a renderer minimum.
- * @param {number | undefined} primary
- * @param {number | undefined} secondary
- * @returns {number}
- */
-function positiveTextSize(primary, secondary) {
-    const value = Number(primary) || Number(secondary) || 1
-    return Math.max(value, 0.001)
-}
-
-/**
- * Calculates line origin from KiCad horizontal justification.
- * @param {object} text
- * @param {number} lineWidth
- * @returns {number}
- */
-function textLineX(text, lineWidth) {
-    const fudge = textStrokeHorizontalFudge(text)
-
-    if (text.hAlign === 'left') return text.x + fudge
-    if (text.hAlign === 'right') return text.x - lineWidth - fudge
-    return text.x - lineWidth / 2
-}
-
-/**
- * Calculates one line baseline from KiCad vertical justification.
- * @param {object} text
- * @param {number} index
- * @param {number} lineCount
- * @param {number} lineSpacing
- * @returns {number}
- */
-function textLineY(text, index, lineCount, lineSpacing) {
-    const height = textHeight(text)
-    const blockHeight =
-        height * kicadFirstLineHeightRatio + lineSpacing * (lineCount - 1)
-    let baseline = text.y + height - textStrokeBaselineFudge(text)
-
-    if (text.vAlign === 'bottom') {
-        baseline -= blockHeight
-    } else if (text.vAlign === 'center') {
-        baseline -= blockHeight / 2
-    }
-
-    return baseline + lineSpacing * index
-}
-
-/**
- * Mirrors KiCad's small stroke-font baseline adjustment.
- * @param {object} text
- * @returns {number}
- */
-function textStrokeBaselineFudge(text) {
-    return textStrokeWidth(text) * kicadStrokeBaselineFudgeRatio
-}
-
-/**
- * Mirrors KiCad's small stroke-font horizontal adjustment.
- * @param {object} text
- * @returns {number}
- */
-function textStrokeHorizontalFudge(text) {
-    return textStrokeWidth(text) / 1.52
-}
-
-/**
- * Resolves KiCad text stroke width.
- * @param {object} text
- * @returns {number}
- */
-function textStrokeWidth(text) {
-    return Math.max(Number(text.thickness) || 0.12, 0.01)
-}
-
-/**
- * Builds footprint metadata attributes for SVG primitives.
- * @param {unknown} ownerId
- * @returns {string[]}
- */
-function componentAttributeList(ownerId) {
-    const id = String(ownerId || '').trim()
-    if (!id || id === 'board') return []
-
-    return [`data-footprint-id="${escapeAttribute(id)}"`]
-}
-
-/**
- * Resolves an automatic or explicit layer stroke width.
- * @param {{ borderWidth?: number | null }} style
- * @param {number} fallback
- * @returns {number}
- */
-function resolveStrokeWidth(style, fallback) {
-    if (style.borderWidth === null || style.borderWidth === undefined) {
-        return fallback
-    }
-
-    return Math.max(Number(style.borderWidth) || 0, 0)
-}
-
-/**
  * Resolves automatic pad outline width without swallowing very thin SMD pads.
  * @param {{ width?: number, height?: number }} pad
  * @param {{ borderWidth?: number | null }} style
@@ -910,26 +793,6 @@ function drawingOrder(drawing) {
     if (drawing.type === 'segment') return 1
     if (drawing.type === 'via') return 2
     return 3
-}
-
-/**
- * Builds the SVG text transform. A text turns the same way whether it is
- * mirrored or not, on both sides of the board.
- * @param {object} text
- * @returns {string}
- */
-function textTransform(text) {
-    const angle = -KicadPcbTextTurn.fromTop(text)
-    if (!text.mirrored) {
-        return `rotate(${formatNumber(angle)} ${formatNumber(text.x)} ${formatNumber(text.y)})`
-    }
-
-    return [
-        `translate(${formatNumber(text.x)} ${formatNumber(text.y)})`,
-        `rotate(${formatNumber(angle)})`,
-        'scale(-1 1)',
-        `translate(${formatNumber(-text.x)} ${formatNumber(-text.y)})`
-    ].join(' ')
 }
 
 /**

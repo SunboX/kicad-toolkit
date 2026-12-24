@@ -13,7 +13,7 @@ export class KicadPlainSvgRenderer {
     /**
      * Renders one board.
      * @param {object | null} board Board or document model.
-     * @param {{ side?: 'front' | 'back', includeOppositeCopper?: boolean }} [options] Options of `PcbSvgRenderer.render()`.
+     * @param {{ side?: 'front' | 'back', includeOppositeCopper?: boolean, joinTracks?: boolean }} [options] Options of `PcbSvgRenderer.render()`, and whether neighboring tracks and lines that share their look, layer, net, and part become one element without a key.
      * @returns {string} SVG markup.
      */
     static renderPcb(board, options = {}) {

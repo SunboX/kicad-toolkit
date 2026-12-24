@@ -72,3 +72,17 @@ export function defaultLayerStyles() {
         }
     }
 }
+
+/**
+ * Resolves an automatic or explicit layer stroke width.
+ * @param {{ borderWidth?: number | null }} style
+ * @param {number} fallback
+ * @returns {number}
+ */
+export function resolveStrokeWidth(style, fallback) {
+    if (style.borderWidth === null || style.borderWidth === undefined) {
+        return fallback
+    }
+
+    return Math.max(Number(style.borderWidth) || 0, 0)
+}
