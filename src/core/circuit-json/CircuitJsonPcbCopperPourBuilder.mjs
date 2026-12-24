@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbAreaRows } from '../kicad/KicadPcbAreaRows.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
@@ -91,6 +92,13 @@ export class CircuitJsonPcbCopperPourBuilder {
      * @returns {{ x: number, y: number }[]}
      */
     static #pointsForPolygon(polygon) {
+        const filePoints = KicadPcbAreaRows.points(polygon)
+        if (filePoints) {
+            const points = filePoints.map(
+                CircuitJsonPcbCopperPourBuilder.#rowPoint
+            )
+            return points.length ? [...points, points[0]] : points
+        }
         if (Array.isArray(polygon.contours) && polygon.contours.length > 0) {
             return CircuitJsonPcbCopperPourBuilder.#pointsFromSegments(
                 polygon.contours[0]
@@ -109,6 +117,24 @@ export class CircuitJsonPcbCopperPourBuilder {
             )
         }
         return []
+    }
+
+    /**
+     * Rounds a point of the file. Nearly all of them come out as they are, and
+     * then the row shares the point with the native model. A message to
+     * another thread holds it only once that way.
+     * @param {{ x: number, y: number }} point Point in millimeters.
+     * @returns {{ x: number, y: number }}
+     */
+    static #rowPoint(point) {
+        const rounded = Primitives.milPoint(
+            Primitives.milLength(point.x),
+            Primitives.milLength(point.y)
+        )
+        const isSame =
+            Object.is(rounded.x, point.x) && Object.is(rounded.y, point.y)
+
+        return isSame ? point : rounded
     }
 
     /**

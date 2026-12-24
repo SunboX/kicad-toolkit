@@ -408,6 +408,91 @@ test('SExpressionParser ends atoms at brackets, bars, and comments', () => {
     assert.throws(() => SExpressionParser.parse('(root (a)'), /Unclosed/u)
 })
 
+test('SExpressionParser reads numbers of any length without rounding', () => {
+    for (const atom of [
+        '0.1',
+        '-0.000001',
+        '+12.75',
+        '-0.0',
+        '123456789012345',
+        '-0.12345678901234',
+        '1234567890.12345',
+        // More digits than a number holds exactly.
+        '1234567890123456',
+        '9007199254740993',
+        '0.1234567890123456789',
+        '-98765432.1098765432109'
+    ]) {
+        const [, value] = SExpressionParser.parse(`(at ${atom})`)
+        assert.ok(Object.is(value, Number(atom)), `${atom} as ${value}`)
+    }
+})
+
+test('SExpressionParser keeps the number of a pad as a text', () => {
+    assert.deepEqual(
+        SExpressionParser.parse(
+            '(part (pad 01 smd 02) (pad -1 smd) (pad (at 1)) (pads 01) (x pad 01))'
+        ),
+        [
+            'part',
+            ['pad', '01', 'smd', 2],
+            ['pad', '-1', 'smd'],
+            ['pad', ['at', 1]],
+            ['pads', 1],
+            ['x', 'pad', 1]
+        ]
+    )
+})
+
+test('SExpressionParser reads lists of any depth and length', () => {
+    const count = 20_000
+    const long = SExpressionParser.parse(
+        `(pts ${'(xy 1 2)'.repeat(count)} (end) () last)`
+    )
+    assert.equal(long.length, count + 4)
+    assert.deepEqual(long.slice(-4), [['xy', 1, 2], ['end'], [], 'last'])
+
+    let deep = SExpressionParser.parse(
+        `${'(a 1 '.repeat(count)}(b)${' 2)'.repeat(count)}`
+    )
+    for (let depth = 0; depth < count; depth += 1) {
+        assert.deepEqual([deep[0], deep[1], deep[3]], ['a', 1, 2])
+        deep = deep[2]
+    }
+    assert.deepEqual(deep, ['b'])
+})
+
+test('SExpressionParser names what is wrong with a file', () => {
+    for (const [text, message] of [
+        ['', 'Expected one S-expression root'],
+        ['(a) (b)', 'Expected one S-expression root'],
+        ['(a', 'Unclosed S-expression list'],
+        ['a (b)', 'Atom found outside list: a'],
+        ['(a) 12', 'Atom found outside list: 12'],
+        ['(a))', 'Unexpected closing parenthesis'],
+        // The missing quote is the reason for all that seems wrong before it.
+        ['(a)) "b', 'Unclosed quoted string'],
+        ['a (b "c)', 'Unclosed quoted string']
+    ]) {
+        assert.throws(() => SExpressionParser.parse(text), { message }, text)
+    }
+})
+
+test('SExpressionParser counts the tokens of a file', () => {
+    for (const text of [
+        '(a)',
+        '(a "b c" (d -1.5 |) ; e (f)\n)',
+        '# start\n(pad 1 smd (at 0 0)) ; end'
+    ]) {
+        const { root, metadata } = SExpressionParser.parseWithMetadata(text)
+        assert.deepEqual(root, SExpressionParser.parse(text))
+        assert.equal(
+            metadata.tokenCount,
+            SExpressionParser.tokenize(text).length
+        )
+    }
+})
+
 /**
  * Verifies the functions that read a single token on their own.
  */

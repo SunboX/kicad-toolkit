@@ -85,7 +85,9 @@ export class KicadDocumentBuilder {
     static fromModel(model, fileName, normalized) {
         const generatedAssets = CircuitJsonGeneratedAssetContext.forModel(model)
         const canonicalModel = CircuitJsonDocument.normalizeModel(
-            Array.from(model)
+            Array.from(model),
+            // Nobody else holds the elements.
+            { owned: true }
         )
         const extension = KicadDocumentBuilder.#extension(
             model,

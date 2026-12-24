@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadPcbPadCopper } from '../kicad/KicadPcbPadCopper.mjs'
+import { CircuitJsonElementIds } from './CircuitJsonElementIds.mjs'
 import { CircuitJsonModelAdapterPadFace } from './CircuitJsonModelAdapterPadFace.mjs'
 
 const MILS_PER_MM = 39.37007874015748
@@ -46,13 +47,7 @@ export class CircuitJsonModelAdapterPrimitives {
      * @returns {string}
      */
     static id(scope, parts) {
-        const idParts = [scope, ...parts]
-            .filter(
-                (part) => part !== undefined && part !== null && part !== ''
-            )
-            .map((part) => CircuitJsonModelAdapterPrimitives.#idPart(part))
-
-        return ['cj', ...idParts].filter(Boolean).join('_')
+        return CircuitJsonElementIds.of(scope, parts)
     }
 
     /**
@@ -937,19 +932,6 @@ export class CircuitJsonModelAdapterPrimitives {
     }
 
     /**
-     * Normalizes one id part.
-     * @param {unknown} value
-     * @returns {string}
-     */
-    static #idPart(value) {
-        return String(value)
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '_')
-            .replace(/^_+|_+$/g, '')
-    }
-
-    /**
      * Returns true when a source net id needs a raw-name discriminator.
      * @param {string} rawName Raw source net label.
      * @param {string} normalizedName Normalized net name.
@@ -958,8 +940,7 @@ export class CircuitJsonModelAdapterPrimitives {
     static #needsSourceNetIdHash(rawName, normalizedName) {
         return (
             /[^A-Za-z0-9_]/u.test(rawName) ||
-            normalizedName.toLowerCase() !==
-                CircuitJsonModelAdapterPrimitives.#idPart(rawName)
+            normalizedName.toLowerCase() !== CircuitJsonElementIds.part(rawName)
         )
     }
 

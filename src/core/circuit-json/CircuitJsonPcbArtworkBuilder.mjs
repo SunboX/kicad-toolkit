@@ -283,36 +283,46 @@ export class CircuitJsonPcbArtworkBuilder {
     static #canonicalPath(element) {
         const route = CircuitJsonPcbArtworkBuilder.#route(element)
         if (route.length < 2) return null
-        const side = CircuitJsonPcbArtworkBuilder.#side(element.layer)
-        const strokeWidth = Number(element.width) || 0
-        if (!element.pcb_component_id && element.type !== 'pcb_note_path') {
-            const id =
-                element.pcb_silkscreen_path_id ||
-                element.pcb_fabrication_note_path_id
-            delete element.pcb_silkscreen_path_id
-            delete element.pcb_fabrication_note_path_id
-            element.type = 'pcb_note_path'
-            element.pcb_note_path_id = id
+        const row =
+            element.pcb_component_id || element.type === 'pcb_note_path'
+                ? element
+                : CircuitJsonPcbArtworkBuilder.#notePath(element)
+        row.layer = CircuitJsonPcbArtworkBuilder.#side(element.layer)
+        row.route = route
+        row.stroke_width = Number(element.width) || 0
+        return row
+    }
+
+    /**
+     * Turns a silk, fabrication, or courtyard row into a generic note path.
+     * The row is built anew, since one that lost a field is slow to read.
+     * @param {Record<string, any>} element Artwork element without an owner.
+     * @returns {Record<string, any>}
+     */
+    static #notePath({
+        pcb_silkscreen_path_id: silkscreenId,
+        pcb_fabrication_note_path_id: fabricationId,
+        pcb_courtyard_id: courtyardId,
+        ...row
+    }) {
+        return {
+            ...row,
+            type: 'pcb_note_path',
+            pcb_note_path_id: silkscreenId || fabricationId || courtyardId
         }
-        element.layer = side
-        element.route = route
-        element.stroke_width = strokeWidth
-        return element
     }
 
     /**
      * Maps one courtyard shape to its shape-specific upstream element.
-     * @param {Record<string, any>} element Courtyard artwork element.
+     * @param {Record<string, any>} courtyard Courtyard artwork element.
      * @returns {Record<string, any> | null} Canonical courtyard element.
      */
-    static #canonicalCourtyard(element) {
-        if (!element.pcb_component_id) {
-            return CircuitJsonPcbArtworkBuilder.#courtyardNotePath(element)
+    static #canonicalCourtyard(courtyard) {
+        if (!courtyard.pcb_component_id) {
+            return CircuitJsonPcbArtworkBuilder.#courtyardNotePath(courtyard)
         }
-        const id = element.pcb_courtyard_id
-        const side = CircuitJsonPcbArtworkBuilder.#side(element.layer)
-        delete element.pcb_courtyard_id
-        element.layer = side
+        const { pcb_courtyard_id: id, ...element } = courtyard
+        element.layer = CircuitJsonPcbArtworkBuilder.#side(element.layer)
         // The width of a rectangle row is the width of the rectangle.
         element.stroke_width = Number(element.width) || 0
 
@@ -365,14 +375,11 @@ export class CircuitJsonPcbArtworkBuilder {
     static #courtyardNotePath(element) {
         const route = CircuitJsonPcbArtworkBuilder.#route(element)
         if (route.length < 2) return null
-        const id = element.pcb_courtyard_id
-        delete element.pcb_courtyard_id
-        element.type = 'pcb_note_path'
-        element.pcb_note_path_id = id
-        element.layer = CircuitJsonPcbArtworkBuilder.#side(element.layer)
-        element.route = route
-        element.stroke_width = Number(element.width) || 0
-        return element
+        const row = CircuitJsonPcbArtworkBuilder.#notePath(element)
+        row.layer = CircuitJsonPcbArtworkBuilder.#side(element.layer)
+        row.route = route
+        row.stroke_width = Number(element.width) || 0
+        return row
     }
 
     /**

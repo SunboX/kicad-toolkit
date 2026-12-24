@@ -328,7 +328,8 @@ metadata. Select `extensions: 'full'`, `preserveRaw: true`, or
 `extensions: ['kicad.native-model']` to retain the renderer-compatibility model
 under `document.extensions.kicad.native` without reparsing. With
 `extensions: ['kicad.view-model']` the same place holds this model without its
-reports, whose names stand in `$meta.omitted`.
+reports and without the edges of filled areas in `pcb.polygons`. The names of
+these parts stand in `$meta.omitted`.
 
 Consumers should resolve that optional model through
 `KicadExtensionResolver.nativeModel(document)` from

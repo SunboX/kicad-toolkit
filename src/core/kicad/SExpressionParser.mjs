@@ -22,6 +22,20 @@ const hashCode = 0x23
 const semicolonCode = 0x3b
 const backslashCode = 0x5c
 const barCode = 0x7c
+const plusCode = 0x2b
+const minusCode = 0x2d
+const pointCode = 0x2e
+const zeroCode = 0x30
+const nineCode = 0x39
+
+/**
+ * Numbers with up to this many digits are whole numbers that a power of ten
+ * divides, and both are exact. So the result is the one that `Number` gives.
+ */
+const exactDigits = 15
+const powersOfTen = Object.freeze(
+    Array.from({ length: exactDigits + 1 }, (_, exponent) => 10 ** exponent)
+)
 
 /**
  * Parser for KiCad-style S-expression files.
@@ -33,7 +47,7 @@ export class SExpressionParser {
      * @returns {Array}
      */
     static parse(source) {
-        return SExpressionParser.#parseTokens(SExpressionParser.#scan(source))
+        return SExpressionParser.#read(source).root
     }
 
     /**
@@ -53,75 +67,180 @@ export class SExpressionParser {
      * }}
      */
     static parseWithMetadata(source) {
-        const scanned = SExpressionParser.#scan(source)
-        const root = SExpressionParser.#parseTokens(scanned)
+        const { root, tokenCount } = SExpressionParser.#read(source)
 
         return {
             root,
             metadata: {
                 ...SExpressionTree.describe(root),
-                tokenCount: scanned.tokens.length
+                tokenCount
             }
         }
     }
 
     /**
-     * Builds one S-expression root from tokenized source.
-     * @param {{ tokens: string[], texts: number[] }} scanned Token stream and the ascending positions of quoted texts.
-     * @returns {Array}
+     * Reads a document in one pass. The items of all open lists stand in one
+     * array, one list behind the other. A closed list is cut out of it, so it
+     * takes no more room than its items need.
+     * @param {string} source
+     * @returns {{ root: Array, tokenCount: number }}
      */
-    static #parseTokens({ tokens, texts }) {
+    static #read(source) {
+        const text = String(source || '')
+        const isWide = SExpressionParser.#isWide(text)
+        const items = []
+        const starts = []
         const roots = []
-        const stack = []
-        let current = null
-        let nextText = 0
+        let start = -1
+        let top = 0
+        let tokenCount = 0
+        let index = 0
 
-        for (let position = 0; position < tokens.length; position += 1) {
-            const token = tokens[position]
-            const isText = position === texts[nextText]
-            if (isText) nextText += 1
+        while (index < text.length) {
+            const code = text.charCodeAt(index)
+            if (SExpressionParser.#isWhitespace(code)) {
+                index += 1
+                continue
+            }
+            if (SExpressionParser.#startsComment(text, index, code)) {
+                index = SExpressionParser.skipComment(text, index)
+                continue
+            }
 
-            if (token === '(' && !isText) {
-                const nextList = []
-                if (current) {
-                    current.push(nextList)
-                    stack.push(current)
+            tokenCount += 1
+            if (code === openCode) {
+                starts.push(start)
+                start = top
+                index += 1
+                continue
+            }
+            if (code === closeCode) {
+                if (start < 0) {
+                    SExpressionParser.#fail(
+                        text,
+                        'Unexpected closing parenthesis'
+                    )
+                }
+                const list = items.slice(start, top)
+                top = start
+                start = starts.pop()
+                if (start < 0) {
+                    roots.push(list)
                 } else {
-                    roots.push(nextList)
+                    items[top] = list
+                    top += 1
                 }
-                current = nextList
+                index += 1
                 continue
             }
 
-            if (token === ')' && !isText) {
-                if (!current) {
-                    throw new Error('Unexpected closing parenthesis')
-                }
-                current = stack.pop() || null
-                continue
-            }
-
-            if (!current) {
-                throw new Error('Atom found outside list: ' + token)
-            }
+            const isInList = start >= 0
             // Up to KiCad 5 the number of a pad has no quotes, but is a text.
-            const isPadNumber = current.length === 1 && current[0] === 'pad'
-            current.push(
-                isText || isPadNumber
-                    ? token
-                    : SExpressionParser.normalizeToken(token)
+            const isPadNumber = top === start + 1 && items[start] === 'pad'
+            const numberEnd =
+                isInList && !isPadNumber
+                    ? SExpressionParser.#numberEnd(text, index, code)
+                    : -1
+            if (numberEnd > 0) {
+                items[top] = SExpressionParser.#number(text, index, numberEnd)
+                top += 1
+                index = numberEnd
+                continue
+            }
+
+            const { value, nextIndex } = SExpressionParser.#readToken(
+                text,
+                index,
+                code,
+                isWide
             )
+            if (!isInList) {
+                SExpressionParser.#fail(
+                    text,
+                    'Atom found outside list: ' + value
+                )
+            }
+            items[top] =
+                code === quoteCode || isPadNumber
+                    ? value
+                    : SExpressionParser.normalizeToken(value)
+            top += 1
+            index = nextIndex
         }
 
-        if (current || stack.length > 0) {
-            throw new Error('Unclosed S-expression list')
-        }
-
+        if (start >= 0) throw new Error('Unclosed S-expression list')
         if (roots.length !== 1) {
             throw new Error('Expected one S-expression root')
         }
 
-        return roots[0]
+        return { root: roots[0], tokenCount }
+    }
+
+    /**
+     * Reports a wrong structure. A quoted text without an end comes first,
+     * wherever it stands, since it is the reason for the rest.
+     * @param {string} text Content of the file.
+     * @param {string} message Description of the wrong structure.
+     * @returns {never}
+     */
+    static #fail(text, message) {
+        SExpressionParser.tokenize(text)
+        throw new Error(message)
+    }
+
+    /**
+     * Finds the end of a plain decimal number such as `-12.5`.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the first character.
+     * @param {number} code Code of the first character.
+     * @returns {number} Place behind the number, or -1 for all other atoms and for numbers with very many digits.
+     */
+    static #numberEnd(text, index, code) {
+        if (code > nineCode || code < plusCode) return -1
+
+        let cursor = index
+        let digits = 0
+        let points = 0
+        let current = code
+        if (code === minusCode || code === plusCode) {
+            cursor += 1
+            current = text.charCodeAt(cursor)
+        }
+        while (
+            (current >= zeroCode && current <= nineCode) ||
+            (current === pointCode && digits > 0 && points === 0)
+        ) {
+            if (current === pointCode) points += 1
+            else digits += 1
+            cursor += 1
+            current = text.charCodeAt(cursor)
+        }
+        const isNumber =
+            digits > 0 &&
+            digits <= exactDigits &&
+            (cursor >= text.length || SExpressionParser.#endsAtom(current))
+
+        return isNumber ? cursor : -1
+    }
+
+    /**
+     * Reads a plain decimal number without cutting it out of the text.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the first character.
+     * @param {number} end Place behind the number.
+     * @returns {number}
+     */
+    static #number(text, index, end) {
+        let digits = 0
+        let decimals = 0
+        for (let cursor = index; cursor < end; cursor += 1) {
+            const code = text.charCodeAt(cursor)
+            if (code >= zeroCode) digits = digits * 10 + code - zeroCode
+            else if (code === pointCode) decimals = end - cursor - 1
+        }
+        const value = decimals ? digits / powersOfTen[decimals] : digits
+
+        return text.charCodeAt(index) === minusCode ? -value : value
     }
 
     /**
@@ -130,66 +249,74 @@ export class SExpressionParser {
      * @returns {string[]}
      */
     static tokenize(source) {
-        return SExpressionParser.#scan(source).tokens
-    }
-
-    /**
-     * Tokenizes source and notes where quoted texts stand that could read as a
-     * bracket or a number without their quotes. KiCad quotes texts and never
-     * numbers, so `"0603"` is a text and `0603` is a number.
-     * @param {string} source
-     * @returns {{ tokens: string[], texts: number[] }}
-     */
-    static #scan(source) {
         const text = String(source || '')
-        const isWide = /[^\0-\xff]/.test(text)
+        const isWide = SExpressionParser.#isWide(text)
         const tokens = []
-        const texts = []
         let index = 0
 
         while (index < text.length) {
             const code = text.charCodeAt(index)
-
             if (SExpressionParser.#isWhitespace(code)) {
                 index += 1
-                continue
-            }
-
-            if (
-                code === semicolonCode ||
-                (code === hashCode &&
-                    SExpressionParser.isLineCommentStart(text, index))
-            ) {
+            } else if (SExpressionParser.#startsComment(text, index, code)) {
                 index = SExpressionParser.skipComment(text, index)
-                continue
-            }
-
-            if (code === openCode || code === closeCode || code === barCode) {
+            } else if (code === openCode || code === closeCode) {
                 tokens.push(text[index])
                 index += 1
-                continue
-            }
-
-            if (code === quoteCode) {
-                const parsed = SExpressionParser.#readString(
+            } else {
+                const { value, nextIndex } = SExpressionParser.#readToken(
                     text,
                     index,
+                    code,
                     isWide
                 )
-                // Brackets, signs, the decimal point, and digits lie in this range.
-                const first = parsed.value.charCodeAt(0)
-                if (first >= 40 && first <= 57) texts.push(tokens.length)
-                tokens.push(parsed.value)
-                index = parsed.nextIndex
-                continue
+                tokens.push(value)
+                index = nextIndex
             }
-
-            const parsed = SExpressionParser.#readAtom(text, index, isWide)
-            tokens.push(parsed.value)
-            index = parsed.nextIndex
         }
 
-        return { tokens, texts }
+        return tokens
+    }
+
+    /**
+     * Reads a quoted text, a bar, or an atom.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the first character.
+     * @param {number} code Code of the first character.
+     * @param {boolean} isWide Whether the file holds characters of two bytes.
+     * @returns {{ value: string, nextIndex: number }}
+     */
+    static #readToken(text, index, code, isWide) {
+        if (code === quoteCode) {
+            return SExpressionParser.#readString(text, index, isWide)
+        }
+        if (code === barCode) return { value: '|', nextIndex: index + 1 }
+
+        return SExpressionParser.#readAtom(text, index, isWide)
+    }
+
+    /**
+     * Tells whether a text holds characters of two bytes.
+     * @param {string} text Content of the file.
+     * @returns {boolean}
+     */
+    static #isWide(text) {
+        return /[^\0-\xff]/.test(text)
+    }
+
+    /**
+     * Tells whether a comment starts at a place.
+     * @param {string} text Content of the file.
+     * @param {number} index Place of the character.
+     * @param {number} code Code of the character.
+     * @returns {boolean}
+     */
+    static #startsComment(text, index, code) {
+        return (
+            code === semicolonCode ||
+            (code === hashCode &&
+                SExpressionParser.isLineCommentStart(text, index))
+        )
     }
 
     /**

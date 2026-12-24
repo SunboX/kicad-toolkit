@@ -128,9 +128,13 @@ model with everything that is drawn, listed, or exported, but without the
 reports about a board (`layerUsage`, `regionSemantics`, `fidelityDiagnostics`,
 `geometryReadiness`, `modelReadiness`, `rigidFlexTopology`, `routeAnalysis`,
 `reviewMetadata`, and `footprintExtractionManifest`) and without the raw tree
-and the geometry report of a sheet (`kicadAst` and `geometryReadiness`). These
-reports are not even built then, so large boards open sooner and take less
-memory. `$meta.omitted` names the parts that are missing, and
+and the geometry report of a sheet (`kicadAst` and `geometryReadiness`). The
+rows of filled areas in `pcb.polygons` have no `segments` and no `contours`
+either: `pcb.kicadBoard.drawings` holds the same edges as points, and drawings
+take those. The row of the board outline keeps its `segments`. All of this is
+not even built then, so large boards open sooner and take less memory.
+`$meta.omitted` names the parts that are missing, for example
+`pcb.routeAnalysis` or `pcb.polygons.segments`, and
 `KicadExtensionResolver.nativeModel(document)` returns this model like the
 complete one. If both ids are selected, the result holds the complete model.
 

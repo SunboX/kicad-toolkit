@@ -4,6 +4,7 @@
 
 import { CircuitJsonPcbHolePrimitiveModel as HoleModel } from 'circuitjson-toolkit/extensions'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
+import { CircuitJsonSourceNetIndex } from './CircuitJsonSourceNetIndex.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
 
@@ -165,21 +166,11 @@ export class CircuitJsonModelAdapterElements {
      * @returns {void}
      */
     static appendMissingSourceNet(circuitJson, sourceNetId, name) {
-        if (
-            circuitJson.some(
-                (element) =>
-                    element.type === 'source_net' &&
-                    element.source_net_id === sourceNetId
-            )
-        ) {
-            return
-        }
+        const nets = CircuitJsonSourceNetIndex.of(circuitJson)
+        if (nets.has(sourceNetId)) return
 
         const rawName = Primitives.string(name, 'NET')
-        const netName = CircuitJsonModelAdapterElements.#uniqueSourceNetName(
-            circuitJson,
-            rawName
-        )
+        const netName = nets.freeName(Primitives.sourceNetName(rawName, 'NET'))
         const sourceNet = {
             type: 'source_net',
             source_net_id: sourceNetId,
@@ -301,27 +292,5 @@ export class CircuitJsonModelAdapterElements {
             hole_height: drill.height
         })
         if (drill.rotation !== 0) pcbHole.ccw_rotation = drill.rotation
-    }
-
-    /**
-     * Returns a source-net name that does not collide with existing names.
-     * @param {object[]} circuitJson Circuit JSON elements.
-     * @param {string} rawName Raw source net label.
-     * @returns {string}
-     */
-    static #uniqueSourceNetName(circuitJson, rawName) {
-        const baseName = Primitives.sourceNetName(rawName, 'NET')
-        const existingNames = new Set(
-            circuitJson
-                .filter((element) => element.type === 'source_net')
-                .map((element) => String(element.name || '').trim())
-                .filter(Boolean)
-        )
-
-        if (!existingNames.has(baseName)) return baseName
-        for (let suffix = 2; ; suffix += 1) {
-            const candidate = `${baseName}_${suffix}`
-            if (!existingNames.has(candidate)) return candidate
-        }
     }
 }

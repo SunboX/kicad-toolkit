@@ -27,10 +27,18 @@ const BOARD_REPORTS = [
     'footprintExtractionManifest'
 ]
 const SHEET_REPORTS = ['kicadAst', 'geometryReadiness']
+const AREA_EDGES = ['segments', 'contours']
 
 const BOARD = {
     fileName: 'made.kicad_pcb',
-    data: FakeKicadBoard.withPart({ turn: 30 })
+    data: FakeKicadBoard.withPart({
+        turn: 30,
+        drawings: `(zone (net 2) (net_name "B") (layer "B.Cu") (hatch edge 0.5)
+            (connect_pads (clearance 0.2)) (min_thickness 0.2) (fill yes)
+            (polygon (pts (xy 10 60) (xy 50 60) (xy 50 90) (xy 10 90)))
+            (filled_polygon (layer "B.Cu")
+                (pts (xy 10 60) (xy 50 60) (xy 50 90) (xy 10 90) (xy 10 60))))`
+    })
 }
 const SHEET = {
     fileName: 'made.kicad_sch',
@@ -81,14 +89,25 @@ test('the view model is the native model without reports', () => {
         for (const name of reports) {
             assert.ok(Object.hasOwn(complete[section], name), name)
         }
-        assert.deepEqual(reduced, {
-            ...complete,
-            [section]: without(complete[section], reports)
-        })
+        const expected = without(complete[section], reports)
+        const omitted = [...reports]
+        if (section === 'pcb') {
+            const [outline, ...areas] = expected.polygons
+            assert.ok(outline.segments.length > 0)
+            assert.equal(areas.length, 1)
+            assert.equal(areas[0].segments.length, 4)
+            assert.equal(areas[0].contours[0], areas[0].segments)
+            expected.polygons = [
+                outline,
+                ...areas.map((area) => without(area, AREA_EDGES))
+            ]
+            omitted.push(...AREA_EDGES.map((name) => `polygons.${name}`))
+        }
+        assert.deepEqual(reduced, { ...complete, [section]: expected })
         assert.deepEqual(view.extensions.kicad.$meta, {
             ...native.extensions.kicad.$meta,
             included: ['kicad.summary', 'kicad.view-model'],
-            omitted: reports.map((name) => `${section}.${name}`)
+            omitted: omitted.map((name) => `${section}.${name}`)
         })
         assert.deepEqual(view.model, native.model)
         assert.deepEqual(view.assets, native.assets)

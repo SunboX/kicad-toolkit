@@ -6,6 +6,7 @@ import { KicadArcGeometry } from './KicadArcGeometry.mjs'
 import { KicadAuxiliaryParserRouter } from './KicadAuxiliaryParserRouter.mjs'
 import { KicadBoardOutlineBuilder } from './KicadBoardOutlineBuilder.mjs'
 import { KicadFootprintLibraryParser } from './KicadFootprintLibraryParser.mjs'
+import { KicadPcbAreaRows } from './KicadPcbAreaRows.mjs'
 import { KicadPcbLayerMetadata } from './KicadPcbLayerMetadata.mjs'
 import { KicadNaturalOrder } from './KicadNaturalOrder.mjs'
 import { KicadPcbDocumentSidecarBuilder } from './KicadPcbDocumentSidecarBuilder.mjs'
@@ -105,6 +106,8 @@ export class KicadParser {
      * @returns {object}
      */
     static wrapBoard(board, fileName = '') {
+        const { includeReports } =
+            CircuitJsonModelProjectionContext.forBoard(board)
         const nets = board.nets || []
         const components = (board.footprints || []).map((footprint) => {
             const model = primaryFootprintModel(footprint)
@@ -145,8 +148,9 @@ export class KicadParser {
                 height: null
             }
         })
+        const componentIndexes = componentIndexesById(board.footprints)
         const pads = (board.pads || []).map((pad) =>
-            normalizePad(pad, board.footprints)
+            normalizePad(pad, componentIndexes)
         )
         const tracks = (board.drawings || [])
             .filter((drawing) => drawing.type === 'segment')
@@ -215,8 +219,10 @@ export class KicadParser {
             })),
             ...(board.drawings || [])
                 .filter((drawing) => drawing.type === 'zone')
-                .map(zonePolygonFromDrawing)
-        ].filter((polygon) => polygon.segments.length > 0)
+                .map((zone) =>
+                    KicadPcbAreaRows.build(zone, toMil, includeReports)
+                )
+        ].filter(KicadPcbAreaRows.isFilled)
         const boardOutline = KicadBoardOutlineBuilder.build(board, toMil)
         const bom = groupBoardBomRows(board.footprints || [])
         const primitiveLayers = KicadPcbLayerMetadata.primitiveLayers(board)
@@ -261,8 +267,7 @@ export class KicadParser {
         }
         KicadPcbDocumentSidecarBuilder.attach(pcb, {
             fileName: fileName || board.fileName || '',
-            includeReports:
-                CircuitJsonModelProjectionContext.forBoard(board).includeReports
+            includeReports
         })
 
         return NormalizedModelSchema.attach({
@@ -385,10 +390,10 @@ function modelComponentFields(model) {
 /**
  * Normalizes a KiCad pad into the Altium-style primitive shape.
  * @param {object} pad KiCad pad.
- * @param {object[]} footprints Board footprints.
+ * @param {Map<string, number>} componentIndexes Component index by footprint id.
  * @returns {object}
  */
-function normalizePad(pad, footprints) {
+function normalizePad(pad, componentIndexes) {
     const layers = padLayerSummary(pad)
     const drill = drillSummary(pad)
     const padProperties = pad.padProperties || []
@@ -424,7 +429,7 @@ function normalizePad(pad, footprints) {
         shapeBottomName: layers.bottom.shape,
         rotation: pad.rotation,
         isPlated: pad.type === 'thru_hole',
-        componentIndex: componentIndexForFootprint(footprints, pad.footprintId),
+        componentIndex: componentIndexes.get(pad.footprintId) ?? null,
         offsetTopX: toMil(layers.top.offset.x),
         offsetTopY: toMil(layers.top.offset.y),
         offsetMidX: toMil(layers.mid.offset.x),
@@ -858,43 +863,17 @@ function firstDefined(...values) {
 }
 
 /**
- * Resolves a component index by footprint id.
+ * Collects the component index of every footprint id. The first footprint of
+ * an id counts.
  * @param {object[]} footprints Footprints.
- * @param {string} footprintId Footprint id.
- * @returns {number | null}
+ * @returns {Map<string, number>}
  */
-function componentIndexForFootprint(footprints, footprintId) {
-    const index = (footprints || []).findIndex(
-        (footprint) => footprint.id === footprintId
-    )
-    return index >= 0 ? index : null
-}
-
-/**
- * Builds a polygon projection for one filled zone drawing.
- * @param {object} zone Zone drawing.
- * @returns {object}
- */
-function zonePolygonFromDrawing(zone) {
-    const contours = (
-        zone.contours?.length ? zone.contours : [zone.points || []]
-    ).map((points) =>
-        KicadBoardOutlineBuilder.segmentsFromPoints(points, toMil)
-    )
-    return {
-        layer: zone.layer,
-        ...optionalNetIndex(zone.netIndex),
-        netName: zone.netName || '',
-        hatch: zone.hatch || {},
-        connectPads: zone.connectPads || {},
-        minThickness: zone.minThickness,
-        fillPolicy: zone.fillPolicy || {},
-        // The outer contour is shared, since fills hold most of a large board.
-        segments: contours[0],
-        contours: contours.filter((entry) => {
-            return entry.length > 0
-        })
+function componentIndexesById(footprints) {
+    const indexes = new Map()
+    for (const [index, { id }] of (footprints || []).entries()) {
+        if (!indexes.has(id)) indexes.set(id, index)
     }
+    return indexes
 }
 
 /**
