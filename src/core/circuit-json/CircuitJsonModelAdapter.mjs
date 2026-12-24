@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { CircuitJsonModelSchema } from './CircuitJsonModelSchema.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
@@ -31,6 +33,14 @@ import { CircuitJsonSourceComponentCanonicalizer } from './CircuitJsonSourceComp
 const Primitives = CircuitJsonModelAdapterPrimitives
 const Elements = CircuitJsonModelAdapterElements
 
+/** Share of the time that the objects take. The rest completes their list. */
+const OBJECT_SHARE = 0.75
+
+/** Shares of the time for the objects of a board that its parts, pads, and traces take. */
+const PART_SHARE = 0.08
+const PAD_SHARE = 0.25
+const TRACE_SHARE = 0.3
+
 /**
  * Converts between legacy renderer models and Circuit JSON element arrays.
  */
@@ -57,28 +67,34 @@ export class CircuitJsonModelAdapter {
             sourceFormat
         )
         if (model.schematic) {
-            CircuitJsonModelAdapter.#appendSchematic(
-                circuitJson,
-                model,
-                idScope
+            WorkProgress.part(OBJECT_SHARE, () =>
+                CircuitJsonModelAdapter.#appendSchematic(
+                    circuitJson,
+                    model,
+                    idScope
+                )
             )
         }
         if (model.pcb) {
-            CircuitJsonModelAdapter.#appendPcb(
-                circuitJson,
-                model,
-                idScope,
-                options
+            WorkProgress.part(OBJECT_SHARE, () =>
+                CircuitJsonModelAdapter.#appendPcb(
+                    circuitJson,
+                    model,
+                    idScope,
+                    options
+                )
             )
         }
         if (model.pcbLibrary) {
             CircuitJsonPcbLibraryBuilder.append(circuitJson, model, idScope)
         }
         if (model.schematicLibrary) {
-            CircuitJsonSchematicLibraryBuilder.append(
-                circuitJson,
-                model,
-                idScope
+            WorkProgress.part(OBJECT_SHARE, () =>
+                CircuitJsonSchematicLibraryBuilder.append(
+                    circuitJson,
+                    model,
+                    idScope
+                )
             )
         }
         CircuitJsonPcbCopperLayerNames.apply(circuitJson)
@@ -375,47 +391,18 @@ export class CircuitJsonModelAdapter {
             parts,
             'pcbComponentId'
         )
-        for (const {
-            component,
-            componentIndex,
-            name,
-            sourceComponentId,
-            pcbComponentId
-        } of parts) {
-            circuitJson.push(
-                CircuitJsonModelAdapter.#sourceComponent(
-                    sourceComponentId,
-                    component,
-                    componentIndex
+        WorkProgress.part(PART_SHARE, () => {
+            for (const [partIndex, part] of parts.entries()) {
+                CircuitJsonModelAdapter.#appendPcbPart(
+                    circuitJson,
+                    model,
+                    idScope,
+                    options,
+                    part
                 )
-            )
-            circuitJson.push({
-                type: 'pcb_component',
-                pcb_component_id: pcbComponentId,
-                source_component_id: sourceComponentId,
-                center: Primitives.milPoint(component.x, component.y),
-                layer: Primitives.side(component.layer),
-                rotation: Primitives.number(component.rotation, 0),
-                width: Primitives.milNumber(
-                    component.width || component.widthMil,
-                    0
-                ),
-                height: Primitives.milNumber(
-                    component.height || component.heightMil,
-                    0
-                )
-            })
-            CircuitJsonPcbCadComponentBuilder.append(circuitJson, {
-                ...options,
-                component,
-                componentName: name,
-                idScope,
-                pcbComponentId,
-                sourceComponentId,
-                sourceFileName: model.fileName,
-                rendererModel: model
-            })
-        }
+                WorkProgress.count(partIndex + 1, parts.length)
+            }
+        })
 
         const pads = Primitives.array(pcb.pads)
         const padOwners = CircuitJsonPcbPadBuilder.withSourcePorts(
@@ -430,28 +417,33 @@ export class CircuitJsonModelAdapter {
                 )
             )
         )
-        for (const [padIndex, pad] of pads.entries()) {
-            const portPlacement = CircuitJsonPcbPadBuilder.append(
-                circuitJson,
-                idScope,
-                pad,
-                padIndex,
-                padOwners[padIndex],
-                sourceNetIds
-            )
-            if (portPlacement) portPlacements.push(portPlacement)
-        }
+        WorkProgress.part(PAD_SHARE, () => {
+            for (const [padIndex, pad] of pads.entries()) {
+                const portPlacement = CircuitJsonPcbPadBuilder.append(
+                    circuitJson,
+                    idScope,
+                    pad,
+                    padIndex,
+                    padOwners[padIndex],
+                    sourceNetIds
+                )
+                if (portPlacement) portPlacements.push(portPlacement)
+                WorkProgress.count(padIndex + 1, pads.length)
+            }
+        })
 
         CircuitJsonPcbTextBuilder.append(circuitJson, idScope, pcb.texts, {
             ownerComponentIds: pcbComponentIds
         })
 
-        CircuitJsonPcbTraceRouteBuilder.append(
-            circuitJson,
-            idScope,
-            pcb,
-            sourceNetIds,
-            portPlacements
+        WorkProgress.part(TRACE_SHARE, () =>
+            CircuitJsonPcbTraceRouteBuilder.append(
+                circuitJson,
+                idScope,
+                pcb,
+                sourceNetIds,
+                portPlacements
+            )
         )
         CircuitJsonPcbCopperPourBuilder.append(
             circuitJson,
@@ -496,6 +488,57 @@ export class CircuitJsonModelAdapter {
                 sourceNetIds
             )
         }
+    }
+
+    /**
+     * Appends one placed part with its source component and its 3D model.
+     * @param {object[]} circuitJson
+     * @param {Record<string, unknown>} model
+     * @param {string} idScope
+     * @param {object} options Projection options.
+     * @param {{ component: Record<string, unknown>, componentIndex: number, name: string, sourceComponentId: string, pcbComponentId: string }} part Part with its ids.
+     * @returns {void}
+     */
+    static #appendPcbPart(
+        circuitJson,
+        model,
+        idScope,
+        options,
+        { component, componentIndex, name, sourceComponentId, pcbComponentId }
+    ) {
+        circuitJson.push(
+            CircuitJsonModelAdapter.#sourceComponent(
+                sourceComponentId,
+                component,
+                componentIndex
+            )
+        )
+        circuitJson.push({
+            type: 'pcb_component',
+            pcb_component_id: pcbComponentId,
+            source_component_id: sourceComponentId,
+            center: Primitives.milPoint(component.x, component.y),
+            layer: Primitives.side(component.layer),
+            rotation: Primitives.number(component.rotation, 0),
+            width: Primitives.milNumber(
+                component.width || component.widthMil,
+                0
+            ),
+            height: Primitives.milNumber(
+                component.height || component.heightMil,
+                0
+            )
+        })
+        CircuitJsonPcbCadComponentBuilder.append(circuitJson, {
+            ...options,
+            component,
+            componentName: name,
+            idScope,
+            pcbComponentId,
+            sourceComponentId,
+            sourceFileName: model.fileName,
+            rendererModel: model
+        })
     }
 
     /**

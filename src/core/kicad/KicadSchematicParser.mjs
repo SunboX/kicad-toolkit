@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { groupSchematicBomRows } from './KicadBomUtils.mjs'
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicDanglingEndpointMarker } from './KicadSchematicDanglingEndpointMarker.mjs'
@@ -15,6 +17,11 @@ import { KicadTextFont } from './KicadTextFont.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SchematicSidecarBuilder } from './SchematicSidecarBuilder.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
+
+// Shares of the time that the text of a sheet, its symbols, and its nets take.
+const TEXT_SHARE = 0.2
+const SYMBOL_SHARE = 0.48
+const NET_SHARE = 0.18
 
 const defaultInkColor = '#1f2430'
 const defaultAccentColor = '#0f6b7a'
@@ -34,7 +41,9 @@ export class KicadSchematicParser {
      * @returns {object}
      */
     static parse(source, options = {}) {
-        const root = SExpressionParser.parse(source)
+        const root = WorkProgress.part(TEXT_SHARE, () =>
+            SExpressionParser.parse(source)
+        )
         if (!isNode(root, 'kicad_sch')) {
             throw new Error('Expected kicad_sch root')
         }
@@ -55,8 +64,20 @@ export class KicadSchematicParser {
         const sheets = children(root, 'sheet').map((node, index) =>
             parseHierarchicalSheet(node, index)
         )
-        const symbols = children(root, 'symbol').map((node, index) =>
-            parseSchematicSymbol(node, index, librarySymbols)
+        const symbolNodes = children(root, 'symbol')
+        const symbols = WorkProgress.part(
+            SYMBOL_SHARE,
+            () =>
+                symbolNodes.map((node, index) => {
+                    const symbol = parseSchematicSymbol(
+                        node,
+                        index,
+                        librarySymbols
+                    )
+                    WorkProgress.count(index + 1, symbolNodes.length)
+                    return symbol
+                }),
+            'project'
         )
         const symbolPrimitives = symbols.map((symbol) => symbol.primitives)
         const components = symbols.flatMap((symbol) => symbol.component)
@@ -100,16 +121,19 @@ export class KicadSchematicParser {
         ]
         const sheetSymbols = sheets.map((entry) => entry.symbol)
         const sheetEntries = sheets.flatMap((entry) => entry.entries)
-        const { nets, diagnostics: netDiagnostics } =
-            KicadSchematicNetBuilder.build({
-                lines,
-                texts,
-                components,
-                pins,
-                crosses,
-                junctions,
-                sheetEntries
-            })
+        const { nets, diagnostics: netDiagnostics } = WorkProgress.part(
+            NET_SHARE,
+            () =>
+                KicadSchematicNetBuilder.build({
+                    lines,
+                    texts,
+                    components,
+                    pins,
+                    crosses,
+                    junctions,
+                    sheetEntries
+                })
+        )
         KicadSchematicDanglingEndpointMarker.markPins(pins, {
             nets,
             crosses,

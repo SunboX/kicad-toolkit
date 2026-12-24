@@ -176,6 +176,34 @@ could not be read.
 - When nothing opens, `details.diagnostics` of the error lists every file and
   archive with its reason.
 
+### Progress within a document
+
+With `documentProgress: true`, `loadAsync()` also tells how far it is inside of
+a document, so a progress bar keeps moving while a single large board is read:
+
+```js
+await ProjectLoader.loadAsync(entries, {
+    documentProgress: true,
+    onProgress: ({ detail, document, work }) => {
+        if (work) show(detail, document?.phase, work.completed / work.total)
+    }
+})
+```
+
+`detail` names the file and `document.phase` its step:
+
+| Phase      | Step                                              | Counts                 |
+| ---------- | ------------------------------------------------- | ---------------------- |
+| `decode`   | The text of the file is read                      |                        |
+| `project`  | Its footprints or symbols become objects          | Footprints and symbols |
+| `adapt`    | The CircuitJSON elements are made                 | Parts and pads         |
+| `validate` | The document is put together, checked, and frozen |                        |
+
+`work` holds the work of all files in the milliseconds that it usually takes. A
+file counts by its size and kind, one of an archive by its unpacked size. The fields
+are the same for all source formats, see
+[Progress of a load](https://github.com/SunboX/circuitjson-toolkit/blob/main/docs/progress.md).
+
 ### First document
 
 A viewer that shows one document of a project does not have to wait for all of

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSymbolInheritance } from './KicadSymbolInheritance.mjs'
@@ -10,6 +12,10 @@ import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
+
+/** Shares of the time that the text of a library and its symbols take. */
+const TEXT_SHARE = 0.5
+const SYMBOL_SHARE = 0.45
 
 /**
  * Parses standalone KiCad schematic symbol library files.
@@ -22,7 +28,9 @@ export class KicadSymbolLibraryParser {
      * @returns {object}
      */
     static parse(source, options = {}) {
-        const parsed = SExpressionParser.parseWithMetadata(source)
+        const parsed = WorkProgress.part(TEXT_SHARE, () =>
+            SExpressionParser.parseWithMetadata(source)
+        )
 
         if (SExpressionTree.nodeName(parsed.root) !== 'kicad_symbol_lib') {
             throw new Error('Expected kicad_symbol_lib root')
@@ -37,8 +45,16 @@ export class KicadSymbolLibraryParser {
             SExpressionTree.children(parsed.root, 'symbol'),
             version
         )
-        const symbols = resolved.symbols.map(({ node, baseName }) =>
-            parseSymbol(node, baseName)
+        const symbolCount = resolved.symbols.length
+        const symbols = WorkProgress.part(
+            SYMBOL_SHARE,
+            () =>
+                resolved.symbols.map(({ node, baseName }, index) => {
+                    const symbol = parseSymbol(node, baseName)
+                    WorkProgress.count(index + 1, symbolCount)
+                    return symbol
+                }),
+            'project'
         )
         const pinCount = sum(symbols, 'pinCount')
         const propertyCount = sum(symbols, 'propertyCount')

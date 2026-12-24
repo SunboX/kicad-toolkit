@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { KicadSymbolUnits } from '../kicad/KicadSymbolUnits.mjs'
 import { CircuitJsonDistinctIds } from './CircuitJsonDistinctIds.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -76,6 +78,11 @@ export class CircuitJsonSchematicLibraryBuilder {
             )) {
                 circuitJson.push(Layout.move(row, offsets[symbolIndex]))
             }
+            // The first half of the time went into previews and ports.
+            WorkProgress.at(
+                symbols.length + symbolIndex + 1,
+                2 * symbols.length
+            )
         }
     }
 

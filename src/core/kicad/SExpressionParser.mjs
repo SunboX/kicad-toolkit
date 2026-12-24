@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const simpleEscapes = Object.freeze({
@@ -95,6 +97,7 @@ export class SExpressionParser {
         let top = 0
         let tokenCount = 0
         let index = 0
+        let stop = 0
 
         while (index < text.length) {
             const code = text.charCodeAt(index)
@@ -106,6 +109,7 @@ export class SExpressionParser {
                 index = SExpressionParser.skipComment(text, index)
                 continue
             }
+            if (index >= stop) stop = WorkProgress.at(index, text.length)
 
             tokenCount += 1
             if (code === openCode) {

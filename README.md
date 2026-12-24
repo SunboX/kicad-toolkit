@@ -110,6 +110,8 @@ explicit extension subpaths. See the [migration guide](docs/migration.md).
   smaller `kicad.view-model` for viewers that need no reports. They can draw the
   document that they show first before the rest of its project is read
   ([`firstDocument`](docs/api.md#first-document))
+- Progress by the usual loading time, also within a single large board or sheet
+  ([`documentProgress`](docs/api.md#progress-within-a-document))
 - Canonical `cad_component` rows for every visible footprint model, with exact
   project asset paths and independent board-placement and model-local
   transforms for direct viewer and ECAD Forge consumption, and the unit that

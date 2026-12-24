@@ -2,13 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonDocument } from 'circuitjson-toolkit'
-import { DocumentResult, ToolkitAsset } from 'circuitjson-toolkit/parser'
+import {
+    DocumentResult,
+    ToolkitAsset,
+    WorkProgress
+} from 'circuitjson-toolkit/parser'
 
 import { KicadParser } from '../core/kicad/KicadParser.mjs'
 import { CircuitJsonGeneratedAssetContext } from '../core/circuit-json/CircuitJsonGeneratedAssetContext.mjs'
 import { CircuitJsonModelAdapter } from '../core/circuit-json/CircuitJsonModelAdapter.mjs'
+import { KicadLoadEstimate } from './KicadLoadEstimate.mjs'
 import { KicadViewModel } from './KicadViewModel.mjs'
 import { ParserInput } from './ParserInput.mjs'
+
+/** Share of the time of the final check in which the elements get their final form. */
+const NORMALIZE_SHARE = 0.15
 
 /** Converts native KiCad parses into canonical CircuitJSON envelopes. */
 export class KicadDocumentBuilder {
@@ -34,11 +42,18 @@ export class KicadDocumentBuilder {
                 )
             }
         ]
-        if (!onNative) return KicadParser.parseArrayBuffer(...request)
-
-        const native = KicadParser.parseArrayBufferToRendererModel(...request)
-        onNative(native)
-        return CircuitJsonModelAdapter.fromRendererModel(native)
+        const steps = KicadLoadEstimate.steps(normalized.input.fileName)
+        const native = WorkProgress.part(
+            steps.read,
+            () => KicadParser.parseArrayBufferToRendererModel(...request),
+            'decode'
+        )
+        onNative?.(native)
+        return WorkProgress.part(
+            steps.convert,
+            () => CircuitJsonModelAdapter.fromRendererModel(native),
+            'adapt'
+        )
     }
 
     /**
@@ -68,10 +83,17 @@ export class KicadDocumentBuilder {
      * @returns {Record<string, any>} Canonical document.
      */
     static build(normalized, model = null, onNative) {
-        return KicadDocumentBuilder.fromModel(
-            model || KicadDocumentBuilder.decode(normalized, onNative),
-            normalized.input.fileName,
-            normalized
+        const decoded =
+            model || KicadDocumentBuilder.decode(normalized, onNative)
+        return WorkProgress.part(
+            1,
+            () =>
+                KicadDocumentBuilder.fromModel(
+                    decoded,
+                    normalized.input.fileName,
+                    normalized
+                ),
+            'validate'
         )
     }
 
@@ -84,10 +106,12 @@ export class KicadDocumentBuilder {
      */
     static fromModel(model, fileName, normalized) {
         const generatedAssets = CircuitJsonGeneratedAssetContext.forModel(model)
-        const canonicalModel = CircuitJsonDocument.normalizeModel(
-            Array.from(model),
-            // Nobody else holds the elements.
-            { owned: true }
+        const canonicalModel = WorkProgress.part(NORMALIZE_SHARE, () =>
+            CircuitJsonDocument.normalizeModel(
+                Array.from(model),
+                // Nobody else holds the elements.
+                { owned: true }
+            )
         )
         const extension = KicadDocumentBuilder.#extension(
             model,

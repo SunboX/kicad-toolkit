@@ -16,6 +16,8 @@ available through explicit extensions.
 - Exact common root names, package layout, parser/project parameters, immutable
   return envelopes, typed errors, progress, cancellation, workers, archive
   limits, assets, and capability discovery
+- Progress by the usual loading time, within a document as well as from one to
+  the next
 - Shared CircuitJSON rendering, interaction, query, manufacturing, simulation,
   and 3D scene services
 - Dense `{ name, data }` project entries and bounded internal ZIP expansion,

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { CircuitJsonPcbNetBuilder } from '../core/circuit-json/CircuitJsonPcbNetBuilder.mjs'
 import { ParserInput } from './ParserInput.mjs'
 
@@ -115,10 +117,13 @@ export class KicadProjectReading {
 
         return (native) => {
             try {
-                this.#viewer.onNativeModel(
-                    native,
-                    entry.name,
-                    KicadProjectReading.#sourceNets(native)
+                // The work of the viewer is no part of the loading.
+                WorkProgress.during(null, () =>
+                    this.#viewer.onNativeModel(
+                        native,
+                        entry.name,
+                        KicadProjectReading.#sourceNets(native)
+                    )
                 )
             } catch (cause) {
                 // The file itself is fine, so it must not count as unreadable.

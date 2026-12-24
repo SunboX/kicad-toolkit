@@ -5,7 +5,8 @@ import {
     ToolkitAsset,
     ToolkitDiagnostic,
     ToolkitError,
-    ToolkitProgress
+    ToolkitProgress,
+    WorkProgress
 } from 'circuitjson-toolkit/parser'
 import {
     ArchiveEntryPath,
@@ -14,6 +15,7 @@ import {
 } from 'circuitjson-toolkit/project'
 
 import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
+import { KicadLoadEstimate } from './KicadLoadEstimate.mjs'
 import { KicadViewModel } from './KicadViewModel.mjs'
 import { KicadAsyncInputOwnership } from './KicadAsyncInputOwnership.mjs'
 import { KicadProjectArchive } from './KicadProjectArchive.mjs'
@@ -151,29 +153,33 @@ export class ProjectLoader {
         } catch (error) {
             throw ProjectLoader.#inputError(error)
         }
+        const reading = new KicadProjectReading(
+            classified.candidates,
+            normalized.firstDocument
+        )
+        const steps = KicadLoadEstimate.progress(reading.entries, normalized)
         progress = ProjectLoader.#progress(
             normalized,
             {
                 stage: 'project',
                 completed: 0,
                 total: classified.candidates.length,
-                message: 'Loading KiCad project entries.'
+                message: 'Loading KiCad project entries.',
+                work: steps.work
             },
             progress
-        )
-        const reading = new KicadProjectReading(
-            classified.candidates,
-            normalized.firstDocument
         )
         for (const [index, entry] of reading.entries.entries()) {
             await ProjectLoader.#yieldTurn()
             ProjectLoader.#assertNotCancelled(normalized.signal)
-            ProjectLoader.#parseCandidate(
-                entry,
-                classified,
-                normalized,
-                entries,
-                reading
+            steps.read(index, () =>
+                ProjectLoader.#parseCandidate(
+                    entry,
+                    classified,
+                    normalized,
+                    entries,
+                    reading
+                )
             )
             progress = ProjectLoader.#progress(
                 normalized,
@@ -182,7 +188,8 @@ export class ProjectLoader {
                     completed: index + 1,
                     total: classified.candidates.length,
                     detail: entry.name,
-                    message: 'Loaded KiCad project entry.'
+                    message: 'Loaded KiCad project entry.',
+                    work: steps.work
                 },
                 progress
             )
@@ -268,6 +275,7 @@ export class ProjectLoader {
             return {
                 ...normalized,
                 firstDocument: KicadProjectReading.viewer(fields.firstDocument),
+                documentProgress: fields.documentProgress === true,
                 archiveLimits: ArchiveLimits.normalize(fields.archiveLimits)
             }
         } catch (error) {
@@ -602,21 +610,23 @@ export class ProjectLoader {
                 entry.name,
                 options,
                 sourceReference,
-                KicadProjectArchive.read(entry),
+                WorkProgress.part(KicadLoadEstimate.unpacking(entry), () =>
+                    KicadProjectArchive.read(entry)
+                ),
                 ProjectLoader.#modelAssetNames(classified),
                 ProjectLoader.#projectRoot(
                     entry.name,
                     classified.projectEntries
                 )
             )
-            reading.add(
-                entry,
+            const document = WorkProgress.part(1, () =>
                 KicadDocumentBuilder.build(
                     request,
                     null,
                     reading.observer(entry)
                 )
             )
+            reading.add(entry, document)
         } catch (error) {
             reading.fail(
                 entry,

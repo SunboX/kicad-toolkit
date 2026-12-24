@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
+
 import { CircuitJsonModelAdapterElements } from './CircuitJsonModelAdapterElements.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 import { CircuitJsonPcbDrawnCopperBuilder } from './CircuitJsonPcbDrawnCopperBuilder.mjs'
@@ -56,10 +58,13 @@ export class CircuitJsonPcbTraceRouteBuilder {
         ].filter(Boolean)
         const endpoints = new CircuitJsonRouteEndpointResolver(portPlacements)
         let traceIndex = 0
+        let edgeCount = 0
 
         for (const groupEdges of CircuitJsonPcbTraceRouteBuilder.#edgeGroups(
             edges
         ).values()) {
+            WorkProgress.at(edgeCount, edges.length)
+            edgeCount += groupEdges.length
             traceIndex = CircuitJsonPcbTraceRouteBuilder.#appendGroup(
                 circuitJson,
                 idScope,

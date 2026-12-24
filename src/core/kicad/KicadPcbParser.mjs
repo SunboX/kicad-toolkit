@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { Geometry } from './Geometry.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
@@ -24,6 +25,10 @@ const FIELD_NAMES = new Map([
     ['value', 'Value']
 ])
 
+/** Shares of the time that the text of a board and its footprints take. */
+const TEXT_SHARE = 0.47
+const FOOTPRINT_SHARE = 0.21
+
 /** Items of a drawing that are no shapes. */
 const ANNOTATIONS = new Set([
     'dimension',
@@ -45,7 +50,7 @@ export class KicadPcbParser {
      */
     static parse(source, options = {}) {
         const root = KicadPcbLayerNames.canonical(
-            SExpressionParser.parse(source)
+            WorkProgress.part(TEXT_SHARE, () => SExpressionParser.parse(source))
         )
         if (!isNode(root, 'kicad_pcb')) {
             throw new Error('Expected kicad_pcb root')
@@ -72,15 +77,21 @@ export class KicadPcbParser {
             root,
             netResolver
         )
-        const footprints = children(root, ['footprint', 'module']).map(
-            (node, index) => {
-                return parseFootprint(
-                    node,
-                    index,
-                    netResolver,
-                    boardTextContext
-                )
-            }
+        const footprintNodes = children(root, ['footprint', 'module'])
+        const footprints = WorkProgress.part(
+            FOOTPRINT_SHARE,
+            () =>
+                footprintNodes.map((node, index) => {
+                    const footprint = parseFootprint(
+                        node,
+                        index,
+                        netResolver,
+                        boardTextContext
+                    )
+                    WorkProgress.count(index + 1, footprintNodes.length)
+                    return footprint
+                }),
+            'project'
         )
         const pads = footprints.flatMap((footprint) => footprint.pads)
         const footprintTexts = footprints.flatMap(

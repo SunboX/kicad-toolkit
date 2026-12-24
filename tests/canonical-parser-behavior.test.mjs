@@ -113,9 +113,9 @@ test('parser preserves exact byte windows and executes native parsing once', () 
     container.fill(0xa5)
     container.set(payload, 4)
     const before = container.slice()
-    const original = KicadParser.parseArrayBuffer
+    const original = KicadParser.parseArrayBufferToRendererModel
     let calls = 0
-    KicadParser.parseArrayBuffer = (...arguments_) => {
+    KicadParser.parseArrayBufferToRendererModel = (...arguments_) => {
         calls += 1
         return Reflect.apply(original, KicadParser, arguments_)
     }
@@ -129,7 +129,7 @@ test('parser preserves exact byte windows and executes native parsing once', () 
         assert.deepEqual(container, before)
         assert.equal(calls, 1)
     } finally {
-        KicadParser.parseArrayBuffer = original
+        KicadParser.parseArrayBufferToRendererModel = original
     }
 })
 
@@ -160,13 +160,14 @@ test('parser applies common extension, asset, and source policies', () => {
 
 test('parser adopts owned native extension graphs without recopying ordinary nodes', () => {
     const nativeSummary = { analysis: { copperLayerCount: 2 } }
-    const nativeModel = []
-    nativeModel.kind = 'pcb'
-    nativeModel.summary = nativeSummary
-    nativeModel.bom = []
-    nativeModel.diagnostics = []
-    const original = KicadParser.parseArrayBuffer
-    KicadParser.parseArrayBuffer = () => nativeModel
+    const nativeModel = {
+        kind: 'pcb',
+        summary: nativeSummary,
+        bom: [],
+        diagnostics: []
+    }
+    const original = KicadParser.parseArrayBufferToRendererModel
+    KicadParser.parseArrayBufferToRendererModel = () => nativeModel
     try {
         const document = Parser.parse(
             {
@@ -181,7 +182,7 @@ test('parser adopts owned native extension graphs without recopying ordinary nod
         assert.equal(Object.isFrozen(nativeSummary), true)
         assert.equal(Object.isFrozen(nativeSummary.analysis), true)
     } finally {
-        KicadParser.parseArrayBuffer = original
+        KicadParser.parseArrayBufferToRendererModel = original
     }
 })
 

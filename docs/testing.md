@@ -20,6 +20,10 @@ The tests cover:
 - the exact shared root/package contract, canonical document and project
   envelopes, direct ZIP loading, common services, workers, progress,
   cancellation, archive safety, and typed errors
+- progress within made-up boards, sheets, and archives of both, on a clock that
+  gives a row for every report: the work never goes back, no single step is a
+  large part of it, files count by their size, and a listener does not change
+  the result
 - cloned worker transport for multi-entry projects, full binary assets,
   asset-inclusive limits in `none` mode, caller-buffer isolation, and explicit
   transferable-buffer ownership
