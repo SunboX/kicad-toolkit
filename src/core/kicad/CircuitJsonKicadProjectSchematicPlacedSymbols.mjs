@@ -39,7 +39,7 @@ export class CircuitJsonKicadProjectSchematicPlacedSymbols {
                 ...(name === libId ? [] : [['lib_name', name]]),
                 ['at', place.x, place.y, unit.rotation],
                 ['unit', unit.number],
-                ...Metadata.placedSymbolFlagNodes(row),
+                ...Metadata.placedSymbolFlagNodes(unit.row),
                 ['uuid', uuid],
                 ...Fields.onSheet(
                     context,
@@ -70,8 +70,8 @@ export class CircuitJsonKicadProjectSchematicPlacedSymbols {
                     '/' + uuid,
                     ['reference', part.reference],
                     ['unit', unit.number],
-                    ['value', part.value],
-                    ['footprint', Fields.footprint(context, part)]
+                    ['value', unit.value],
+                    ['footprint', Fields.footprint(context, part, unit)]
                 ])
             ]
         ]

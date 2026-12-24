@@ -71,17 +71,31 @@ export class CircuitJsonKicadProjectSchematicFields {
     }
 
     /**
-     * Returns the footprint of a part, as its symbol states it or as the
+     * Returns the footprint of a unit, as its symbol states it or as the
      * exported library names it.
      * @param {object} context Export context.
      * @param {object} part Part of the schematic.
+     * @param {object} unit Unit of the part.
      * @returns {string}
      */
-    static footprint(context, part) {
-        const stated = Metadata.symbolProperties(part.row).find(
-            ({ name }) => name.toLowerCase() === 'footprint'
-        )
+    static footprint(context, part, unit) {
+        const stated = CircuitJsonKicadProjectSchematicFields.#stated(
+            part,
+            unit
+        ).find(({ name }) => name.toLowerCase() === 'footprint')
         return stated?.value ?? Metadata.footprintLibId(context, part.row)
+    }
+
+    /**
+     * Lists the fields that belong to a unit. KiCad stores a set of its own for
+     * every unit. A unit that states none has those of the part.
+     * @param {object} part Part of the schematic.
+     * @param {object} unit Unit of the part.
+     * @returns {object[]} Property rows.
+     */
+    static #stated(part, unit) {
+        const own = Metadata.symbolProperties(unit.row)
+        return own.length ? own : Metadata.symbolProperties(part.row)
     }
 
     /**
@@ -96,33 +110,31 @@ export class CircuitJsonKicadProjectSchematicFields {
      */
     static #rows(context, part, unit, reference, { top, bottom }) {
         const stated = new Map(
-            Metadata.symbolProperties(part.row).map((property) => [
-                property.name.toLowerCase(),
-                property
-            ])
+            CircuitJsonKicadProjectSchematicFields.#stated(part, unit).map(
+                (property) => [property.name.toLowerCase(), property]
+            )
         )
         const fields = new Map([
             ['reference', { name: 'Reference', value: reference }],
-            ['value', { name: 'Value', value: part.value }],
+            ['value', { name: 'Value', value: unit.value }],
             [
                 'footprint',
                 {
                     name: 'Footprint',
                     value: CircuitJsonKicadProjectSchematicFields.footprint(
                         context,
-                        part
+                        part,
+                        unit
                     )
                 }
             ],
             ...[...stated].filter(([key]) => !OWN_FIELDS.includes(key))
         ])
-        // Every unit has places of its own for the fields of the part.
         const looks = new Map(
-            Metadata.symbolProperties({
-                ...part.row,
-                schematicComponent:
-                    unit.component || part.row.schematicComponent
-            }).map((property) => [property.name.toLowerCase(), property])
+            Metadata.symbolProperties(unit.row).map((property) => [
+                property.name.toLowerCase(),
+                property
+            ])
         )
         const isShown = CircuitJsonKicadProjectSchematicFields.#isShown(
             part,

@@ -5,6 +5,7 @@
 import { KicadHideFlag } from './KicadHideFlag.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSchematicTextPlacement } from './KicadSchematicTextPlacement.mjs'
+import { KicadSymbolUnits } from './KicadSymbolUnits.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
@@ -34,9 +35,11 @@ export class KicadSymbolSettings {
      * Reads the settings of a symbol on a sheet. It has fields of its own and
      * tells what it takes part in, while its library symbol tells how the texts
      * of its pins are shown. The places of the fields count from the symbol.
+     * Of a symbol with several units the sheet shows only one, so its number
+     * belongs to the settings.
      * @param {Array} node Symbol node of the sheet.
      * @param {Array | undefined} librarySymbol Embedded library symbol.
-     * @returns {{ propertyRows: object[], pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null, excludeFromSim: boolean, inBom: boolean, onBoard: boolean, doNotPopulate: boolean }}
+     * @returns {{ propertyRows: object[], pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null, excludeFromSim: boolean, inBom: boolean, onBoard: boolean, doNotPopulate: boolean, unit?: number }}
      */
     static ofPlacedSymbol(node, librarySymbol) {
         return {
@@ -45,7 +48,15 @@ export class KicadSymbolSettings {
             ),
             ...KicadSymbolSettings.#pinTexts(librarySymbol),
             ...KicadSymbolSettings.#participation(node),
-            doNotPopulate: KicadSymbolSettings.#setting(node, 'dnp', false)
+            doNotPopulate: KicadSymbolSettings.#setting(node, 'dnp', false),
+            ...(KicadSymbolUnits.count(librarySymbol) > 1
+                ? {
+                      unit: SExpressionTree.numberValue(
+                          SExpressionTree.child(node, 'unit'),
+                          KicadSymbolUnits.first.unit
+                      )
+                  }
+                : {})
         }
     }
 

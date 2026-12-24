@@ -429,7 +429,7 @@ test('Symbols that repeat a reference with its pins are no units', () => {
         ['U1', 1, 1],
         ['U2', 1, 2],
         ['U2', 2, 2],
-        ['U2', 1, 1],
+        ['U2', 1, 2],
         ['U3', 1, 1]
     ])
 })

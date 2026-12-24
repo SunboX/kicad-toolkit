@@ -290,7 +290,14 @@ mirrored symbol shows on the sheet. `size` names the height of the letters as `x
 and their width as `y`, in the order of KiCad files.
 `pinNames`, `pinNumbers`, `excludeFromSim`, `inBom`, `onBoard`, and `dnp` are
 stated where they differ from what KiCad presumes. The visible fields are drawn
-as `schematic_text` rows.
+as `schematic_text` rows. Every unit of a part states its own fields and settings,
+and the exporter writes them back to that unit only. A unit without any stated
+field gets those of its part. `unit` holds the number of the unit that a placed
+symbol shows, counted from one, if its library symbol has several units. The
+exporter keeps these numbers. Where some symbols with a reference state a number, one
+whose `kicad_symbol` has none is no unit of their part. If no symbol states a number, the
+exporter reads the letters behind the reference, or else counts the units in the order of
+the document.
 
 `center` is the origin of a placed symbol. A preview states the middle of its
 drawing as `center` and the origin of the symbol as `origin`.

@@ -36,7 +36,8 @@ export class CircuitJsonSchematicSymbolMetadata {
             ...(symbol.excludeFromSim === true ? { excludeFromSim: true } : {}),
             ...(symbol.inBom === false ? { inBom: false } : {}),
             ...(symbol.onBoard === false ? { onBoard: false } : {}),
-            ...(symbol.doNotPopulate === true ? { dnp: true } : {})
+            ...(symbol.doNotPopulate === true ? { dnp: true } : {}),
+            ...(symbol.unit > 0 ? { unit: symbol.unit } : {})
         }
         return Object.keys(metadata).length
             ? { metadata: { kicad_symbol: metadata } }

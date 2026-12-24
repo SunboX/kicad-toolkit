@@ -136,6 +136,8 @@ The tests cover:
   scale on the way to KiCad and back
 - Place, font, and alignment of the fields of symbols on their way through the
   rows back to KiCad, hidden or not, turned or mirrored, and in every unit
+- Fields and settings that differ between the units of a part, and the numbers of units
+  in any order and with gaps
 - Texts of made-up sheets against the places where KiCad draws them: fields of
   turned and mirrored symbols, texts at every angle and alignment, and text
   boxes

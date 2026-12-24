@@ -143,8 +143,8 @@ export class CircuitJsonKicadProjectSchematicParts {
      * Groups the units of one source component into parts. They belong to one
      * part, unless its reference still lacks a number, such as `R` or `R?`:
      * then every unit is a part that waits for its own. A number can have
-     * letters behind it, such as `U3A`. A unit that only repeats pins of the
-     * ones before it is the same part once more.
+     * letters behind it, such as `U3A`. A unit that repeats the number or only
+     * pins of the ones before it is the same part once more.
      * @param {object} row Component row.
      * @param {object[]} units Units in the order of the document.
      * @returns {object[][]}
@@ -160,13 +160,51 @@ export class CircuitJsonKicadProjectSchematicParts {
         if (!/\d[^?]*$/u.test(row.referenceDesignator)) {
             return units.map((unit) => [unit])
         }
+        const groups = units.some(({ component }) =>
+            CircuitJsonKicadProjectSchematicParts.#statedNumber(component)
+        )
+            ? CircuitJsonKicadProjectSchematicParts.#byNumbering(units)
+            : [units]
+        return groups.flatMap(
+            CircuitJsonKicadProjectSchematicParts.#withoutRepeated
+        )
+    }
+
+    /**
+     * Separates the units that state a number from other symbols with the same
+     * reference. Where some units state theirs, a symbol whose settings have
+     * none has no further units. A component without settings does not tell.
+     * @param {object[]} units Units with the same reference.
+     * @returns {object[][]}
+     */
+    static #byNumbering(units) {
+        const isSingle = ({ component }) =>
+            !CircuitJsonKicadProjectSchematicParts.#statedNumber(component) &&
+            Object.keys(
+                Metadata.symbolMetadata({ schematicComponent: component })
+            ).length > 0
+        return [
+            units.filter((unit) => !isSingle(unit)),
+            ...units.filter(isSingle).map((unit) => [unit])
+        ]
+    }
+
+    /**
+     * Makes units that show the same as one before them parts of their own.
+     * @param {object[]} units Units that may form one part.
+     * @returns {object[][]}
+     */
+    static #withoutRepeated(units) {
         const drawn = new Set()
-        const isRepeated = ({ pins }) => {
-            const numbers = pins.map(({ number }) => number)
+        const isRepeated = ({ component, pins }) => {
+            const stated =
+                CircuitJsonKicadProjectSchematicParts.#statedNumber(component)
+            const shown = stated
+                ? ['unit ' + stated]
+                : pins.map(({ number }) => number && 'pin ' + number)
             const isKnown =
-                numbers.length > 0 &&
-                numbers.every((number) => number && drawn.has(number))
-            numbers.forEach((number) => drawn.add(number))
+                shown.length > 0 && shown.every((key) => key && drawn.has(key))
+            shown.forEach((key) => drawn.add(key))
             return isKnown
         }
         const repeated = units.filter(isRepeated)
@@ -187,7 +225,8 @@ export class CircuitJsonKicadProjectSchematicParts {
         const reference = row.referenceDesignator || row.reference
         const value = CircuitJsonKicadProjectSchematicParts.#value(
             row,
-            units.map(({ component }) => component)
+            units.map(({ component }) => component),
+            Utils.text(row.value).trim()
         )
         const { sourcePorts } = document.context
         const hasSourcePorts = Boolean(
@@ -203,7 +242,8 @@ export class CircuitJsonKicadProjectSchematicParts {
         )
         const numbers = isStandIn
             ? null
-            : CircuitJsonKicadProjectSchematicParts.#unitNumbers(
+            : CircuitJsonKicadProjectSchematicParts.#statedNumbers(units) ||
+              CircuitJsonKicadProjectSchematicParts.#unitNumbers(
                   units,
                   reference
               )
@@ -225,14 +265,9 @@ export class CircuitJsonKicadProjectSchematicParts {
             units: drawings
                 .map((unit, index) => ({
                     ...unit,
-                    ...CircuitJsonKicadProjectSchematicParts.#fields(
-                        unit.texts,
-                        {
-                            ...row,
-                            schematicComponent:
-                                unit.component || row.schematicComponent
-                        },
-                        { reference, value },
+                    ...CircuitJsonKicadProjectSchematicParts.#unitFields(
+                        unit,
+                        { row, reference, value },
                         numbers?.[index] ?? 0
                     ),
                     // The rows of a component without a symbol lie in place.
@@ -240,6 +275,36 @@ export class CircuitJsonKicadProjectSchematicParts {
                     number: numbers?.[index] ?? index + 1
                 }))
                 .toSorted((left, right) => left.number - right.number)
+        }
+    }
+
+    /**
+     * Resolves the fields of a unit. KiCad keeps fields and settings for every
+     * unit, so its own component states them, and its texts show its own value.
+     * @param {object} unit Unit of the part.
+     * @param {{ row: object, reference: string, value: string }} part Component row, reference, and value of the part.
+     * @param {number} unitNumber Unit that the letters behind the reference name, or zero.
+     * @returns {{ row: object, value: string, fieldTexts: Map<string, object>, texts: object[] }}
+     */
+    static #unitFields(unit, part, unitNumber) {
+        const row = {
+            ...part.row,
+            schematicComponent: unit.component || part.row.schematicComponent
+        }
+        const value = CircuitJsonKicadProjectSchematicParts.#value(
+            row,
+            [unit.component],
+            part.value
+        )
+        return {
+            row,
+            value,
+            ...CircuitJsonKicadProjectSchematicParts.#fields(
+                unit.texts,
+                row,
+                { reference: part.reference, value },
+                unitNumber
+            )
         }
     }
 
@@ -449,13 +514,14 @@ export class CircuitJsonKicadProjectSchematicParts {
     }
 
     /**
-     * Resolves the value of a part. The sheet shows the one that the component
-     * states.
+     * Resolves the value of a part or of a unit. The sheet shows the one that
+     * the component states.
      * @param {object} row Component row.
-     * @param {(object | null)[]} components Schematic components of the part.
+     * @param {(object | null)[]} components Schematic components to read.
+     * @param {string} fallback Value without a stated one.
      * @returns {string}
      */
-    static #value(row, components) {
+    static #value(row, components, fallback) {
         const shown = components
             .map((component) =>
                 Utils.text(component?.symbol_display_value).trim()
@@ -464,7 +530,7 @@ export class CircuitJsonKicadProjectSchematicParts {
         const stated = Metadata.symbolProperties(row).find(
             ({ name }) => name.toLowerCase() === 'value'
         )
-        return shown || (stated?.value ?? Utils.text(row.value).trim())
+        return shown || (stated?.value ?? fallback)
     }
 
     /**
@@ -473,7 +539,7 @@ export class CircuitJsonKicadProjectSchematicParts {
      * its field. Others are known by their words, which two fields can share.
      * @param {object[]} texts Text rows of a unit.
      * @param {object} row Component row.
-     * @param {{ reference: string, value: string }} part Reference and value of the part.
+     * @param {{ reference: string, value: string }} part Reference of the part and value of the unit.
      * @param {number} unitNumber Unit that the letters behind the reference name, or zero.
      * @returns {{ fieldTexts: Map<string, object>, texts: object[] }} Texts of the fields by lower-case name, and the others.
      */
@@ -523,6 +589,35 @@ export class CircuitJsonKicadProjectSchematicParts {
             assign(name, shows(content.trim()))
         }
         return { fieldTexts, texts: [...free] }
+    }
+
+    /**
+     * Reads the numbers of the units that their components state. All of them
+     * have one, and none has that of another.
+     * @param {{ component: object | null }[]} units Units of one part.
+     * @returns {number[] | null}
+     */
+    static #statedNumbers(units) {
+        const numbers = units.map(({ component }) =>
+            CircuitJsonKicadProjectSchematicParts.#statedNumber(component)
+        )
+        return numbers.every(Boolean) &&
+            new Set(numbers).size === numbers.length
+            ? numbers
+            : null
+    }
+
+    /**
+     * Reads the number of the unit that a component states.
+     * @param {object | null} component Schematic component row.
+     * @returns {number} Zero if it states none.
+     */
+    static #statedNumber(component) {
+        const number = Utils.number(
+            Metadata.symbolMetadata({ schematicComponent: component }).unit,
+            0
+        )
+        return Number.isInteger(number) && number > 0 ? number : 0
     }
 
     /**
