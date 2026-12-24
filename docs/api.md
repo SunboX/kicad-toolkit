@@ -172,6 +172,43 @@ could not be read.
 - When nothing opens, `details.diagnostics` of the error lists every file and
   archive with its reason.
 
+### First document
+
+A viewer that shows one document of a project does not have to wait for all of
+them, nor for its CircuitJSON elements:
+
+```js
+const project = await ProjectLoader.loadAsync(entries, {
+    worker: false,
+    extensions: ['kicad.view-model'],
+    firstDocument: {
+        select: (fileNames) =>
+            fileNames.find((name) => /\.kicad_pcb$/iu.test(name)),
+        onNativeModel: (native, fileName) =>
+            show(fileName, PcbSvgRenderer.render(native, { side: 'top' }))
+    }
+})
+```
+
+`load()` and `loadAsync()` call `select` once with the names of all supported
+files in the order of the result, those of archives with their path. The file
+that it returns is read before all others. `onNativeModel` gets its native
+model as soon as it is complete, which is after about half the time that the
+whole document takes. The drawings of this model are those of the finished
+document. The model may hold more than the result keeps. It must not be
+changed, and not be used after the call, since the loader goes on working with
+it.
+
+The order of documents and diagnostics in the result does not depend on the
+choice. If `select` returns no name of the list, all files are read in their
+order and `onNativeModel` is not called; the same goes for a file that cannot
+be read. An error that `onNativeModel` throws ends the load. Functions cannot
+be sent to a worker, so the workers of the toolkit ignore the option: a host
+that reads in the background calls the loader with `worker: false` in a worker
+of its own.
+
+### Workers
+
 The worker path accepts the same public entries without sender-only accounting
 fields. Asset byte lengths are derived inside the receiving worker, so
 `archiveLimits` include assets in `none`, `metadata`, and `full` decode modes.

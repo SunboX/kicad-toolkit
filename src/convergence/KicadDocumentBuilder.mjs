@@ -6,6 +6,7 @@ import { DocumentResult, ToolkitAsset } from 'circuitjson-toolkit/parser'
 
 import { KicadParser } from '../core/kicad/KicadParser.mjs'
 import { CircuitJsonGeneratedAssetContext } from '../core/circuit-json/CircuitJsonGeneratedAssetContext.mjs'
+import { CircuitJsonModelAdapter } from '../core/circuit-json/CircuitJsonModelAdapter.mjs'
 import { KicadViewModel } from './KicadViewModel.mjs'
 import { ParserInput } from './ParserInput.mjs'
 
@@ -14,13 +15,14 @@ export class KicadDocumentBuilder {
     /**
      * Runs native parsing and CircuitJSON projection exactly once.
      * @param {Record<string, any>} normalized Normalized request.
+     * @param {(native: Record<string, any>) => void} [onNative] Gets the native model before its CircuitJSON elements are made.
      * @returns {object[]} CircuitJSON model.
      */
-    static decode(normalized) {
-        return KicadParser.parseArrayBuffer(
+    static decode(normalized, onNative) {
+        const request = [
             normalized.input.fileName,
             normalized.inputOwned === true &&
-                normalized.input.data instanceof Uint8Array
+            normalized.input.data instanceof Uint8Array
                 ? normalized.input.data
                 : ParserInput.bytes(normalized.input.data),
             {
@@ -31,7 +33,12 @@ export class KicadDocumentBuilder {
                     normalized.options
                 )
             }
-        )
+        ]
+        if (!onNative) return KicadParser.parseArrayBuffer(...request)
+
+        const native = KicadParser.parseArrayBufferToRendererModel(...request)
+        onNative(native)
+        return CircuitJsonModelAdapter.fromRendererModel(native)
     }
 
     /**
@@ -57,11 +64,12 @@ export class KicadDocumentBuilder {
      * Builds one validated document from a normalized request.
      * @param {Record<string, any>} normalized Normalized request.
      * @param {object[] | null} [model] Existing model.
+     * @param {(native: Record<string, any>) => void} [onNative] Gets the native model before its CircuitJSON elements are made.
      * @returns {Record<string, any>} Canonical document.
      */
-    static build(normalized, model = null) {
+    static build(normalized, model = null, onNative) {
         return KicadDocumentBuilder.fromModel(
-            model || KicadDocumentBuilder.decode(normalized),
+            model || KicadDocumentBuilder.decode(normalized, onNative),
             normalized.input.fileName,
             normalized
         )

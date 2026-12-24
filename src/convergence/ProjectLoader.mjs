@@ -17,6 +17,7 @@ import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
 import { KicadViewModel } from './KicadViewModel.mjs'
 import { KicadAsyncInputOwnership } from './KicadAsyncInputOwnership.mjs'
 import { KicadProjectArchive } from './KicadProjectArchive.mjs'
+import { KicadProjectReading } from './KicadProjectReading.mjs'
 import { KicadSharedSuffix } from './KicadSharedSuffix.mjs'
 import { KicadWorkerClient } from './KicadWorkerClient.mjs'
 import { Parser } from './Parser.mjs'
@@ -112,7 +113,8 @@ export class ProjectLoader {
         if (useWorker) {
             const attempt = await KicadWorkerClient.loadProjectAttempt(
                 entries,
-                normalized
+                // Functions of a viewer cannot be sent to a worker.
+                { ...normalized, firstDocument: undefined }
             )
             if (attempt.ok) return attempt.value
             if (normalized.worker !== 'auto' || !attempt.unavailable) {
@@ -159,16 +161,19 @@ export class ProjectLoader {
             },
             progress
         )
-        const state = ProjectLoader.#buildState(classified)
-        for (let index = 0; index < classified.candidates.length; index += 1) {
+        const reading = new KicadProjectReading(
+            classified.candidates,
+            normalized.firstDocument
+        )
+        for (const [index, entry] of reading.entries.entries()) {
             await ProjectLoader.#yieldTurn()
             ProjectLoader.#assertNotCancelled(normalized.signal)
             ProjectLoader.#parseCandidate(
-                classified.candidates[index],
+                entry,
                 classified,
                 normalized,
                 entries,
-                state
+                reading
             )
             progress = ProjectLoader.#progress(
                 normalized,
@@ -176,13 +181,13 @@ export class ProjectLoader {
                     stage: 'project',
                     completed: index + 1,
                     total: classified.candidates.length,
-                    detail: classified.candidates[index].name,
+                    detail: entry.name,
                     message: 'Loaded KiCad project entry.'
                 },
                 progress
             )
         }
-        const project = ProjectLoader.#finish(classified, normalized, state)
+        const project = ProjectLoader.#finish(classified, normalized, reading)
         ProjectLoader.#progress(
             normalized,
             {
@@ -262,6 +267,7 @@ export class ProjectLoader {
             }
             return {
                 ...normalized,
+                firstDocument: KicadProjectReading.viewer(fields.firstDocument),
                 archiveLimits: ArchiveLimits.normalize(fields.archiveLimits)
             }
         } catch (error) {
@@ -537,34 +543,40 @@ export class ProjectLoader {
 
     /** @param {object} classified Classified entries. @param {object} options Options. @param {unknown} sourceReference Source. @returns {object} Project. */
     static #build(classified, options, sourceReference) {
-        const state = ProjectLoader.#buildState(classified)
-        for (const entry of classified.candidates) {
+        const reading = new KicadProjectReading(
+            classified.candidates,
+            options.firstDocument
+        )
+        for (const entry of reading.entries) {
             ProjectLoader.#assertNotCancelled(options.signal)
             ProjectLoader.#parseCandidate(
                 entry,
                 classified,
                 options,
                 sourceReference,
-                state
+                reading
             )
         }
-        return ProjectLoader.#finish(classified, options, state)
+        return ProjectLoader.#finish(classified, options, reading)
     }
 
     /**
-     * Creates mutable state shared by sync and incremental loading. It starts
-     * with the archives that could not be read.
+     * Joins what was read with the archives that could not be read, which come
+     * first.
      * @param {object} classified Classified entries.
-     * @returns {{ documents: object[], diagnostics: object[], failureCount: number, successfulCandidateCount: number }} Build state.
+     * @param {KicadProjectReading} reading Documents of the project.
+     * @returns {{ documents: object[], diagnostics: object[], failureCount: number }} Build state.
      */
-    static #buildState({ failures }) {
+    static #buildState({ failures }, reading) {
         return {
-            documents: [],
-            diagnostics: failures.map((error) =>
-                ProjectLoader.#failure(error, error.source)
-            ),
-            failureCount: failures.length,
-            successfulCandidateCount: 0
+            documents: reading.documents,
+            diagnostics: [
+                ...failures.map((error) =>
+                    ProjectLoader.#failure(error, error.source)
+                ),
+                ...reading.diagnostics
+            ],
+            failureCount: failures.length + reading.failureCount
         }
     }
 
@@ -574,50 +586,59 @@ export class ProjectLoader {
      * @param {object} classified Classified entries.
      * @param {object} options Options.
      * @param {unknown} sourceReference Original caller entries.
-     * @param {{ documents: object[], diagnostics: object[], failureCount: number, successfulCandidateCount: number }} state Build state.
+     * @param {KicadProjectReading} reading Documents of the project so far.
      * @returns {void}
      */
-    static #parseCandidate(entry, classified, options, sourceReference, state) {
+    static #parseCandidate(
+        entry,
+        classified,
+        options,
+        sourceReference,
+        reading
+    ) {
         ProjectLoader.#assertNotCancelled(options.signal)
         try {
-            const document = KicadDocumentBuilder.build(
-                ProjectLoader.#documentRequest(
+            const request = ProjectLoader.#documentRequest(
+                entry.name,
+                options,
+                sourceReference,
+                KicadProjectArchive.read(entry),
+                ProjectLoader.#modelAssetNames(classified),
+                ProjectLoader.#projectRoot(
                     entry.name,
-                    options,
-                    sourceReference,
-                    KicadProjectArchive.read(entry),
-                    ProjectLoader.#modelAssetNames(classified),
-                    ProjectLoader.#projectRoot(
-                        entry.name,
-                        classified.projectEntries
-                    )
+                    classified.projectEntries
                 )
             )
-            state.documents.push(document)
-            for (const diagnostic of document.diagnostics || []) {
-                state.diagnostics.push(diagnostic)
-            }
-            state.successfulCandidateCount += 1
+            reading.add(
+                entry,
+                KicadDocumentBuilder.build(
+                    request,
+                    null,
+                    reading.observer(entry)
+                )
+            )
         } catch (error) {
-            state.failureCount += 1
-            state.diagnostics.push(
+            reading.fail(
+                entry,
                 ProjectLoader.#failure(
                     ProjectLoader.#loadError(error, entry.name),
                     entry.name
                 )
             )
         }
+        reading.assertViewer()
     }
 
     /**
      * Materializes one canonical project after candidate parsing completes.
      * @param {object} classified Classified entries.
      * @param {object} options Options.
-     * @param {{ documents: object[], diagnostics: object[], failureCount: number, successfulCandidateCount: number }} state Build state.
+     * @param {KicadProjectReading} reading Documents of the project.
      * @returns {object} Project result.
      */
-    static #finish(classified, options, state) {
-        if (!state.successfulCandidateCount) {
+    static #finish(classified, options, reading) {
+        const state = ProjectLoader.#buildState(classified, reading)
+        if (!state.documents.length) {
             throw ProjectLoader.#nothingLoaded(state)
         }
         const companionAssets = ToolkitAsset.prepareAll(
@@ -656,7 +677,7 @@ export class ProjectLoader {
                 inputEntryCount: classified.originalCount,
                 expandedEntryCount: classified.entries.length,
                 expandedBytes: classified.expandedBytes,
-                parsedEntryCount: state.successfulCandidateCount,
+                parsedEntryCount: state.documents.length,
                 documentCount: state.documents.length,
                 assetCount: assets.length,
                 byteLength: classified.totalBytes
