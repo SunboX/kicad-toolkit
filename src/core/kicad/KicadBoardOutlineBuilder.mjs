@@ -8,6 +8,12 @@ import { KicadArcGeometry } from './KicadArcGeometry.mjs'
  */
 export class KicadBoardOutlineBuilder {
     /**
+     * KiCad joins pieces of the board edge over gaps up to this size, with a
+     * little room for rounding in millimeters.
+     */
+    static #MAX_GAP_MM = 0.01 + 1e-9
+
+    /**
      * Builds a normalized board outline.
      * @param {object} board KiCad board.
      * @param {(value: number) => number} toMil Unit converter.
@@ -116,47 +122,96 @@ export class KicadBoardOutlineBuilder {
         const contours = []
 
         while (remaining.length) {
-            const current = remaining.shift()
-            const points = current.points.map(
-                KicadBoardOutlineBuilder.#pointObject
-            )
+            const points = [...remaining.shift().points]
 
-            while (
-                !KicadBoardOutlineBuilder.#pointsMatch(
-                    points[points.length - 1],
-                    points[0]
+            for (;;) {
+                const end = points.at(-1)
+                const next = KicadBoardOutlineBuilder.#nearestSegment(
+                    remaining,
+                    end
                 )
-            ) {
-                const matchIndex = remaining.findIndex((segment) => {
-                    return (
-                        KicadBoardOutlineBuilder.#pointsMatch(
-                            segment.start,
-                            points[points.length - 1]
-                        ) ||
-                        KicadBoardOutlineBuilder.#pointsMatch(
-                            segment.end,
-                            points[points.length - 1]
-                        )
-                    )
-                })
-                if (matchIndex < 0) break
-
-                const [match] = remaining.splice(matchIndex, 1)
-                const nextPoints = KicadBoardOutlineBuilder.#pointsMatch(
-                    match.start,
-                    points[points.length - 1]
-                )
-                    ? match.points.slice(1)
-                    : [...match.points].reverse().slice(1)
-                for (const point of nextPoints) {
-                    points.push(KicadBoardOutlineBuilder.#pointObject(point))
+                if (KicadBoardOutlineBuilder.#closesAt(points, next)) {
+                    points[points.length - 1] = points[0]
+                    break
                 }
+                if (!next) break
+
+                remaining.splice(next.index, 1)
+                points.push(...next.points.slice(1))
             }
 
             contours.push(KicadBoardOutlineBuilder.#closedContour(points))
         }
 
         return contours
+    }
+
+    /**
+     * Finds the segment that starts or ends next to the end of a contour.
+     * @param {{ points: { x: number, y: number }[] }[]} segments Free segments.
+     * @param {{ x: number, y: number }} end End of the contour.
+     * @returns {{ index: number, distance: number, points: { x: number, y: number }[] } | null} Its points lead away from the contour.
+     */
+    static #nearestSegment(segments, end) {
+        let index = -1
+        let distance = KicadBoardOutlineBuilder.#MAX_GAP_MM
+        let isReversed = false
+        const take = (point, place, turned) => {
+            // Most ends are far away, which one difference already tells.
+            if (Math.abs(point.x - end.x) > distance) return
+            const gap = KicadBoardOutlineBuilder.#distance(point, end)
+            if (gap > distance || (gap === distance && index >= 0)) return
+            index = place
+            distance = gap
+            isReversed = turned
+        }
+
+        for (let place = 0; place < segments.length; place += 1) {
+            take(segments[place].start, place, false)
+            take(segments[place].end, place, true)
+            if (index >= 0 && distance === 0) break
+        }
+        if (index < 0) return null
+
+        const { points } = segments[index]
+        return {
+            index,
+            distance,
+            points: isReversed ? [...points].reverse() : points
+        }
+    }
+
+    /**
+     * Tells whether a contour ends where it started, rather than going on with
+     * another segment. A piece shorter than a gap goes on when it can.
+     * @param {{ x: number, y: number }[]} points Points of the contour.
+     * @param {{ distance: number } | null} next Nearest free segment.
+     * @returns {boolean}
+     */
+    static #closesAt(points, next) {
+        const gap = KicadBoardOutlineBuilder.#distance(points[0], points.at(-1))
+        if (gap > (next?.distance ?? KicadBoardOutlineBuilder.#MAX_GAP_MM)) {
+            return false
+        }
+
+        return (
+            !next ||
+            points.some(
+                (point) =>
+                    KicadBoardOutlineBuilder.#distance(point, points[0]) >
+                    KicadBoardOutlineBuilder.#MAX_GAP_MM
+            )
+        )
+    }
+
+    /**
+     * Measures the distance between two points.
+     * @param {{ x: number, y: number }} first First point.
+     * @param {{ x: number, y: number }} second Second point.
+     * @returns {number}
+     */
+    static #distance(first, second) {
+        return Math.hypot(first.x - second.x, first.y - second.y)
     }
 
     /**

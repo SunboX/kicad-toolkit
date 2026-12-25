@@ -42,6 +42,8 @@ The tests cover:
 - PCB layer side resolution, net recovery, footprint transforms, pad detail,
   padstack metadata, copper segments, routed arcs, vias, zones, board outlines,
   BOM rows, and normalized model schema ids
+- Pieces of the board edge with gaps up to the size that KiCad closes, notches,
+  cutouts, arcs, larger gaps, and corners that lie next to each other
 - Zones with 200,000 corners from the file to the drawing, clicks, and distances
 - Layer metadata aliases/classes/wildcards, analytic pad geometry bounds,
   capability inventory records, DRC/ERC report normalization, and parsed-board
