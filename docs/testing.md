@@ -115,6 +115,9 @@ The tests cover:
 - Keepouts of made-up boards: rectangles and other outlines, layer lists, rule
   areas that forbid nothing or leave words out, areas inside of footprints, and
   the way back to KiCad; zones without a fill
+- Filled zones of made-up boards beside the copper: they look like polygons drawn on
+  their layer, show only on their side, have no net, cannot be selected as copper, and
+  reach 3D silkscreen, CircuitJSON, and KiCad as drawings
 - Drawn keepouts of made-up boards: outlines with arcs and holes, areas of
   footprints, sides, layers, and what they forbid, areas that are not drawn, their
   place above the copper and below pads, and that they are no copper, belong to no

@@ -452,8 +452,10 @@ function drawingAttributes(drawing, style, semanticContext, extra) {
         Number(drawing.strokeWidth) || 0
     )
     const stroke = drawing.fill && strokeWidth <= 0.01 ? 'none' : style.stroke
+    // A page can still tell the areas that KiCad fills from drawn shapes.
+    const areaClass = drawing.sourceType === 'zone' ? ' pcb-drawing--zone' : ''
     return [
-        `class="pcb-drawing pcb-drawing--${style.name}"`,
+        `class="pcb-drawing pcb-drawing--${style.name}${areaClass}"`,
         ...drawingMetadataAttributeList(drawing),
         PcbSvgSemanticMetadata.primitiveAttributes(
             drawing,

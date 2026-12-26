@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
+
 const schemaId = 'kicad-toolkit.pcb.region-semantics.a1'
 
 /**
@@ -82,7 +84,9 @@ function zoneRows(zones) {
             zoneIndex: optionalInteger(zone.zoneIndex) ?? index,
             kind: isKeepout(keepoutTargets, zone)
                 ? 'keepout-zone'
-                : 'copper-zone',
+                : KicadPcbZoneParser.isOnCopper(zone)
+                  ? 'copper-zone'
+                  : 'graphic-zone',
             name: String(zone.name || ''),
             layerKey: String(zone.layerKey || zone.layer || ''),
             netName: String(zone.netName || zone.net || ''),

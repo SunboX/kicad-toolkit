@@ -698,7 +698,11 @@ Two attributes mark the objects that a page fades or hides together, since 1.3.6
   sidecar, on everything that does not lie on copper: `silkscreen`, `solder-mask`, and
   so on. Pads, vias, and drills reach through several layers and go without a role.
 
-Only the outermost element of an object carries them. Rules for these attributes
+Areas that KiCad fills beside the copper look like polygons drawn there. Since 1.3.68
+they have the class `pcb-drawing--zone` beside those of a drawing, so that a page can
+still reach them together with the copper areas, whose class is `pcb-zone`.
+
+Only the outermost element of an object carries the two attributes. Rules for these attributes
 therefore never fade an element twice. Keepouts carry neither.
 
 ```css

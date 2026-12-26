@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircuitJsonKicadProjectPcbSlitOutline as SlitOutline } from './CircuitJsonKicadProjectPcbSlitOutline.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
@@ -37,7 +38,27 @@ export class KicadPcbZoneParser {
     }
 
     /**
-     * Parses one zone node into filled polygon models.
+     * Tells whether a zone lies on copper. A zone without a stated layer counts
+     * as copper.
+     * @param {{ layerKey?: string, layerKeys?: string[], layer?: string }} zone Semantic row of a zone.
+     * @returns {boolean}
+     */
+    static isOnCopper(zone) {
+        const layers = [
+            ...(zone?.layerKeys || []),
+            zone?.layerKey || zone?.layer
+        ].filter(Boolean)
+        return (
+            layers.length === 0 ||
+            layers.some((layer) => KicadLayerResolver.isCopperLayer(layer))
+        )
+    }
+
+    /**
+     * Parses one zone node into filled polygon models. KiCad also fills zones
+     * on the silkscreen, the solder mask, and other layers beside the copper.
+     * Such an area is a drawing on its layer: it conducts nothing, has no net,
+     * and looks like a polygon drawn there.
      * @param {Array} node Zone node.
      * @param {number} zoneIndex Zone index.
      * @param {object} netResolver Net resolver.
@@ -58,14 +79,27 @@ export class KicadPcbZoneParser {
                         SExpressionTree.child(polygonNode, 'layer')
                     ) || zoneLayer
                 const contours = parsePolygonContours(polygonNode)
-                return {
+                const area = {
                     id: `board:zone:${zoneIndex}:${polygonIndex}`,
                     ownerId: 'board',
                     sourceType: 'zone',
-                    type: 'zone',
-                    material: 'copper',
                     layer,
                     side: KicadLayerResolver.sideFromLayer(layer),
+                    strokeWidth: 0,
+                    fill: true
+                }
+                if (!KicadLayerResolver.isCopperLayer(layer)) {
+                    return {
+                        ...area,
+                        type: 'polygon',
+                        material: 'silk',
+                        points: joinContours(contours)
+                    }
+                }
+                return {
+                    ...area,
+                    type: 'zone',
+                    material: 'copper',
                     ...net,
                     hatch: parseHatch(SExpressionTree.child(node, 'hatch')),
                     connectPads: parseConnectPads(
@@ -77,8 +111,6 @@ export class KicadPcbZoneParser {
                     fillPolicy: parseFillPolicy(
                         SExpressionTree.child(node, 'fill')
                     ),
-                    strokeWidth: 0,
-                    fill: true,
                     points: contours[0] || [],
                     contours
                 }
@@ -265,6 +297,16 @@ function parsePolygonContours(polygonNode) {
     return SExpressionTree.children(polygonNode, 'pts')
         .map(parsePoints)
         .filter((points) => points.length > 0)
+}
+
+/**
+ * Joins the contours of an area into one outline, since a drawn polygon has no
+ * holes of its own.
+ * @param {{ x: number, y: number }[][]} contours Outline, then its holes.
+ * @returns {{ x: number, y: number }[]}
+ */
+function joinContours([outline = [], ...holes]) {
+    return holes.length ? SlitOutline.points(outline, holes) : outline
 }
 
 /**

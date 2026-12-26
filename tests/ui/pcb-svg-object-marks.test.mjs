@@ -177,12 +177,12 @@ test('objects beside the copper state what their layer is for', () => {
             'pcb-barcode',
             'pcb-drawing pcb-drawing--silk',
             'pcb-drawing pcb-drawing--silk',
+            'pcb-drawing pcb-drawing--silk pcb-drawing--zone',
             'pcb-image',
             'pcb-label',
             'pcb-label',
             'pcb-point',
-            'pcb-target',
-            'pcb-zone'
+            'pcb-target'
         ],
         'solder-mask': [
             'pcb-drawing pcb-drawing--silk',

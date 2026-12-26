@@ -329,6 +329,9 @@ contains multiple point lists. Circuit JSON polygon projections keep the first
 contour in `segments` and expose additive contour segment groups on `contours`.
 The first of these groups is the same list as `segments`, since fills hold most of
 a large board.
+Only filled zones on copper are zone objects. Since 1.3.68, one on another layer
+is a filled `polygon` drawing of that layer with `sourceType: 'zone'`. It has no
+net, is no copper, and is not listed in `pcb.polygons` or `statistics.zoneCount`.
 Circuit JSON output also emits copper-layer zone projections as
 `pcb_copper_pour` polygon elements. Via layer spans are preserved when the
 source declares explicit start and end copper layers.
@@ -728,8 +731,8 @@ keys, points, dimension text, measured values, and per-layer indexes. Parsed
 PCB renderer models attach this report at `pcb.dimensions`.
 
 `KicadPcbRegionSemanticsBuilder.build()` returns
-`kicad-toolkit.pcb.region-semantics.a1` reports with KiCad copper zones,
-keepout zones, keepout target flags, hatch and fill policy metadata,
+`kicad-toolkit.pcb.region-semantics.a1` reports with KiCad copper zones, zones
+beside the copper (`graphic-zone`), keepout zones, keepout target flags, hatch and fill policy metadata,
 board-region rows, and layer indexes. Parsed PCB renderer models attach this
 report at `pcb.regionSemantics`.
 

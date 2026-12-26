@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
+
 const schemaId = 'kicad-toolkit.pcb.fidelity-diagnostics.a1'
 
 /**
@@ -141,7 +143,7 @@ function zonePolicyDiagnostics(pcb) {
 }
 
 /**
- * Lists zone semantic rows.
+ * Lists the semantic rows of zones on copper.
  * @param {object} pcb PCB model.
  * @returns {object[]}
  */
@@ -423,7 +425,7 @@ function textRows(pcb) {
         ...(source.footprints || []).flatMap(
             (footprint) => footprint.texts || []
         )
-    ]
+    ].filter(KicadPcbZoneParser.isOnCopper)
     if (source !== pcb && sourceTexts.length > 0) {
         return uniqueObjects(sourceTexts)
     }

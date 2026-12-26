@@ -94,7 +94,7 @@ export class KicadPcbDrawingParser {
     }
 
     /**
-     * Parses routed copper primitives.
+     * Parses routed copper primitives and the filled areas of all layers.
      * @param {Array} root KiCad board root node.
      * @param {object} netResolver Net resolver.
      * @returns {object[]}
