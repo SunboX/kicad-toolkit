@@ -15,23 +15,26 @@ export class PcbSvgAuxiliaryRenderer {
      * Renders an image placeholder.
      * @param {object} image Image primitive.
      * @param {{ stroke: string, layerStyle: object }} style Drawing style.
+     * @param {string} [marks] Attributes of `PcbSvgObjectMarks`.
      * @returns {string}
      */
-    static renderImagePlaceholder(image, style) {
-        return `<rect class="pcb-image" x="${formatNumber(image.x)}" y="${formatNumber(image.y)}" width="${formatNumber(image.width)}" height="${formatNumber(image.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" stroke-dasharray="0.4 0.25"/>`
+    static renderImagePlaceholder(image, style, marks = '') {
+        return `<rect class="pcb-image"${optionalAttribute(marks)} x="${formatNumber(image.x)}" y="${formatNumber(image.y)}" width="${formatNumber(image.width)}" height="${formatNumber(image.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" stroke-dasharray="0.4 0.25"/>`
     }
 
     /**
      * Renders a barcode, or its outline if the model has only its size.
      * @param {object} barcode Barcode primitive.
      * @param {{ stroke: string, layerStyle: object }} style Drawing style.
+     * @param {string} [marks] Attributes of `PcbSvgObjectMarks`.
      * @returns {string}
      */
-    static renderBarcode(barcode, style) {
+    static renderBarcode(barcode, style, marks = '') {
         const transform = `rotate(${formatNumber(barcode.rotation || 0)} ${formatNumber(barcode.x)} ${formatNumber(barcode.y)})`
         const label = escapeAttribute(
             barcode.text || barcode.barcodeType || 'barcode'
         )
+        const attributes = `class="pcb-barcode" aria-label="${label}"${optionalAttribute(marks)}`
         if (barcode.areas || barcode.strokes) {
             const { areas = [] } = barcode
             const paths = [
@@ -40,20 +43,22 @@ export class PcbSvgAuxiliaryRenderer {
                     : '',
                 PcbSvgAuxiliaryRenderer.#strokes(barcode, style)
             ]
-            return `<g class="pcb-barcode" aria-label="${label}">${paths.join('')}</g>`
+            return `<g ${attributes}>${paths.join('')}</g>`
         }
-        return `<rect class="pcb-barcode" aria-label="${label}" x="${formatNumber(barcode.x)}" y="${formatNumber(barcode.y)}" width="${formatNumber(barcode.width)}" height="${formatNumber(barcode.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" transform="${transform}"/>`
+        return `<rect ${attributes} x="${formatNumber(barcode.x)}" y="${formatNumber(barcode.y)}" width="${formatNumber(barcode.width)}" height="${formatNumber(barcode.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" transform="${transform}"/>`
     }
 
     /**
      * Renders a KiCad target marker.
      * @param {object} target Target primitive.
      * @param {{ stroke: string, layerStyle: object }} style Drawing style.
+     * @param {string} [marks] Attributes of `PcbSvgObjectMarks`.
      * @returns {string}
      */
-    static renderTarget(target, style) {
+    static renderTarget(target, style, marks = '') {
+        const attributes = `class="pcb-target"${optionalAttribute(marks)}`
         if (target.strokes) {
-            return `<g class="pcb-target">${PcbSvgAuxiliaryRenderer.#strokes(target, style)}</g>`
+            return `<g ${attributes}>${PcbSvgAuxiliaryRenderer.#strokes(target, style)}</g>`
         }
         const half = target.size / 2
         const strokeWidth = formatNumber(
@@ -79,7 +84,7 @@ export class PcbSvgAuxiliaryRenderer {
                       [target.x - half, target.y, target.x + half, target.y],
                       [target.x, target.y - half, target.x, target.y + half]
                   ]
-        return `<g class="pcb-target" stroke="${style.stroke}" stroke-width="${strokeWidth}" ${roundedStrokeAttributes}>${lines
+        return `<g ${attributes} stroke="${style.stroke}" stroke-width="${strokeWidth}" ${roundedStrokeAttributes}>${lines
             .map((line) => {
                 return `<line x1="${formatNumber(line[0])}" y1="${formatNumber(line[1])}" x2="${formatNumber(line[2])}" y2="${formatNumber(line[3])}"/>`
             })
@@ -90,10 +95,11 @@ export class PcbSvgAuxiliaryRenderer {
      * Renders a KiCad point marker.
      * @param {object} point Point primitive.
      * @param {{ stroke: string, fill: string, layerStyle: object }} style Drawing style.
+     * @param {string} [marks] Attributes of `PcbSvgObjectMarks`.
      * @returns {string}
      */
-    static renderPoint(point, style) {
-        return `<circle class="pcb-point" cx="${formatNumber(point.x)}" cy="${formatNumber(point.y)}" r="${formatNumber(point.size / 2)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.08))}"/>`
+    static renderPoint(point, style, marks = '') {
+        return `<circle class="pcb-point"${optionalAttribute(marks)} cx="${formatNumber(point.x)}" cy="${formatNumber(point.y)}" r="${formatNumber(point.size / 2)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.08))}"/>`
     }
 
     /**
@@ -119,6 +125,15 @@ export class PcbSvgAuxiliaryRenderer {
  */
 function metadata(item) {
     return drawingMetadataAttributeList(item).join(' ')
+}
+
+/**
+ * Sets attributes apart from the ones before them.
+ * @param {string} attributes Attributes, may be empty.
+ * @returns {string}
+ */
+function optionalAttribute(attributes) {
+    return attributes ? ` ${attributes}` : ''
 }
 
 /**

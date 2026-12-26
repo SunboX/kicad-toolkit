@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadPcbLayerMetadata } from '../core/kicad/KicadPcbLayerMetadata.mjs'
+import { PcbSvgObjectMarks } from './PcbSvgObjectMarks.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 const pcbSemanticSchema = 'kicad-toolkit.pcb.svg.semantics.a1'
@@ -215,6 +216,7 @@ export class PcbSvgSemanticMetadata {
             'data-net': netName,
             'data-component': component?.reference,
             'data-pad-number': padNumber(primitive),
+            ...PcbSvgObjectMarks.of(primitive, context),
             ...extra
         })
     }

@@ -9,6 +9,7 @@ import { PcbSvgBoardOutlineBuilder } from './PcbSvgBoardOutlineBuilder.mjs'
 import { PcbSvgJoinedLines } from './PcbSvgJoinedLines.mjs'
 import { PcbSvgKeepoutRenderer } from './PcbSvgKeepoutRenderer.mjs'
 import { defaultLayerStyles, resolveStrokeWidth } from './PcbSvgLayerStyles.mjs'
+import { PcbSvgObjectMarks } from './PcbSvgObjectMarks.mjs'
 import { PcbSvgPadShapeRenderer } from './PcbSvgPadShapeRenderer.mjs'
 import {
     componentAttributeList,
@@ -412,20 +413,26 @@ function renderDrawing(drawing, layerStyles, semanticContext) {
         return `<path ${base} d="${pathFromPoints(drawing.points, true)}" fill="${fill}"${fillOpacity}/>`
     }
 
+    const marks = PcbSvgObjectMarks.attributes(drawing, semanticContext)
+
     if (drawing.type === 'image') {
-        return PcbSvgAuxiliaryRenderer.renderImagePlaceholder(drawing, style)
+        return PcbSvgAuxiliaryRenderer.renderImagePlaceholder(
+            drawing,
+            style,
+            marks
+        )
     }
 
     if (drawing.type === 'barcode') {
-        return PcbSvgAuxiliaryRenderer.renderBarcode(drawing, style)
+        return PcbSvgAuxiliaryRenderer.renderBarcode(drawing, style, marks)
     }
 
     if (drawing.type === 'target') {
-        return PcbSvgAuxiliaryRenderer.renderTarget(drawing, style)
+        return PcbSvgAuxiliaryRenderer.renderTarget(drawing, style, marks)
     }
 
     if (drawing.type === 'point') {
-        return PcbSvgAuxiliaryRenderer.renderPoint(drawing, style)
+        return PcbSvgAuxiliaryRenderer.renderPoint(drawing, style, marks)
     }
 
     return ''

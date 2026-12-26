@@ -688,6 +688,29 @@ show them sooner and need less memory. Everything stays above and below the same
 objects. Tracks and lines have no `data-element-key` then, since an element can stand
 for several of them.
 
+Two attributes mark the objects that a page fades or hides together, since 1.3.65:
+
+- `data-component-side` is `top` or `bottom` on everything that belongs to a part:
+  pads and their drills, drawings, texts, areas, and openings of the solder mask. It
+  states the side of the part, not the side of the view, so drills and copper of the
+  other side carry it too.
+- `data-layer-role` states what a layer is for, in the words of the `roles` of the
+  sidecar, on everything that does not lie on copper: `silkscreen`, `solder-mask`, and
+  so on. Pads, vias, and drills reach through several layers and go without a role.
+
+Only the outermost element of an object carries them. Rules for these attributes
+therefore never fade an element twice. Keepouts carry neither.
+
+```css
+[data-component-side='bottom'] {
+    visibility: hidden;
+}
+[data-layer-role='silkscreen'] {
+    fill-opacity: 0.5;
+    stroke-opacity: 0.5;
+}
+```
+
 ## 3D Scene Data
 
 ```js

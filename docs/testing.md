@@ -85,6 +85,9 @@ The tests cover:
   made-up board and a made-up sheet against the complete ones
 - Joined tracks and silkscreen lines of a made-up board: only neighbors of one net,
   layer, part, and look, at most 16 in one element, and the same order of all objects
+- Marks of the objects that a page fades or hides together, on a made-up board with
+  parts on both sides and drawings on every kind of layer: side of the part, purpose of
+  the layer, and no marked element within another
 - The document that a viewer wants first: the order of reading, drawings equal to those
   of the finished documents, archives, files that cannot be read, errors of the viewer,
   and the names of nets with slashes, signs, and equal simple names
