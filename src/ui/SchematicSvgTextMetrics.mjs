@@ -167,6 +167,45 @@ export function textLineSpacing(text) {
 }
 
 /**
+ * Fits the expanded text along each local axis before worksheet rotation.
+ * KiCad measures its stroke-font box in micrometres, then compares whole
+ * millimetres to each limit. The measuring pen is independent of the plot pen.
+ * @param {string} value Resolved worksheet label.
+ * @param {{ sizeX: number, sizeY: number, bold: boolean, maxLength: number, maxHeight: number }} style Font size and limits in millimetres.
+ * @returns {{ sizeX: number, sizeY: number }} Constrained glyph dimensions.
+ */
+export function worksheetTextSize(value, style) {
+    const { sizeX, sizeY, bold, maxLength, maxHeight } = style
+    if (!(maxLength > 0 || maxHeight > 0)) return { sizeX, sizeY }
+
+    const lines = textLines(value)
+    const x = Math.round(sizeX * 1000)
+    const y = Math.round(sizeY * 1000)
+    const pen = Math.round(Math.min(x / (bold ? 5 : 8), y / 4))
+    const padding = 2 * Math.round(1.5 * pen)
+    // The advance includes the gap after the last character.
+    const gap = Math.round(x / 5)
+    let longest = 0
+    for (const line of lines) {
+        longest = Math.max(longest, KicadStrokeFont.measureLine(line, x))
+    }
+    const width = Math.round((Math.round(longest) - gap + padding) / 1000)
+    const first = Math.round((y + padding) * kicadFirstLineHeightRatio)
+    const extra = Math.round((lines.length - 1) * y * kicadTextLineSpacingRatio)
+    const height = Math.round((first + extra) / 1000)
+    return {
+        sizeX:
+            maxLength > 0 && width > maxLength
+                ? (sizeX * maxLength) / width
+                : sizeX,
+        sizeY:
+            maxHeight > 0 && height > maxHeight
+                ? (sizeY * maxHeight) / height
+                : sizeY
+    }
+}
+
+/**
  * Splits KiCad schematic text into visible render lines.
  * @param {unknown} value Text value.
  * @returns {string[]}

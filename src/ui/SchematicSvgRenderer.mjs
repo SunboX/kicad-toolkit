@@ -11,6 +11,7 @@ import { SchematicSvgPinRenderer } from './SchematicSvgPinRenderer.mjs'
 import { SchematicSvgSemanticMetadata } from './SchematicSvgSemanticMetadata.mjs'
 import { SchematicSvgShapeRenderer } from './SchematicSvgShapeRenderer.mjs'
 import { SchematicSvgSheetEntryRenderer } from './SchematicSvgSheetEntryRenderer.mjs'
+import { SchematicSvgWorksheetRenderer } from './SchematicSvgWorksheetRenderer.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
 import {
     applySchematicTextOffset,
@@ -79,15 +80,21 @@ export class SchematicSvgRenderer {
 /**
  * Writes the drawing of a sheet with or without its metadata.
  * @param {object | null} documentModel Document model.
- * @param {Record<string, unknown> | undefined} projectParameters Values for the text variables of the sheet.
+ * @param {Record<string, unknown> | undefined} parameters Values for the text variables of the sheet.
  * @param {boolean} hasMetadata Whether to write the `<metadata>` elements.
+ * @param {'source' | 'empty'} [drawingSheet] Drawing sheet to use for display.
  * @returns {string}
  */
 export function renderSchematicDrawing(
     documentModel,
-    projectParameters,
-    hasMetadata
+    parameters,
+    hasMetadata,
+    drawingSheet = 'source'
 ) {
+    const defaults = documentModel?.schematic?.sheet?.projectParameters
+    const projectParameters = defaults
+        ? { ...defaults, ...parameters }
+        : parameters
     const schematic = SchematicProjectParameterResolver.resolveSchematic(
         documentModel?.schematic,
         projectParameters
@@ -132,7 +139,15 @@ export function renderSchematicDrawing(
             displayScale,
             frameColor
         }),
-        renderSheetChrome(sheet, width, height, documentModel?.fileName),
+        drawingSheet === 'empty'
+            ? ''
+            : renderSheetChrome(
+                  sheet,
+                  width,
+                  height,
+                  documentModel.fileName,
+                  projectParameters
+              ),
         `<g class="schematic-scene" transform="scale(${formatNumber(displayScale)})">`,
         renderSheetSymbols(schematic.sheetSymbols || []),
         SchematicSvgSheetEntryRenderer.renderEntries(
@@ -348,9 +363,22 @@ function renderCrosses(crosses) {
  * @param {object} sheet Sheet metadata.
  * @param {number} width Sheet width.
  * @param {number} height Sheet height.
+ * @param {string} fileName Sheet file name.
+ * @param {object | undefined} projectParameters Project text variables.
  * @returns {string}
  */
-function renderSheetChrome(sheet, width, height, fileName) {
+function renderSheetChrome(sheet, width, height, fileName, projectParameters) {
+    if (sheet.worksheet) {
+        return SchematicSvgWorksheetRenderer.render(sheet, {
+            displayScale,
+            frameColor,
+            labelColor,
+            fileName,
+            projectParameters,
+            renderStrokeText
+        })
+    }
+
     const margin = Number(sheet.marginWidth || 10) * displayScale
     const markup = []
 

@@ -18,7 +18,8 @@ export class KicadWorksheetParser {
     static parse(source, options = {}) {
         const parsed = SExpressionParser.parseWithMetadata(source)
 
-        if (SExpressionTree.nodeName(parsed.root) !== 'kicad_wks') {
+        const rootName = SExpressionTree.nodeName(parsed.root)
+        if (rootName !== 'kicad_wks' && rootName !== 'page_layout') {
             throw new Error('Expected kicad_wks root')
         }
 

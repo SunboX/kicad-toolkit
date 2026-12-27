@@ -14,6 +14,7 @@ import {
     ProjectResult
 } from 'circuitjson-toolkit/project'
 
+import { KicadProjectDrawingSheet } from '../core/kicad/KicadProjectDrawingSheet.mjs'
 import { KicadDocumentBuilder } from './KicadDocumentBuilder.mjs'
 import { KicadLoadEstimate } from './KicadLoadEstimate.mjs'
 import { KicadViewModel } from './KicadViewModel.mjs'
@@ -474,6 +475,10 @@ export class ProjectLoader {
             originalCount: count,
             originalNames,
             entries: expanded,
+            drawingSheets: new KicadProjectDrawingSheet(
+                expanded,
+                KicadProjectArchive.read
+            ),
             candidates,
             projectEntries,
             companions: expanded.filter((entry) => !consumed.has(entry)),
@@ -619,6 +624,7 @@ export class ProjectLoader {
                     classified.projectEntries
                 )
             )
+            request.drawingSheets = classified.drawingSheets
             const document = WorkProgress.part(1, () =>
                 KicadDocumentBuilder.build(
                     request,
