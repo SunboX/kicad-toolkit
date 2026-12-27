@@ -157,6 +157,9 @@ The tests cover:
 - Texts of made-up sheets against the places where KiCad draws them: fields of
   turned and mirrored symbols, texts at every angle and alignment, and text
   boxes
+- Size and zones of sheets with named papers, upright papers, and papers of their
+  own, and papers without a usable size
+- The side on which the SVG drawing puts the fields of turned and mirrored symbols
 - Schematic SVG, side-resolved PCB SVG, BOM HTML, KiCad stroke text, pad stroke,
   and static 3D summary renderers
 - Non-interactive PCB 3D scene-description builders, package fallback logic, and

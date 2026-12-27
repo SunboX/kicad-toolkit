@@ -5,6 +5,7 @@ import { WorkProgress } from 'circuitjson-toolkit/parser'
 
 import { groupSchematicBomRows } from './KicadBomUtils.mjs'
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadPaperSize } from './KicadPaperSize.mjs'
 import { KicadSchematicDanglingEndpointMarker } from './KicadSchematicDanglingEndpointMarker.mjs'
 import { symbolPropertyTextRotation } from './KicadSchematicFieldRotation.mjs'
 import { KicadSchematicGraphicParser } from './KicadSchematicGraphicParser.mjs'
@@ -208,24 +209,22 @@ export class KicadSchematicParser {
  * @returns {object}
  */
 function parseSheetMetadata(root) {
-    const paper = textValue(child(root, 'paper')) || 'A4'
+    const paper = KicadPaperSize.resolve(child(root, 'paper'))
     const titleBlock = child(root, 'title_block')
-    const size = pageSizeForPaper(paper)
-    const zones = drawingSheetZonesForPaper(paper)
     const comments = parseTitleBlockComments(titleBlock)
     return {
-        width: size.width,
-        height: size.height,
-        sourceWidth: size.width,
-        sourceHeight: size.height,
-        paperSize: paper,
+        width: paper.width,
+        height: paper.height,
+        sourceWidth: paper.width,
+        sourceHeight: paper.height,
+        paperSize: paper.name,
         visibleGrid: 2.54,
         snapGrid: 1.27,
         borderOn: true,
         titleBlockOn: true,
         marginWidth: 10,
-        xZones: zones.x,
-        yZones: zones.y,
+        xZones: paper.xZones,
+        yZones: paper.yZones,
         fonts: {},
         title: textValue(child(titleBlock, 'title')) || '',
         titleBlock: {
@@ -252,46 +251,6 @@ function parseTitleBlockComments(titleBlock) {
         comments.set(String(entry[1] || ''), String(entry[2] || ''))
     }
     return comments
-}
-
-/**
- * Resolves a KiCad paper name to millimeter dimensions.
- * @param {string} paper Paper token.
- * @returns {{ width: number, height: number }}
- */
-function pageSizeForPaper(paper) {
-    const normalized = String(paper || '').toUpperCase()
-    const sizes = {
-        A5: { width: 210, height: 148 },
-        A4: { width: 297, height: 210 },
-        A3: { width: 420, height: 297 },
-        A2: { width: 594, height: 420 },
-        A1: { width: 841, height: 594 },
-        A0: { width: 1189, height: 841 },
-        LETTER: { width: 279.4, height: 215.9 },
-        LEGAL: { width: 355.6, height: 215.9 }
-    }
-    return sizes[normalized] || sizes.A4
-}
-
-/**
- * Resolves KiCad's default drawing sheet zone counts for one paper size.
- * @param {string} paper Paper token.
- * @returns {{ x: number, y: number }}
- */
-function drawingSheetZonesForPaper(paper) {
-    const normalized = String(paper || '').toUpperCase()
-    const zones = {
-        A5: { x: 4, y: 4 },
-        A4: { x: 6, y: 4 },
-        A3: { x: 8, y: 6 },
-        A2: { x: 12, y: 8 },
-        A1: { x: 16, y: 12 },
-        A0: { x: 24, y: 16 },
-        LETTER: { x: 6, y: 4 },
-        LEGAL: { x: 8, y: 4 }
-    }
-    return zones[normalized] || zones.A4
 }
 
 /**

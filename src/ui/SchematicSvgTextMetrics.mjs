@@ -346,18 +346,11 @@ function symbolFieldTextBoxHeight(text, lines) {
  */
 function inverseTransformSymbolFieldPoint(point, field) {
     const origin = { x: field.symbolX, y: field.symbolY }
-    const rotation = ((Number(field.symbolRotation) || 0) % 360) + 360
-    const unrotated = rotatePoint(point, origin, (360 - (rotation % 360)) % 360)
-    let x = unrotated.x - origin.x
-    let y = unrotated.y - origin.y
-
-    if (field.symbolMirror === 'x') y = -y
-    if (field.symbolMirror === 'y') x = -x
-
-    return {
-        x: origin.x + x,
-        y: origin.y + y
-    }
+    return rotatePoint(
+        mirrorSymbolFieldPoint(point, field),
+        origin,
+        -(Number(field.symbolRotation) || 0)
+    )
 }
 
 /**
@@ -368,17 +361,24 @@ function inverseTransformSymbolFieldPoint(point, field) {
  */
 function transformSymbolFieldPoint(point, field) {
     const origin = { x: field.symbolX, y: field.symbolY }
-    let x = point.x - origin.x
-    let y = point.y - origin.y
-
-    if (field.symbolMirror === 'x') y = -y
-    if (field.symbolMirror === 'y') x = -x
-
-    return rotatePoint(
-        { x: origin.x + x, y: origin.y + y },
-        origin,
-        field.symbolRotation
+    // KiCad turns a symbol first and mirrors the turned symbol.
+    return mirrorSymbolFieldPoint(
+        rotatePoint(point, origin, field.symbolRotation),
+        field
     )
+}
+
+/**
+ * Mirrors one point at the axis of a placed symbol.
+ * @param {{ x: number, y: number }} point Point.
+ * @param {object} field Field transform metadata.
+ * @returns {{ x: number, y: number }}
+ */
+function mirrorSymbolFieldPoint(point, field) {
+    return {
+        x: field.symbolMirror === 'y' ? 2 * field.symbolX - point.x : point.x,
+        y: field.symbolMirror === 'x' ? 2 * field.symbolY - point.y : point.y
+    }
 }
 
 /**
