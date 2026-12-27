@@ -27,7 +27,7 @@ const INSET = 1 - Math.SQRT1_2
 
 /**
  * Place of the part that owns a rectangle.
- * @typedef {{ x?: number, y?: number, rotation?: number }} Transform
+ * @typedef {{ x?: number, y?: number, rotation?: number, scaleX?: number, scaleY?: number }} Transform
  */
 
 /**
@@ -83,11 +83,21 @@ export class KicadRectangle {
      * @returns {Point[]}
      */
     static points(node, transform = {}) {
+        // Under unequal scales a round corner becomes elliptical. Sample
+        // the original arc before moving the points into board coordinates.
+        if (
+            transform.scaleX !== transform.scaleY &&
+            KicadRectangle.radius(node)
+        ) {
+            return KicadRectangle.points(node).map((point) =>
+                KicadRectangle.#place(point, transform)
+            )
+        }
         const arcs = KicadRectangle.#roundCorners(node, transform)
         if (!arcs.length) return KicadRectangle.corners(node, transform)
 
         const sampling = KicadArcTolerance.sampling(
-            KicadRectangle.radius(node),
+            KicadRectangle.radius(node) * (transform.scaleX ?? 1),
             TOLERANCE
         )
         const points = arcs.flatMap(({ start, mid, end }) => [
@@ -114,6 +124,7 @@ export class KicadRectangle {
      * @returns {Side[]} Nothing for a slanted rectangle or one with sharp corners.
      */
     static sides(node, transform = {}) {
+        if (transform.scaleX !== transform.scaleY) return []
         const corners = KicadRectangle.#roundCorners(node, transform)
         if (!corners.length || (transform.rotation || 0) % 90) return []
 
@@ -197,7 +208,13 @@ export class KicadRectangle {
      * @param {Transform} transform Place of the part.
      * @returns {Point}
      */
-    static #place(point, { x = 0, y = 0, rotation = 0 }) {
-        return Geometry.transformPoint(point, { x, y, rotation: -rotation })
+    static #place(point, transform) {
+        const { x = 0, y = 0, rotation = 0 } = transform
+        return Geometry.transformPoint(point, {
+            ...transform,
+            x,
+            y,
+            rotation: -rotation
+        })
     }
 }

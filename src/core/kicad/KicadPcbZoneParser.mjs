@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircuitJsonKicadProjectPcbSlitOutline as SlitOutline } from './CircuitJsonKicadProjectPcbSlitOutline.mjs'
+import { KicadFootprintTransform } from './KicadFootprintTransform.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
@@ -14,26 +15,42 @@ export class KicadPcbZoneParser {
     /**
      * Parses zone-level semantic metadata without projecting it into copper.
      * The zones of the board come first. Those of footprints follow and name
-     * the position of their footprint; KiCad states them in places of the board.
+     * the index of their footprint. Only newer files store local zone outlines.
      * @param {Array} root KiCad board root node.
      * @param {object} netResolver Net resolver.
      * @returns {object[]}
      */
     static parseZoneSemantics(root, netResolver) {
+        // FIRST_FP_AFFINE_TRANSFORM changed only the outlines, not the
+        // filled polygons. Earlier files already store board coordinates.
+        const local =
+            SExpressionTree.numberValue(
+                SExpressionTree.child(root, 'version'),
+                0
+            ) >= 20260616
         const partZones = SExpressionTree.children(root, [
             'footprint',
             'module'
         ]).flatMap((footprint, footprintIndex) =>
             SExpressionTree.children(footprint, 'zone').map((node) => ({
                 node,
-                footprintIndex
+                footprintIndex,
+                transform: local
+                    ? KicadFootprintTransform.read(footprint)
+                    : undefined
             }))
         )
         return [
             ...SExpressionTree.children(root, 'zone').map((node) => ({ node })),
             ...partZones
-        ].map(({ node, footprintIndex }, zoneIndex) =>
-            parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver)
+        ].map(({ node, footprintIndex, transform }, zoneIndex) =>
+            parseZoneSemanticRow(
+                node,
+                zoneIndex,
+                footprintIndex,
+                netResolver,
+                transform
+            )
         )
     }
 
@@ -125,9 +142,16 @@ export class KicadPcbZoneParser {
  * @param {number} zoneIndex Zone index.
  * @param {number | undefined} footprintIndex Position of the footprint that owns the zone.
  * @param {object} netResolver Net resolver.
+ * @param {object} [transform] Placement for a footprint-local outline.
  * @returns {object}
  */
-function parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver) {
+function parseZoneSemanticRow(
+    node,
+    zoneIndex,
+    footprintIndex,
+    netResolver,
+    transform
+) {
     const layerKey = SExpressionTree.textValue(
         SExpressionTree.child(node, 'layer')
     )
@@ -142,7 +166,12 @@ function parseZoneSemanticRow(node, zoneIndex, footprintIndex, netResolver) {
     const [points = [], ...holes] = SExpressionTree.children(
         node,
         'polygon'
-    ).map(parseOutlinePoints)
+    ).map((polygon) =>
+        KicadPcbPointListParser.parsePoints(
+            SExpressionTree.child(polygon, 'pts'),
+            transform
+        )
+    )
 
     return stripEmpty({
         zoneIndex,
@@ -275,17 +304,6 @@ function parseKeepoutTargets(node) {
             ])
         )
     }
-}
-
-/**
- * Parses a zone outline polygon.
- * @param {Array | undefined} polygonNode Polygon node.
- * @returns {{ x: number, y: number }[]}
- */
-function parseOutlinePoints(polygonNode) {
-    return KicadPcbPointListParser.parsePoints(
-        SExpressionTree.child(polygonNode, 'pts')
-    )
 }
 
 /**

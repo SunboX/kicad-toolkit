@@ -238,6 +238,11 @@ Footprint-derived component placements include `componentIndex`, `designator`,
 footprint name, properties, KiCad attribute flags, assembly/BOM exclusion
 flags, mount-style hints, and nullable height metadata.
 
+The reader accepts both `(at x y angle)` and `(transform (translate x y)
+(rotate angle) (scale sx sy))`. It scales local points before rotating and
+translating them onto the board. Missing scale factors default to one.
+Pad and text angles are absolute. The 3D model's own transform stays separate.
+
 The lower-level `pcb.kicadBoard` object preserves board declarations such as
 `version`, `generator`, `generatorVersion`, `embeddedFonts`, `paper`,
 `titleBlock`, `general`, `properties`, declared `layers`, and `setup`.

@@ -24,13 +24,18 @@ export class Geometry {
     }
 
     /**
-     * Applies a KiCad footprint transform to a local point.
+     * Scales a local point along its own axes before rotation and translation.
      * @param {{ x: number, y: number }} point
-     * @param {{ x: number, y: number, rotation: number }} transform
+     * @param {{ x: number, y: number, rotation: number, scaleX?: number, scaleY?: number }} transform
      * @returns {{ x: number, y: number }}
      */
     static transformPoint(point, transform) {
-        const rotated = Geometry.rotatePoint(point, transform.rotation)
+        const { scaleX = 1, scaleY = 1 } = transform
+        const local =
+            scaleX === 1 && scaleY === 1
+                ? point
+                : { x: point.x * scaleX, y: point.y * scaleY }
+        const rotated = Geometry.rotatePoint(local, transform.rotation)
         return {
             x: transform.x + rotated.x,
             y: transform.y + rotated.y

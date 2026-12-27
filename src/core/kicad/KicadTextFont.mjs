@@ -20,17 +20,19 @@ export class KicadTextFont {
      * Reads the look of a text on a board. KiCad states the height of its
      * letters before their width.
      * @param {Array | undefined} font Font node.
+     * @param {{ scaleX?: number, scaleY?: number }} [transform] Footprint scale.
      * @returns {{ sizeX: number, sizeY: number, thickness: number, isPenDerived?: true, fontFace?: string, isBold?: true, isItalic?: true, lineSpacing?: number }}
      */
-    static onBoard(font) {
+    static onBoard(font, { scaleX = 1, scaleY = 1 } = {}) {
         const size = SExpressionTree.child(font, 'size')
-        const sizeY = SExpressionTree.numberValue(
+        const height = SExpressionTree.numberValue(
             size ? size[1] : DEFAULT_SIZE,
             1
         )
-        const sizeX = SExpressionTree.numberValue(size?.[2], sizeY)
+        const sizeX = SExpressionTree.numberValue(size?.[2], height) * scaleX
+        const sizeY = height * scaleY
         const style = KicadTextFont.style(font)
-        const pen = KicadTextFont.#statedPen(font)
+        const pen = KicadTextFont.#statedPen(font) * ((scaleX + scaleY) / 2)
         return {
             sizeX,
             sizeY,

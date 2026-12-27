@@ -13,7 +13,7 @@ export class KicadPcbPointListParser {
     /**
      * Parses a KiCad `(pts ...)` node in source order.
      * @param {Array | undefined} node Points node.
-     * @param {{ x?: number, y?: number, rotation?: number }} [transform] Transform.
+     * @param {{ x?: number, y?: number, rotation?: number, scaleX?: number, scaleY?: number }} [transform] Transform.
      * @returns {{ x: number, y: number }[]}
      */
     static parsePoints(node, transform = {}) {
@@ -78,11 +78,12 @@ function samePoint(left, right) {
 /**
  * Applies a footprint-local transform.
  * @param {{ x: number, y: number }} point Point.
- * @param {{ x?: number, y?: number, rotation?: number }} transform Transform.
+ * @param {{ x?: number, y?: number, rotation?: number, scaleX?: number, scaleY?: number }} transform Transform.
  * @returns {{ x: number, y: number }}
  */
 function transformLocalPoint(point, transform) {
     return Geometry.transformPoint(point, {
+        ...transform,
         x: numberValue(transform.x, 0),
         y: numberValue(transform.y, 0),
         rotation: -numberValue(transform.rotation, 0)

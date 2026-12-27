@@ -25,8 +25,17 @@ export class KicadPcbPadParser {
             context.transform
         )
         const layers = layerResolution.layers
-        const drill = parseDrill(child(node, 'drill'), String(node[2] || ''))
+        const drill = parseDrill(child(node, 'drill'))
         const shape = parseShape(node)
+        const detail = parsePadDetail(node)
+        scalePadDimensions(
+            context.transform,
+            localAt.rotation,
+            size,
+            shape,
+            drill,
+            detail
+        )
         const id = `pad:${context.footprintReference}:${String(node[1] || '')}:${context.footprintIndex}:${context.padIndex}`
 
         return {
@@ -45,7 +54,10 @@ export class KicadPcbPadParser {
             ),
             width: size.width,
             height: size.height,
-            drill: drill.diameter,
+            drill: Math.min(
+                drill.width || drill.height,
+                drill.height || drill.width
+            ),
             drillWidth: drill.width,
             drillHeight: drill.height,
             drillShape: drill.shape,
@@ -57,7 +69,7 @@ export class KicadPcbPadParser {
             layers,
             side: KicadLayerResolver.sideFromLayers(layers),
             ...context.netResolver.resolveNode(child(node, 'net')),
-            ...parsePadDetail(node)
+            ...detail
         }
     }
 
@@ -124,6 +136,66 @@ export class KicadPcbPadParser {
         )
         return radius > 0 ? { ...rectangle, radius } : rectangle
     }
+}
+
+/**
+ * Scales pad and drill dimensions from footprint to board coordinates.
+ * @param {object} transform Footprint placement.
+ * @param {number} angle Absolute pad orientation in degrees.
+ * @param {object} size Copper dimensions.
+ * @param {string} shape Copper shape.
+ * @param {object} drill Hole dimensions and copper offset.
+ * @param {object} detail Pad primitives and per-layer copper overrides.
+ */
+function scalePadDimensions(transform, angle, size, shape, drill, detail) {
+    const { scaleX = 1, scaleY = 1, rotation = 0 } = transform
+    if (scaleX === 1 && scaleY === 1) return
+
+    // KiCad projects the footprint scale onto the pad axes. Circles keep
+    // their shape, but their offsets still follow the two individual axes.
+    const radians = ((angle - rotation) * Math.PI) / 180
+    const c2 = Math.cos(radians) ** 2
+    const s2 = Math.sin(radians) ** 2
+    const x = scaleX * c2 + scaleY * s2
+    const y = scaleX * s2 + scaleY * c2
+    const mean = (scaleX + scaleY) / 2
+
+    /** Scales one copper or drill shape and its optional offset. */
+    function scaleShape(dimensions, kind, offset) {
+        dimensions.width = scaledLength(
+            dimensions.width,
+            kind === 'circle' ? mean : x
+        )
+        dimensions.height = scaledLength(
+            dimensions.height,
+            kind === 'circle' ? mean : y
+        )
+        if (offset) {
+            offset.x = scaledLength(offset.x, x)
+            offset.y = scaledLength(offset.y, y)
+        }
+    }
+
+    scaleShape(size, shape)
+    scaleShape(drill, drill.shape, drill.offset)
+    detail.customPrimitives = KicadPcbPadPrimitiveParser.scale(
+        detail.customPrimitives,
+        x,
+        y
+    )
+    for (const layer of detail.padstack.layers) {
+        layer.primitives = KicadPcbPadPrimitiveParser.scale(
+            layer.primitives,
+            x,
+            y
+        )
+        scaleShape(layer.size, layer.shape || shape, layer.offset)
+    }
+}
+
+/** Rounds scaled lengths to KiCad's nanometre grid, including negative offsets. */
+function scaledLength(value, factor) {
+    return (Math.sign(value) * Math.round(Math.abs(value) * 1e6 * factor)) / 1e6
 }
 
 /**
@@ -219,16 +291,13 @@ function parsePadDetail(node) {
 /**
  * Parses a drill node.
  * @param {Array | undefined} node Drill node.
- * @param {string} padType Pad type.
- * @returns {{ diameter: number, width: number, height: number, shape: string, offset: { x: number, y: number } }}
+ * @returns {{ width: number, height: number, shape: string, offset: { x: number, y: number } }}
  */
-function parseDrill(node, padType) {
+function parseDrill(node) {
     if (!node) {
-        const fallback = padType === 'thru_hole' || padType === 'np_thru_hole'
         return {
-            diameter: fallback ? 0 : 0,
-            width: fallback ? 0 : 0,
-            height: fallback ? 0 : 0,
+            width: 0,
+            height: 0,
             shape: 'circle',
             offset: { x: 0, y: 0 }
         }
@@ -238,7 +307,6 @@ function parseDrill(node, padType) {
     const width = numberValue(numbers[0], 0)
     const height = numberValue(numbers[1], width)
     return {
-        diameter: Math.min(width || height, height || width),
         width,
         height,
         shape: node.slice(1).map(String).includes('oval') ? 'oval' : 'circle',

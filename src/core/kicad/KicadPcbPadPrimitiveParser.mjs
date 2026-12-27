@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from './Geometry.mjs'
+import { KicadFootprintTransform } from './KicadFootprintTransform.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
 import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
@@ -34,6 +35,37 @@ export class KicadPcbPadPrimitiveParser {
      */
     static parse(node) {
         return children(node).map(KicadPcbPadPrimitiveParser.#parseShape)
+    }
+
+    /**
+     * Scales custom copper in the pad's own axes.
+     * @param {object[]} shapes Local primitives.
+     * @param {number} scaleX Pad X scale.
+     * @param {number} scaleY Pad Y scale.
+     * @returns {object[]} Scaled primitives.
+     */
+    static scale(shapes, scaleX, scaleY) {
+        if (!shapes.length) return shapes
+        const frame = { x: 0, y: 0, rotation: 0, scaleX, scaleY }
+        const scaled = ({ x, y }) => ({ x: x * scaleX, y: y * scaleY })
+        return shapes.flatMap((shape) => {
+            const { start, mid, end, center, points, ...base } = shape
+            base.strokeWidth *= KicadFootprintTransform.linearScale(frame)
+            if (scaleX !== scaleY && (center || mid)) {
+                return KicadFootprintTransform.stretchedArc(shape, frame).map(
+                    (piece) => ({ ...base, ...piece })
+                )
+            }
+            if (points) return { ...base, points: points.map(scaled) }
+            if (center)
+                return { ...base, center: scaled(center), end: scaled(end) }
+            return {
+                ...base,
+                start: scaled(start),
+                ...(mid ? { mid: scaled(mid) } : {}),
+                end: scaled(end)
+            }
+        })
     }
 
     /**

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from './Geometry.mjs'
+import { KicadFootprintTransform } from './KicadFootprintTransform.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
@@ -242,7 +243,9 @@ function parseVisibleItem(node, index, context) {
 function parseGraphicShape(node, index, context, layer, place) {
     const side = KicadLayerResolver.sideFromLayer(layer) || context.fallbackSide
     const fill = KicadPcbShapeStyle.isFilled(node, layer)
-    const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, fill ? 0 : 0.12)
+    const strokeWidth =
+        KicadPcbShapeStyle.strokeWidth(node, fill ? 0 : 0.12) *
+        KicadFootprintTransform.linearScale(context.transform)
     const strokeStyle = KicadPcbShapeStyle.gapStyle(node)
     const id =
         `${context.ownerId}:drawing:${index}` + (place ? ':' + layer : '')
@@ -298,6 +301,22 @@ function parseGraphicShape(node, index, context, layer, place) {
                 ...(sides.length ? { sides } : {})
             }
         ]
+    }
+    if (
+        context.transform.scaleX !== context.transform.scaleY &&
+        (node[0] === 'fp_circle' || node[0] === 'fp_arc')
+    ) {
+        const shape =
+            node[0] === 'fp_circle'
+                ? {
+                      center: point(node, 'center', boardContext()),
+                      end: point(node, 'end', boardContext())
+                  }
+                : arcPoints(node, boardContext())
+        return KicadFootprintTransform.stretchedArc(
+            shape,
+            context.transform
+        ).map((piece, i) => ({ ...base, ...piece, id: i ? id + ':' + i : id }))
     }
     if (node[0] === 'gr_circle' || node[0] === 'fp_circle') {
         const center = point(node, 'center', context)
@@ -454,6 +473,7 @@ function parseTextBox(node, index, context) {
         layer,
         side,
         // Text boxes state the angle within their part.
+        transform: context.transform,
         partRotation: context.transform.rotation,
         sourceType,
         points,
@@ -469,7 +489,9 @@ function parseTextBox(node, index, context) {
                   layer,
                   side,
                   material: materialForLayer(layer),
-                  strokeWidth: KicadPcbShapeStyle.strokeWidth(node, 0.1),
+                  strokeWidth:
+                      KicadPcbShapeStyle.strokeWidth(node, 0.1) *
+                      KicadFootprintTransform.linearScale(context.transform),
                   ...(strokeStyle ? { strokeStyle } : {}),
                   fill: false,
                   points
@@ -514,6 +536,7 @@ function parseTable(node, index, context) {
                 value: String(cellNode[1] || ''),
                 layer,
                 side,
+                transform: context.transform,
                 partRotation: context.transform.rotation,
                 points,
                 border: true
@@ -629,7 +652,7 @@ function parseTextLikeNode(node, context) {
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        ...KicadTextFont.onBoard(font),
+        ...KicadTextFont.onBoard(font, context.transform),
         visible: !hasChild(node, 'hide'),
         excludeFromPositionFiles: false,
         ...(context.isUnlocked ? { isUnlocked: true } : {}),
@@ -652,7 +675,9 @@ function parseFramedText(node, context) {
         // KiCad turns these texts with their part, even upside down.
         isUnlocked: context.ownerId !== 'board'
     })
-    const strokeWidth = KicadPcbShapeStyle.strokeWidth(node, 0)
+    const strokeWidth =
+        KicadPcbShapeStyle.strokeWidth(node, 0) *
+        KicadFootprintTransform.linearScale(context.transform)
     const textBox = KicadPcbTextBoxMetadata.build(node, {
         ...context,
         strokeWidth,

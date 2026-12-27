@@ -3,6 +3,7 @@
 import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { Geometry } from './Geometry.mjs'
 import { KicadBoardEdge } from './KicadBoardEdge.mjs'
+import { KicadFootprintTransform } from './KicadFootprintTransform.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadNetResolver } from './KicadNetResolver.mjs'
@@ -420,7 +421,7 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
     const attributeFlags = parseFootprintAttributeFlags(attributes)
     const excludeFromPositionFiles = attributeFlags.excludeFromPositionFiles
     const transform = {
-        ...parseAt(child(node, 'at')),
+        ...KicadFootprintTransform.read(node),
         side
     }
     const models = KicadPcbModelParser.parse(node)
@@ -691,7 +692,7 @@ function parseTextNode(node, context) {
         mirrored: justify.mirrored,
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
-        ...KicadTextFont.onBoard(font),
+        ...KicadTextFont.onBoard(font, context.transform),
         visible: context.visible !== false,
         excludeFromPositionFiles: context.excludeFromPositionFiles === true
     }
