@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { ArchiveEntryPath } from 'circuitjson-toolkit/project'
 import { KicadEmbeddedWorksheet } from './KicadEmbeddedWorksheet.mjs'
 import { KicadProjectMetadataParser } from './KicadProjectMetadataParser.mjs'
+import { KicadSchematicHeader } from './KicadSchematicHeader.mjs'
+import { KicadSheetHierarchy } from './KicadSheetHierarchy.mjs'
 import { KicadWorksheetParser } from './KicadWorksheetParser.mjs'
-import { SExpressionParser } from './SExpressionParser.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
 const PROJECT = /\.kicad_pro$/iu
@@ -133,18 +135,11 @@ export class KicadProjectDrawingSheet {
         this.#remember(path, schematic.kicadAst)
         const project = this.#owner(path, schematic.kicadAst)
         if (!project) return
-        const { sheet, sheetInstances } = schematic
+        const { sheet } = schematic
         sheet.projectFileName = project.projectFileName
         sheet.projectName = project.name
         sheet.projectParameters = project.variables
-        const page = sheetInstances.find((item) => item.path === '/')?.page
-        if (page) sheet.titleBlock.sheetNumber = String(page)
-        if (project.sheets.length) {
-            sheet.titleBlock.sheetTotal = String(project.sheets.length)
-            const uuid = SExpressionTree.child(schematic.kicadAst, 'uuid')?.[1]
-            const name = project.sheets.find((row) => row[0] === uuid)?.[1]
-            if (typeof name === 'string') sheet.titleBlock.sheetName = name
-        }
+        this.#place(project, path, schematic)
         if (!project.pageLayoutFile) return
         const worksheet = KicadEmbeddedWorksheet.isReference(
             project.pageLayoutFile
@@ -168,24 +163,78 @@ export class KicadProjectDrawingSheet {
     }
 
     /**
-     * Keeps only the root-level file table and sheet links for subsequent pages.
-     * Embedded files of a library symbol belong to the symbol.
+     * States which sheet of the project a schematic shows: its page, its
+     * name, its path, and the number of all sheets.
+     * @param {object} project Project that owns the schematic.
+     * @param {string} path Normalized schematic name.
+     * @param {object} schematic Parsed schematic.
+     */
+    #place(project, path, schematic) {
+        const { titleBlock } = schematic.sheet
+        const listed = project.sheets.length
+        const hierarchy = this.#hierarchy(project)
+        const place = hierarchy.find(path)
+        // A schematic outside the hierarchy is the root of its own.
+        const page =
+            place?.page ??
+            schematic.sheetInstances.find((item) => item.path === '/')?.page
+        if (page) titleBlock.sheetNumber = String(page)
+        // Sheets below a missing file are known only from the project's list.
+        const total =
+            place && hierarchy.complete
+                ? hierarchy.count
+                : Math.max(place ? hierarchy.count : 0, listed)
+        if (total) titleBlock.sheetTotal = String(total)
+        titleBlock.sheetPath = place?.path ?? '/'
+        if (place?.name) {
+            titleBlock.sheetName = place.name
+            return
+        }
+        const uuid = SExpressionTree.child(schematic.kicadAst, 'uuid')?.[1]
+        const name = project.sheets.find((row) => row[0] === uuid)?.[1]
+        if (typeof name === 'string') titleBlock.sheetName = name
+    }
+
+    /**
+     * Follows the sheets of a project once.
+     * @param {object} project Project with its root paths.
+     * @returns {KicadSheetHierarchy}
+     */
+    #hierarchy(project) {
+        project.hierarchy ??= new KicadSheetHierarchy(
+            project.roots,
+            (path) => this.#header(path),
+            (parent, reference) => this.#child(parent, reference)
+        )
+        return project.hierarchy
+    }
+
+    /**
+     * Finds the file of a sheet. Its name counts from the folder of the
+     * schematic that holds the sheet and does not leave the archive.
+     * @param {string} parent Normalized path of that schematic.
+     * @param {string} reference File name in the sheet symbol.
+     * @returns {string} Path of a supplied schematic or an empty string.
+     */
+    #child(parent, reference) {
+        const entry = this.#schematics.get(parent)
+        if (!entry) return ''
+        const child = KicadProjectDrawingSheet.#resolve(
+            reference,
+            entry.packed?.member.name || entry.name,
+            SCHEMATIC
+        )
+        const path = KicadProjectDrawingSheet.#archiveRoot(entry) + child
+        return child && this.#schematics.has(path) ? path : ''
+    }
+
+    /**
+     * Keeps what the project needs of a schematic for subsequent pages.
      * @param {string} path Schematic path in the selection.
      * @param {Array} root Complete schematic tree.
-     * @returns {Array} Root with the sections needed for the project layout.
      */
     #remember(path, root) {
-        const header = [
-            'kicad_sch',
-            ...SExpressionTree.children(root, [
-                'sheet_instances',
-                'sheet',
-                'embedded_files',
-                'uuid'
-            ])
-        ]
-        this.#headers.set(path, header)
-        return header
+        this.#headers.set(path, KicadSchematicHeader.of(root))
     }
 
     /**
@@ -198,17 +247,19 @@ export class KicadProjectDrawingSheet {
         if (this.#headers.has(path)) return this.#headers.get(path)
         const entry = this.#schematics.get(path)
         if (!entry) return null
+        let header = null
         try {
-            const root = SExpressionParser.parse(
-                KicadProjectDrawingSheet.#text(this.#read(entry))
+            // The progress shown is that of the document being opened.
+            header = WorkProgress.during(null, () =>
+                KicadSchematicHeader.read(
+                    KicadProjectDrawingSheet.#text(this.#read(entry))
+                )
             )
-            if (SExpressionTree.nodeName(root) === 'kicad_sch')
-                return this.#remember(path, root)
         } catch {
             // The regular document parser reports corrupt entries separately.
         }
-        this.#headers.set(path, null)
-        return null
+        this.#headers.set(path, header)
+        return header
     }
 
     /**
@@ -367,31 +418,10 @@ export class KicadProjectDrawingSheet {
      * @returns {boolean} Whether a root reaches the requested file.
      */
     #contains(project, path) {
-        if (!project.hierarchy) {
-            const paths = new Set(project.roots)
-            for (const parent of paths) {
-                const root = this.#header(parent)
-                if (!root) continue
-                const entry = this.#schematics.get(parent)
-                const member = entry.packed?.member.name || entry.name
-                const prefix = KicadProjectDrawingSheet.#archiveRoot(entry)
-                for (const sheet of SExpressionTree.children(root, 'sheet')) {
-                    const field = SExpressionTree.children(
-                        sheet,
-                        'property'
-                    ).find((row) => /^sheet ?file$/iu.test(row[1]))
-                    const child = KicadProjectDrawingSheet.#resolve(
-                        field?.[2],
-                        member,
-                        SCHEMATIC
-                    )
-                    if (child && this.#schematics.has(prefix + child))
-                        paths.add(prefix + child)
-                }
-            }
-            project.hierarchy = paths
-        }
-        return project.hierarchy.has(path)
+        return (
+            project.roots.includes(path) ||
+            Boolean(this.#hierarchy(project).find(path))
+        )
     }
 
     /**

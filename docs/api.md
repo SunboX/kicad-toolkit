@@ -203,6 +203,11 @@ the selection. `projectBytes` accepts UTF-8 text, a `Uint8Array` or an
 Absent and unsafe references return an empty string. The helper performs no
 file or network access.
 
+Within a project, `titleBlock` states the place of each sheet: `sheetNumber`,
+`sheetTotal`, `sheetName`, and `sheetPath`, such as `/Power/Regulator/`. The
+path of a root sheet is `/`. A file that several sheets use has the place of the
+sheet with the lowest page.
+
 To use another drawing sheet for one render, pass a parsed worksheet to
 either native renderer. The same template can be reused on several pages.
 Each page supplies its own paper size, title fields and text variables.

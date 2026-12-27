@@ -578,7 +578,7 @@ function renderTitleBlock(titleBlock, width, height, margin, options = {}) {
     const commentValues = titleBlock.comments || {}
     const fromRight = (value) => anchorRight - value * displayScale
     const fromBottom = (value) => anchorBottom - value * displayScale
-    const sheetValue = titleBlock.sheetName || '/'
+    const sheetValue = titleBlock.sheetPath || '/'
     const idValue = titleBlock.sheetTotal
         ? `${titleBlock.sheetNumber || '1'}/${titleBlock.sheetTotal}`
         : '1/1'

@@ -102,11 +102,12 @@ test('custom labels share title fields and project variables with the drawing, r
     Object.assign(sheet.titleBlock, {
         sheetNumber: '2',
         sheetTotal: '3',
-        sheetName: 'Sub'
+        sheetName: 'Sub',
+        sheetPath: '/Main/Sub/'
     })
     const svg = SchematicSvgRenderer.render(document)
     assert.match(svg, /aria-label="Drawing • Company • B • 2026-03-01"/u)
-    assert.match(svg, /aria-label="Note 2\/3 A4 test.kicad_sch \/Sub\/"/u)
+    assert.match(svg, /aria-label="Note 2\/3 A4 test.kicad_sch \/Main\/Sub\/"/u)
     assert.match(svg, /aria-label="Plan Sub &lt;unsafe&amp;&gt;"/u)
     assert.doesNotMatch(svg, /<unsafe|aria-label="First"/u)
     assert.match(svg, /aria-label="Other"/u)

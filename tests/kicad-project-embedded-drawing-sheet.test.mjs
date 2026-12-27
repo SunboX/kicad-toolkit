@@ -261,7 +261,10 @@ test('a missing or invalid embedded file never selects a loose or neighboring la
 })
 
 test('a schematic by itself and a project without a selection keep their default drawing sheet', () => {
-    const file = { name: 'doc.kicad_sch', data: schematic(template('Unused')) }
+    const file = {
+        name: 'doc.kicad_sch',
+        data: schematic(template('Unused'), 'absent.kicad_sch')
+    }
     const single = ProjectLoader.load([file], VIEW)
     assert.equal(sheet(single, file.name).worksheet, undefined)
     const result = ProjectLoader.load(

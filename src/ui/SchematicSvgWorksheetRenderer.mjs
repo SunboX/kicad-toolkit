@@ -181,7 +181,6 @@ function renderItem(item, a, b, index, variables, setup, options) {
  */
 function sheetVariables(sheet, options) {
     const title = sheet.titleBlock || {}
-    const path = title.sheetPath || title.sheetName || '/'
     const file = SchematicSvgUtils.basename(options.fileName)
     const variables = {
         ...options.projectParameters,
@@ -194,7 +193,7 @@ function sheetVariables(sheet, options) {
         FILENAME: file,
         SHEETFILE: file,
         SHEETNAME: title.sheetName === '/' ? '' : title.sheetName || '',
-        SHEETPATH: path.startsWith('/') ? path : `/${path}/`,
+        SHEETPATH: title.sheetPath || '/',
         PAPER: sheet.paperSize || '',
         PROJECTNAME: sheet.projectName || '',
         KICAD_VERSION:

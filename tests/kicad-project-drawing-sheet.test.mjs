@@ -108,7 +108,10 @@ test('the first sheet in a ZIP already has its project layout, even before later
             ],
             schematic: { page_layout_descr_file: '../layouts/main.kicad_wks' }
         }),
-        'set/panel.kicad_sch': SCHEMATIC,
+        'set/panel.kicad_sch': SCHEMATIC.replace(
+            '(sheet_instances',
+            '(sheet (at 9 4) (size 5 5) (uuid child) (property "Sheetname" "Part") (property "Sheetfile" "absent.kicad_sch")) (sheet_instances'
+        ),
         'layouts/main.kicad_wks': CUSTOM,
         'set/main.kicad_wks': EMPTY
     }
