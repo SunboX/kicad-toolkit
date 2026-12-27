@@ -44,6 +44,11 @@ The tests cover:
   BOM rows, and normalized model schema ids
 - Pieces of the board edge with gaps up to the size that KiCad closes, notches,
   cutouts, arcs, larger gaps, and corners that lie next to each other
+- Drawn boards of made-up edges: slots, circles, rectangles, and curves that cut
+  the board, also from parts, boards within cutouts and side by side, round
+  boards, open and repeated edges, loose lines, and notes on the edge layer
+- Outlines for 3D views and exports from open and repeated edges, loose lines,
+  and curves, and the size of boards with long arcs
 - Zones with 200,000 corners from the file to the drawing, clicks, and distances
 - Layer metadata aliases/classes/wildcards, analytic pad geometry bounds,
   capability inventory records, DRC/ERC report normalization, and parsed-board

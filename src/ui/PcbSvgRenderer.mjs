@@ -253,35 +253,21 @@ function renderBoard(board, bounds, layerStyles, semanticContext) {
     if (!boardStyle.visible && !edgeStyle.visible) return ''
 
     const edgeOutline = PcbSvgBoardOutlineBuilder.build(board.outlines)
-    const polygonOutlines = board.outlines.filter(
-        (outline) => outline.type === 'polygon'
+    const semanticAttributes = optionalAttribute(
+        PcbSvgSemanticMetadata.boardAttributes(semanticContext)
     )
     const fill = boardStyle.visible ? fillValue(boardStyle) : 'none'
-    const fillOpacity = boardStyle.visible
-        ? fillOpacityAttribute(boardStyle)
-        : ''
+    const fillOpacity = optionalAttribute(
+        boardStyle.visible ? fillOpacityAttribute(boardStyle) : ''
+    )
     const stroke = edgeStyle.visible ? edgeStyle.borderColor : 'none'
 
-    if (edgeOutline) {
-        const semanticAttributes =
-            PcbSvgSemanticMetadata.boardAttributes(semanticContext)
-        return `<path class="pcb-board"${optionalAttribute(semanticAttributes)} d="${edgeOutline.d}" fill="${fill}"${optionalAttribute(fillOpacity)} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, edgeOutline.strokeWidth))}" ${roundedStrokeAttributes} vector-effect="non-scaling-stroke"/>`
+    if (!edgeOutline) {
+        return `<rect class="pcb-board"${semanticAttributes} x="${formatNumber(bounds.minX)}" y="${formatNumber(bounds.minY)}" width="${formatNumber(bounds.width)}" height="${formatNumber(bounds.height)}" fill="${fill}"${fillOpacity} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, 0.12))}" ${roundedStrokeAttributes}/>`
     }
 
-    if (polygonOutlines.length === 0) {
-        const semanticAttributes =
-            PcbSvgSemanticMetadata.boardAttributes(semanticContext)
-        return `<rect class="pcb-board"${optionalAttribute(semanticAttributes)} x="${formatNumber(bounds.minX)}" y="${formatNumber(bounds.minY)}" width="${formatNumber(bounds.width)}" height="${formatNumber(bounds.height)}" fill="${fill}"${optionalAttribute(fillOpacity)} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, 0.12))}" ${roundedStrokeAttributes}/>`
-    }
-
-    return polygonOutlines
-        .map((outline) => {
-            const strokeWidth = Math.max(0.08, outline.strokeWidth || 0.08)
-            const semanticAttributes =
-                PcbSvgSemanticMetadata.boardAttributes(semanticContext)
-            return `<path class="pcb-board"${optionalAttribute(semanticAttributes)} d="${pathFromPoints(outline.points, true)}" fill="${fill}"${optionalAttribute(fillOpacity)} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, strokeWidth))}" ${roundedStrokeAttributes} vector-effect="non-scaling-stroke"/>`
-        })
-        .join('')
+    const fillRule = edgeOutline.isCompound ? ' fill-rule="evenodd"' : ''
+    return `<path class="pcb-board"${semanticAttributes} d="${edgeOutline.d}"${fillRule} fill="${fill}"${fillOpacity} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, edgeOutline.strokeWidth))}" ${roundedStrokeAttributes} vector-effect="non-scaling-stroke"/>`
 }
 
 /**

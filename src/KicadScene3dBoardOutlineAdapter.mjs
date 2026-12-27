@@ -1,4 +1,5 @@
 import { KicadArcGeometry } from './core/kicad/KicadArcGeometry.mjs'
+import { KicadBoardEdge } from './core/kicad/KicadBoardEdge.mjs'
 
 const MILS_PER_MILLIMETER = 1000 / 25.4
 
@@ -37,10 +38,15 @@ export class KicadScene3dBoardOutlineAdapter {
      */
     static #buildBoardOutline(documentModel) {
         const kicadBoard = documentModel?.pcb?.kicadBoard
+        const shapes = KicadBoardEdge.shapes(kicadBoard?.outlines)
+        // Only one contour of lines and arcs is rebuilt here. With any other
+        // shape there are cutouts, which the parsed outline knows already.
+        if (shapes.some(({ type }) => type !== 'line' && type !== 'arc')) {
+            return null
+        }
+
         const segments = KicadScene3dBoardOutlineAdapter.#connectSegments(
-            KicadScene3dBoardOutlineAdapter.#normalizeSegments(
-                kicadBoard?.outlines
-            )
+            KicadScene3dBoardOutlineAdapter.#normalizeSegments(shapes)
         )
         if (!segments.length) {
             return null

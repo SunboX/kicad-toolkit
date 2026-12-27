@@ -612,6 +612,12 @@ import {
 - `SchematicSvgRenderer.render(documentModel)` returns schematic SVG markup.
 - `PcbSvgRenderer.render(documentModel, options)` returns PCB SVG markup.
   Passing `null` renders the empty drop prompt SVG.
+  The board is one `.pcb-board` element. Since 1.3.70 it is a path of all
+  contours on `Edge.Cuts`, also of those from footprints. With more than one
+  contour it states `fill-rule="evenodd"`: what lies within the board is cut out,
+  and a contour within a cutout is board again. An edge with a gap is filled as
+  if it was closed, but has no line there. Only when the edge surrounds nothing,
+  the element is a rectangle around the whole drawing.
   Rule areas that forbid something on copper are drawn as `.pcb-keepout`, also
   those of footprints, above the copper and below pads and texts. One area is one
   element, whatever number of layers it covers: `data-keepout-layers` lists them,

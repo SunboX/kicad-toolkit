@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PcbScene3dBuilder } from '../src/legacy-scene3d.mjs'
+import { FakeBoardEdge as Edge } from './helpers/FakeBoardEdge.mjs'
 
 /**
  * Builds a minimal KiCad PCB document with a rectangular normalized fallback
@@ -198,6 +199,42 @@ test('PcbScene3dBuilder realigns reversed KiCad Edge.Cuts arc angles', () => {
         x: arc.x2,
         y: arc.y2
     })
+})
+
+test('PcbScene3dBuilder keeps the edge of a board with cutouts', () => {
+    for (const edge of [
+        [Edge.rect(0, 0, 40, 30)],
+        [
+            Edge.line(0, 0, 40, 0),
+            Edge.line(40, 0, 40, 30),
+            Edge.line(40, 30, 0, 30),
+            Edge.line(0, 30, 0, 0)
+        ]
+    ]) {
+        for (const cutout of [
+            Edge.slot(20, 15, 12, 5),
+            [Edge.circle(20, 15, 5)],
+            [Edge.rect(10, 10, 20, 20)]
+        ]) {
+            const { board } = PcbScene3dBuilder.build(
+                Edge.document([...cutout, ...edge])
+            )
+
+            // The scene counts Y upwards.
+            assert.deepEqual(
+                board.segments.map(({ x1, y1 }) => [
+                    Math.round(x1 * 0.0254),
+                    Math.round(y1 * 0.0254)
+                ]),
+                [
+                    [0, 30],
+                    [40, 30],
+                    [40, 0],
+                    [0, 0]
+                ]
+            )
+        }
+    }
 })
 
 /**

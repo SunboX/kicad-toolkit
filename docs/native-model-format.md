@@ -224,6 +224,11 @@ line chains, polygons, rectangles, circles, arcs, and curves when those
 primitives are present in the parsed board data, including outline primitives
 owned by placed footprints.
 
+As in KiCad, only such shapes cut the board: texts, dimensions, and zones on
+`Edge.Cuts` do not. A shape or a contour that repeats another one counts once.
+The size of the board reaches as far as its edge, with arcs and curves followed
+along their way since 1.3.70.
+
 Coordinates projected into the public `pcb` model use mils to match the
 Altium-style renderer contract. The nested `pcb.kicadBoard` model keeps raw
 KiCad parser coordinates in millimeters for lower-level integrations.

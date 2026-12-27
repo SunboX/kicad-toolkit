@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { Geometry } from './Geometry.mjs'
+import { KicadBoardEdge } from './KicadBoardEdge.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadNetResolver } from './KicadNetResolver.mjs'
@@ -28,15 +29,6 @@ const FIELD_NAMES = new Map([
 /** Shares of the time that the text of a board and its footprints take. */
 const TEXT_SHARE = 0.47
 const FOOTPRINT_SHARE = 0.21
-
-/** Items of a drawing that are no shapes. */
-const ANNOTATIONS = new Set([
-    'dimension',
-    'barcode',
-    'target',
-    'image',
-    'point'
-])
 
 /**
  * Converts KiCad PCB S-expressions into a small assembly-rendering model.
@@ -823,9 +815,7 @@ function parseAt(node) {
 function computeBoardBounds(outlines, pads, drawings, texts) {
     const { pointsForDrawing } = KicadPcbDrawingParser
     // As in KiCad, only shapes cut the board, not a dimension beside them.
-    const outlinePoints = outlines
-        .filter(({ type }) => !ANNOTATIONS.has(type))
-        .flatMap(pointsForDrawing)
+    const outlinePoints = KicadBoardEdge.reach(outlines)
     const allPoints = [
         ...outlines.flatMap(pointsForDrawing),
         ...pads.flatMap(KicadPcbPadParser.pointsForPad),
