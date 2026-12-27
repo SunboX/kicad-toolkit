@@ -62,7 +62,8 @@ export class CircuitJsonPcbDrawnCopperBuilder {
 
     /**
      * Builds the rows of one shape. KiCad draws the line of a filled shape
-     * around its area, so a polygon with both has two rows.
+     * around its area, so a polygon with both has two rows. The line names its
+     * area then, since both are one shape.
      * @param {CopperShape} shape Drawn shape.
      * @param {{ layer: string, componentId?: string, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options KiCad layer, owning part, net, names of the rows, and fields that tell their source.
      * @returns {object[]} Rows, or none for a shape without copper.
@@ -71,21 +72,21 @@ export class CircuitJsonPcbDrawnCopperBuilder {
         const { route, strokeWidth, isFilled } = shape
         if (route.length < 2) return []
         const layer = Primitives.layerName({ layer: options.layer })
-        const isArea = isFilled && route.length > 2
+        const area =
+            isFilled && route.length > 2
+                ? CircuitJsonPcbDrawnCopperBuilder.#area(shape, layer, options)
+                : null
 
         return [
-            ...(isArea
-                ? [
-                      CircuitJsonPcbDrawnCopperBuilder.#area(
-                          shape,
-                          layer,
-                          options
-                      )
-                  ]
-                : []),
+            ...(area ? [area] : []),
             // The area of a circle reaches to the outside of its line.
-            ...(strokeWidth > 0 && !(isArea && shape.shape === 'circle')
-                ? CircuitJsonPcbDrawnCopperBuilder.#line(shape, layer, options)
+            ...(strokeWidth > 0 && !(area && shape.shape === 'circle')
+                ? CircuitJsonPcbDrawnCopperBuilder.#line(
+                      shape,
+                      layer,
+                      options,
+                      area?.pcb_copper_pour_id
+                  )
                 : [])
         ]
     }
@@ -95,9 +96,10 @@ export class CircuitJsonPcbDrawnCopperBuilder {
      * @param {CopperShape} shape Drawn shape.
      * @param {string} layer CircuitJSON layer.
      * @param {{ componentId?: string, opening?: object, net?: { id: string, name: string, rawName: string }, idOf: (type: string) => string, source: object }} options Owner, solder mask, net, names, and source.
+     * @param {string} [areaId] Copper pour that the line surrounds.
      * @returns {object[]}
      */
-    static #line(shape, layer, options) {
+    static #line(shape, layer, options, areaId) {
         const { componentId, opening, net, idOf, source } = options
         const { start, mid, end, center, radius, strokeWidth: width } = shape
         const form =
@@ -122,6 +124,7 @@ export class CircuitJsonPcbDrawnCopperBuilder {
                 ? { source_trace_id: sourceTrace.source_trace_id }
                 : {}),
             ...(componentId ? { pcb_component_id: componentId } : {}),
+            ...(areaId ? { pcb_copper_pour_id: areaId } : {}),
             ...source,
             ...form,
             ...opening,

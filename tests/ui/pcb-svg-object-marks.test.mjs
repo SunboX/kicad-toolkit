@@ -42,6 +42,16 @@ function zone(layer) {
 }
 
 /**
+ * Writes a barcode with a letter below it.
+ * @param {string} layer Layer.
+ * @param {number} y Place.
+ * @returns {string} KiCad node.
+ */
+function code(layer, y) {
+    return `(barcode (at 60 ${y} 0) (layer "${layer}") (size 7 7) (text "A") (text_height 1) (type qr) (ecc_level L) (hide no) (knockout no))`
+}
+
+/**
  * Reads a board with parts on both sides and drawings on every kind of layer.
  * @returns {object} Document model.
  */
@@ -57,11 +67,16 @@ function board() {
         `(gr_line (start 10 50) (end 20 50) ${STROKE} (layer "F.SilkS"))`,
         `(gr_line (start 10 51) (end 20 51) ${STROKE} (layer "F.Mask"))`,
         `(gr_line (start 10 52) (end 20 52) ${STROKE} (layer "F.Cu"))`,
+        `(gr_line (start 10 54) (end 20 54) (stroke (width 0.2) (type dash)) (layer "F.Cu"))`,
+        `(gr_rect (start 10 56) (end 20 58) ${STROKE} (fill none) (layer "F.Cu"))`,
+        `(gr_circle (center 15 62) (end 17 62) ${STROKE} (fill yes) (layer "F.Cu"))`,
         `(gr_text "NOTE" (at 30 50) (layer "F.SilkS") ${FONT})`,
         `(gr_text "OPEN" (at 30 53) (layer "F.Mask") ${FONT})`,
         `(gr_text "METAL" (at 30 56) (layer "F.Cu") ${FONT})`,
         '(target plus (at 50 50) (size 3) (width 0.2) (layer "F.SilkS"))',
-        '(barcode (at 60 50 0) (layer "F.SilkS") (size 7 7) (text "A") (text_height 1) (type qr) (ecc_level L) (hide no) (knockout no))',
+        '(target plus (at 50 60) (size 3) (width 0.2) (layer "F.Cu"))',
+        code('F.SilkS', 50),
+        code('F.Cu', 60),
         '(point (at 70 50) (size 1) (layer "F.SilkS"))',
         '(image (at 80 50) (layer "F.SilkS") (scale 1) (data ""))',
         // The parser makes two objects of copper that lies open.
@@ -191,6 +206,52 @@ test('objects beside the copper state what their layer is for', () => {
             'pcb-label'
         ]
     })
+})
+
+/** Verifies that no shape on copper is left without a mark. */
+test('shapes that are drawn on copper go with the tracks or the zones', () => {
+    for (const side of ['front', 'back']) {
+        const elements = drawn(side)
+        const copper = elements.filter(
+            ({ attributes }) =>
+                /copper/u.test(attributes.class) ||
+                'data-pcb-objects' in attributes
+        )
+
+        assert.deepEqual(marked(copper, 'data-pcb-objects'), {
+            tracks: [
+                // One of each part, three of the board, a target, a letter.
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper'
+            ],
+            zones: [
+                'pcb-barcode__bars pcb-barcode__bars--copper',
+                'pcb-drawing pcb-drawing--copper',
+                'pcb-drawing pcb-drawing--copper'
+            ]
+        })
+        assert.ok(
+            copper.every(
+                ({ attributes }) =>
+                    'data-pcb-objects' in attributes &&
+                    !('data-layer-role' in attributes)
+            )
+        )
+        // Areas are filled, and nothing else is.
+        for (const { attributes } of copper) {
+            assert.equal(
+                attributes['data-pcb-objects'],
+                !attributes.fill || attributes.fill === 'none'
+                    ? 'tracks'
+                    : 'zones'
+            )
+        }
+    }
 })
 
 /** Verifies that no page fades the inner elements of an object once more. */

@@ -170,9 +170,10 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   A line is a `pcb_trace`, which states an arc or a circle as `shape` beside its
   `route`. A filled shape is a `pcb_copper_pour`. If KiCad draws a line around
   it, a polygon has a further `pcb_trace` for that line, and the area of a circle
-  includes it; a round pour states its `center` and `radius`. These rows have no
-  net, as in KiCad, and the exporter writes them back as drawings of the
-  footprint.
+  includes it; a round pour states its `center` and `radius`. Since 1.3.69 such a
+  trace names its area as `pcb_copper_pour_id`, because both are one shape. These
+  rows have no net, as in KiCad, and the exporter writes them back as drawings of
+  the footprint.
 - Shapes that the board itself draws on copper have the same rows without
   `pcb_component_id`. `source_type` names the kind of the shape, such as
   `gr_line` or `gr_poly`. If KiCad states a net, a pour names it as

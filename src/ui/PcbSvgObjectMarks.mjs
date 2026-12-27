@@ -32,6 +32,19 @@ export class PcbSvgObjectMarks {
     }
 
     /**
+     * Tells what a shape is that a board or a footprint draws on copper. Its
+     * layer has no role, and it is no track or zone of its own. As their looks,
+     * lines go with the tracks and areas with the zones.
+     * @param {{ name: string }} style Style that a drawing gets.
+     * @param {unknown} isArea Whether the shape is filled.
+     * @returns {{ 'data-pcb-objects'?: 'tracks' | 'zones' }}
+     */
+    static ofCopper(style, isArea) {
+        if (style.name !== 'copper') return {}
+        return { 'data-pcb-objects': isArea ? 'zones' : 'tracks' }
+    }
+
+    /**
      * Writes the marks of one object.
      * @param {object} primitive Primitive.
      * @param {object} context Context of `PcbSvgSemanticMetadata.buildContext()`.

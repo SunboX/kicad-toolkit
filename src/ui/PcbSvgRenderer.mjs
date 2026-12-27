@@ -461,7 +461,7 @@ function drawingAttributes(drawing, style, semanticContext, extra) {
             drawing,
             'drawing',
             semanticContext,
-            extra
+            { ...PcbSvgObjectMarks.ofCopper(style, drawing.fill), ...extra }
         ),
         ...componentAttributeList(drawing.ownerId),
         `stroke="${stroke}"`,

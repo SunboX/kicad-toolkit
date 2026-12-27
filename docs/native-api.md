@@ -705,6 +705,11 @@ still reach them together with the copper areas, whose class is `pcb-zone`.
 Only the outermost element of an object carries the two attributes. Rules for these attributes
 therefore never fade an element twice. Keepouts carry neither.
 
+Shapes that a board or a footprint draws on copper are no tracks or zones of the board, and their
+layer has no role. Since 1.3.69 they state in `data-pcb-objects` with which ones they go: lines
+with the `tracks` and areas, such as the bars of a barcode, with the `zones`. Their colors have
+always followed the same rule. The drawings of `circuitjson-toolkit` use the same attribute.
+
 ```css
 [data-component-side='bottom'] {
     visibility: hidden;

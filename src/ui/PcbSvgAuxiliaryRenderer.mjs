@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadSvgUtils } from './KicadSvgUtils.mjs'
 import { drawingMetadataAttributeList } from './PcbSvgMetadata.mjs'
+import { PcbSvgObjectMarks } from './PcbSvgObjectMarks.mjs'
 import { pathFromContours, pathFromPoints } from './PcbSvgPathBuilder.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
 
@@ -39,13 +41,13 @@ export class PcbSvgAuxiliaryRenderer {
             const { areas = [] } = barcode
             const paths = [
                 areas.length
-                    ? `<path class="pcb-barcode__bars pcb-barcode__bars--${style.name}" ${metadata(barcode)} d="${areas.map(pathFromContours).join(' ')}" fill="${style.stroke}" fill-rule="evenodd" stroke="none"/>`
+                    ? `<path class="pcb-barcode__bars pcb-barcode__bars--${style.name}" ${metadata(barcode, style, true)} d="${areas.map(pathFromContours).join(' ')}" fill="${style.stroke}" fill-rule="evenodd" stroke="none"/>`
                     : '',
                 PcbSvgAuxiliaryRenderer.#strokes(barcode, style)
             ]
             return `<g ${attributes}>${paths.join('')}</g>`
         }
-        return `<rect ${attributes} x="${formatNumber(barcode.x)}" y="${formatNumber(barcode.y)}" width="${formatNumber(barcode.width)}" height="${formatNumber(barcode.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" transform="${transform}"/>`
+        return `<rect ${attributes}${optionalAttribute(copperMarks(style))} x="${formatNumber(barcode.x)}" y="${formatNumber(barcode.y)}" width="${formatNumber(barcode.width)}" height="${formatNumber(barcode.height)}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, 0.1))}" transform="${transform}"/>`
     }
 
     /**
@@ -84,7 +86,7 @@ export class PcbSvgAuxiliaryRenderer {
                       [target.x - half, target.y, target.x + half, target.y],
                       [target.x, target.y - half, target.x, target.y + half]
                   ]
-        return `<g ${attributes} stroke="${style.stroke}" stroke-width="${strokeWidth}" ${roundedStrokeAttributes}>${lines
+        return `<g ${attributes}${optionalAttribute(copperMarks(style))} stroke="${style.stroke}" stroke-width="${strokeWidth}" ${roundedStrokeAttributes}>${lines
             .map((line) => {
                 return `<line x1="${formatNumber(line[0])}" y1="${formatNumber(line[1])}" x2="${formatNumber(line[2])}" y2="${formatNumber(line[3])}"/>`
             })
@@ -114,17 +116,34 @@ export class PcbSvgAuxiliaryRenderer {
         const path = strokes
             .map((points) => pathFromPoints(points, false))
             .join(' ')
-        return `<path class="pcb-drawing pcb-drawing--${style.name}" ${metadata(item)} d="${path}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, strokeWidth || 0.1))}" ${roundedStrokeAttributes}/>`
+        return `<path class="pcb-drawing pcb-drawing--${style.name}" ${metadata(item, style)} d="${path}" fill="none" stroke="${style.stroke}" stroke-width="${formatNumber(resolveStrokeWidth(style.layerStyle, strokeWidth || 0.1))}" ${roundedStrokeAttributes}/>`
     }
 }
 
 /**
- * Names the layer of an item for the styles of a page.
+ * Names the layer of a part of an item for the styles of a page, and what it is
+ * on copper.
  * @param {object} item Drawing primitive.
+ * @param {{ name: string }} style Drawing style.
+ * @param {boolean} [isArea] Whether the part is filled.
  * @returns {string}
  */
-function metadata(item) {
-    return drawingMetadataAttributeList(item).join(' ')
+function metadata(item, style, isArea = false) {
+    return [...drawingMetadataAttributeList(item), copperMarks(style, isArea)]
+        .filter(Boolean)
+        .join(' ')
+}
+
+/**
+ * Writes what a part of an item is on copper.
+ * @param {{ name: string }} style Drawing style.
+ * @param {boolean} [isArea] Whether the part is filled.
+ * @returns {string} Attributes, empty beside the copper.
+ */
+function copperMarks(style, isArea = false) {
+    return KicadSvgUtils.renderAttributes(
+        PcbSvgObjectMarks.ofCopper(style, isArea)
+    )
 }
 
 /**

@@ -125,6 +125,7 @@ test('lines of a footprint on copper are traces of the part', () => {
     )
     assert.ok(rows[1].route.length > 8)
     assert.equal(rows[2].radius, 0.5)
+    assert.ok(rows.every((row) => !('pcb_copper_pour_id' in row)))
     assert.equal(new Set(rows.map((row) => row.pcb_trace_id)).size, 3)
     assert.equal(CircuitJsonConformanceChecker.check(model).valid, true)
 })
@@ -143,6 +144,7 @@ test('filled shapes of a footprint on copper are copper pours', () => {
     assert.equal(outline.type, 'pcb_trace')
     assert.equal(outline.route.length, 4)
     assert.equal(outline.route[0].width, 0.2)
+    assert.equal(outline.pcb_copper_pour_id, area.pcb_copper_pour_id)
     // The area of a circle includes its line.
     assert.equal(disc.type, 'pcb_copper_pour')
     assert.equal(disc.radius, 0.6)
