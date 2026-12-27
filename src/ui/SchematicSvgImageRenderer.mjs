@@ -33,7 +33,9 @@ function renderImage(image) {
     const dimensions = imageDimensions(image, bytes)
 
     if (payload && dimensions && bytes.length) {
-        return `<image class="schematic-image" x="${formatNumber(image?.x)}" y="${formatNumber(image?.y)}" width="${formatNumber(dimensions.width)}" height="${formatNumber(dimensions.height)}" href="${escapeAttribute(dataUrl(image, payload))}" preserveAspectRatio="xMinYMin meet"/>`
+        const x = image.centered ? image.x - dimensions.width / 2 : image.x
+        const y = image.centered ? image.y - dimensions.height / 2 : image.y
+        return `<image class="schematic-image" x="${formatNumber(x)}" y="${formatNumber(y)}" width="${formatNumber(dimensions.width)}" height="${formatNumber(dimensions.height)}" href="${escapeAttribute(dataUrl(image, payload))}" preserveAspectRatio="xMinYMin meet"/>`
     }
 
     return renderPlaceholder(image, dimensions)

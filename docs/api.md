@@ -176,6 +176,33 @@ could not be read.
 - When nothing opens, `details.diagnostics` of the error lists every file and
   archive with its reason.
 
+### Schematic drawing sheets
+
+Pass the `.kicad_pro`, `.kicad_sch` and `.kicad_wks` files together with their
+relative names, or supply their archive. The native and view models expose
+the selected template at `schematic.sheet.worksheet`, including in the first
+document callback. The template replaces the default drawing sheet. A blank
+template, including one with only a zero-length line, turns off both
+`borderOn` and `titleBlockOn`.
+
+The loader reads `schematic.page_layout_descr_file` from the nearest project
+folder. When several projects share a folder, the loader uses a matching file
+stem or an unambiguous top-level sheet path or sheet UUID. A project-relative
+path or a path beginning with `${KIPRJMOD}/` can only select a supplied file
+inside the folder selection or archive. Both `kicad_wks` and `page_layout`
+roots are supported. Standalone sheets, ambiguous projects and projects with
+no selection keep the standard drawing sheet. An unavailable or unreadable
+selected template also keeps the standard and adds a
+`KICAD_DRAWING_SHEET_UNAVAILABLE` warning.
+
+For hosts that fetch files individually,
+`KicadProjectDrawingSheet.relativePath(projectBytes, projectFileName)` from
+`kicad-toolkit/extensions` returns the normalized worksheet path relative to
+the selection. `projectBytes` accepts UTF-8 text, a `Uint8Array` or an
+`ArrayBuffer`. Omit `projectFileName` to resolve paths from the project folder.
+Absent and unsafe references return an empty string. The helper performs no
+file or network access.
+
 ### Progress within a document
 
 With `documentProgress: true`, `loadAsync()` also tells how far it is inside of

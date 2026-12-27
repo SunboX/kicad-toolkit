@@ -609,7 +609,14 @@ import {
 } from 'kicad-toolkit/extensions'
 ```
 
-- `SchematicSvgRenderer.render(documentModel)` returns schematic SVG markup.
+- `SchematicSvgRenderer.render(documentModel, options)` returns schematic SVG markup.
+  Both native schematic renderers draw the project's resolved worksheet, including
+  an intentionally empty layout, or the standard frame, zones and title block
+  when there is no layout. Custom worksheets use their own margins, corner
+  anchors, page selectors, repeated labels and graphics. The native renderer
+  substitutes title fields, sheet numbers and project text variables before
+  fitting the text independently to each cell’s `maxlen` and `maxheight`. Pass
+  `projectParameters` to supply or override project variables for this rendering.
 - `PcbSvgRenderer.render(documentModel, options)` returns PCB SVG markup.
   Passing `null` renders the empty drop prompt SVG.
   Rule areas that forbid something on copper are drawn as `.pcb-keepout`, also
@@ -679,7 +686,9 @@ KicadPlainSvgRenderer.renderSchematic(sheet)
 ```
 
 Both methods take the options of the `render()` methods. Their markup has no
-`<metadata>` elements and is otherwise the same.
+`<metadata>` elements and is otherwise the same. For the plain schematic view,
+pass `drawingSheet: 'empty'` to hide the worksheet without changing the model,
+paper, grid or schematic items. The default `'source'` restores the document layout.
 
 Since 1.3.63, `renderPcb()` also takes `joinTracks: true`. Neighboring tracks and
 lines of the silkscreen that share their look, layer, net, and part then become one

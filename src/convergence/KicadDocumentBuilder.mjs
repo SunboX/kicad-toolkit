@@ -48,6 +48,7 @@ export class KicadDocumentBuilder {
             () => KicadParser.parseArrayBufferToRendererModel(...request),
             'decode'
         )
+        if (native.schematic) normalized.drawingSheets?.apply(native)
         onNative?.(native)
         return WorkProgress.part(
             steps.convert,

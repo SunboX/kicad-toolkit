@@ -23,7 +23,8 @@ const COMMON_EXPORTS = [
 ]
 const KICAD_CONVERGENCE_EXTENSION_EXPORTS = [
     'KicadExtensionResolver',
-    'KicadPlainSvgRenderer'
+    'KicadPlainSvgRenderer',
+    'KicadProjectDrawingSheet'
 ]
 
 test('package exposes the complete common layout', async () => {

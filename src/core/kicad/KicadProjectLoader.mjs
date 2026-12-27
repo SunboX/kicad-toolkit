@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { CircuitJsonModelAdapter } from '../circuit-json/CircuitJsonModelAdapter.mjs'
 import { KicadLibraryIndexBuilder } from './KicadLibraryIndexBuilder.mjs'
 import { KicadParser } from './KicadParser.mjs'
+import { KicadProjectDrawingSheet } from './KicadProjectDrawingSheet.mjs'
 import { KicadPcbParser } from './KicadPcbParser.mjs'
 
 /**
@@ -200,10 +201,16 @@ export class KicadProjectLoader {
         boardEntries
     ) {
         const diagnostics = []
+        const drawingSheets = new KicadProjectDrawingSheet(entries)
         const documents = [
-            ...schematicEntries.map((entry) =>
-                KicadParser.parseArrayBuffer(entry.name, entry.bytes)
-            ),
+            ...schematicEntries.map((entry) => {
+                const native = KicadParser.parseArrayBufferToRendererModel(
+                    entry.name,
+                    entry.bytes
+                )
+                drawingSheets.apply(native)
+                return CircuitJsonModelAdapter.fromRendererModel(native)
+            }),
             ...boardEntries.map((entry) =>
                 KicadParser.parseArrayBuffer(entry.name, entry.bytes)
             )
