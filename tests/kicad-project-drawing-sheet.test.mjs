@@ -301,3 +301,78 @@ test('the native project loader also resolves a selected empty sheet', async () 
     assert.equal(sheet.borderOn, false)
     assert.equal(sheet.titleBlockOn, false)
 })
+
+test('a relocated external template can be supplied with a project without reading host paths', () => {
+    for (const setting of [
+        '/home/author/forms/frame.kicad_wks',
+        'D:\\forms\\frame.kicad_wks',
+        '\\\\server\\forms\\frame.kicad_wks',
+        '~/forms/frame.kicad_wks',
+        '${KICAD10_TEMPLATE_DIR}/frame.kicad_wks',
+        '${DRAWING_HOME}/forms/frame.kicad_wks',
+        '../forms/frame.kicad_wks',
+        'forms/frame.kicad_wks'
+    ]) {
+        const result = load({
+            'page.kicad_sch': SCHEMATIC,
+            'page.kicad_pro': project(setting),
+            'frame.kicad_wks': CUSTOM
+        })
+        assert.equal(
+            native(result, 'page.kicad_sch').schematic.sheet.worksheet
+                ?.fileName,
+            'frame.kicad_wks',
+            setting
+        )
+    }
+})
+
+test('relocated templates in one archive keep their paths and never escape their project', () => {
+    const common = {
+        'p/page.kicad_sch': SCHEMATIC,
+        'p/page.kicad_pro': project('${KICAD10_TEMPLATE_DIR}/frame.kicad_wks'),
+        'p/other/unit.kicad_pro': project('frame.kicad_wks'),
+        'p/other/frame.kicad_wks': EMPTY,
+        'q/frame.kicad_wks': EMPTY
+    }
+    for (const [extra, expected] of [
+        [{}, undefined],
+        [{ 'p/forms/frame.kicad_wks': CUSTOM }, 'set/p/forms/frame.kicad_wks'],
+        [
+            {
+                'p/forms/frame.kicad_wks': CUSTOM,
+                'p/more/frame.kicad_wks': EMPTY
+            },
+            undefined
+        ]
+    ]) {
+        const result = ProjectLoader.load(
+            [{ name: 'set.zip', data: zip({ ...common, ...extra }) }],
+            VIEW
+        )
+        assert.equal(
+            native(result, 'set/p/page.kicad_sch').schematic.sheet.worksheet
+                ?.fileName,
+            expected
+        )
+    }
+})
+
+test('a similarly named file cannot impersonate an embedded template or a network location', () => {
+    for (const setting of [
+        'kicad-embed://frame.kicad_wks',
+        'https://host.invalid/frame.kicad_wks',
+        'file:///home/frame.kicad_wks',
+        '%2e%2e/frame.kicad_wks'
+    ]) {
+        const result = load({
+            'a.kicad_sch': SCHEMATIC,
+            'a.kicad_pro': project(setting),
+            'frame.kicad_wks': CUSTOM
+        })
+        assert.equal(
+            native(result, 'a.kicad_sch').schematic.sheet.worksheet,
+            undefined
+        )
+    }
+})

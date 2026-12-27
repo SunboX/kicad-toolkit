@@ -46,20 +46,29 @@ const symbolFillColor = 'var(--schematic-fill-color)'
 const pinMarkerFillColor = 'var(--schematic-pin-marker-fill)'
 
 /**
+ * @typedef {object} SchematicRenderOptions
+ * @property {Record<string, unknown>} [projectParameters] Text variables for the drawing and layout.
+ * @property {'source' | 'empty'} [drawingSheet='source'] A blank drawing sheet takes precedence over all layouts.
+ * @property {object} [worksheet] A layout returned by KicadWorksheetParser.parse(), for this render only.
+ */
+
+/**
  * Renders normalized KiCad schematic documents to deterministic SVG.
  */
 export class SchematicSvgRenderer {
     /**
      * Renders one schematic document.
      * @param {object | null} documentModel Document model.
-     * @param {{ projectParameters?: Record<string, unknown> }} [options] Render options.
+     * @param {SchematicRenderOptions} [options] Project variables and drawing sheet selection.
      * @returns {string}
      */
     static render(documentModel, options = {}) {
+        const { projectParameters, ...layout } = options
         return renderSchematicDrawing(
             documentModel,
-            options.projectParameters,
-            true
+            projectParameters,
+            true,
+            layout
         )
     }
 
@@ -82,14 +91,14 @@ export class SchematicSvgRenderer {
  * @param {object | null} documentModel Document model.
  * @param {Record<string, unknown> | undefined} parameters Values for the text variables of the sheet.
  * @param {boolean} hasMetadata Whether to write the `<metadata>` elements.
- * @param {'source' | 'empty'} [drawingSheet] Drawing sheet to use for display.
+ * @param {Omit<SchematicRenderOptions, 'projectParameters'>} [layout] Drawing sheet selection.
  * @returns {string}
  */
 export function renderSchematicDrawing(
     documentModel,
     parameters,
     hasMetadata,
-    drawingSheet = 'source'
+    { drawingSheet = 'source', worksheet } = {}
 ) {
     const defaults = documentModel?.schematic?.sheet?.projectParameters
     const projectParameters = defaults
@@ -102,6 +111,11 @@ export function renderSchematicDrawing(
     if (!schematic) return SchematicSvgRenderer.renderEmpty()
 
     const sheet = schematic.sheet || { width: 100, height: 80 }
+    // A blank project layout disables both flags on the source sheet.
+    // A supplied layout controls its own visible items for this render.
+    const drawing = worksheet
+        ? { ...sheet, worksheet, borderOn: true, titleBlockOn: true }
+        : sheet
     const sourceWidth = Number(sheet.width || 100)
     const sourceHeight = Number(sheet.height || 80)
     const width = sourceWidth * displayScale
@@ -142,7 +156,7 @@ export function renderSchematicDrawing(
         drawingSheet === 'empty'
             ? ''
             : renderSheetChrome(
-                  sheet,
+                  drawing,
                   width,
                   height,
                   documentModel.fileName,

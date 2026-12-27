@@ -273,6 +273,11 @@ test('browser extension examples map their bare package dependencies', async () 
         )
         assert.match(
             html,
+            /"fzstd":\s*"\.\.\/\.\.\/node_modules\/fzstd\/esm\/index\.mjs"/,
+            slug + ' must provide a browser import map for fzstd'
+        )
+        assert.match(
+            html,
             /"circuitjson-toolkit\/extensions":\s*"\.\.\/\.\.\/node_modules\/circuitjson-toolkit\/src\/extensions\.mjs"/,
             slug + ' must map the shared browser extension entrypoint'
         )

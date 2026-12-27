@@ -141,8 +141,14 @@ export class SExpressionParser {
             const isInList = start >= 0
             // Up to KiCad 5 the number of a pad has no quotes, but is a text.
             const isPadNumber = top === start + 1 && items[start] === 'pad'
+            // A Base64 line in a bar-delimited data node can look numeric.
+            const isText =
+                isPadNumber ||
+                (top >= start + 2 &&
+                    items[start] === 'data' &&
+                    items[start + 1] === '|')
             const numberEnd =
-                isInList && !isPadNumber
+                isInList && !isText
                     ? SExpressionParser.#numberEnd(text, index, code)
                     : -1
             if (numberEnd > 0) {
@@ -165,7 +171,7 @@ export class SExpressionParser {
                 )
             }
             items[top] =
-                code === quoteCode || isPadNumber
+                code === quoteCode || isText
                     ? value
                     : SExpressionParser.normalizeToken(value)
             top += 1

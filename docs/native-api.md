@@ -337,6 +337,34 @@ library manifest, companion assets, and diagnostics. Project summaries include
 `rootSchematic`, ordered `pages` records for schematic hierarchy pages and PCB
 documents, plus library and local library item counts.
 
+### Embedded drawing sheets
+
+KiCad stores the drawing sheet selection in
+`schematic.page_layout_descr_file` of the `.kicad_pro` file. A value such as
+`kicad-embed://frame.kicad_wks` selects a worksheet from the root schematic's
+`embedded_files`. Supply the project, its root schematics and the requested
+pages together to the project loader. The first page may be a child. The
+loader resolves the template before delivering the first document and
+reuses it for subsequent pages of that project. A standalone schematic with
+no project selection still uses the default drawing sheet.
+
+For hosts that fetch project files individually,
+`KicadProjectDrawingSheet.embeddedRoots(projectBytes, projectFileName)` from
+`kicad-toolkit/extensions` returns the declared top-level schematic paths for
+an embedded selection. Paths are relative to the same selection as
+`projectFileName`. Without explicit roots the helper returns the usual
+project-stem path. The loader can also identify a uniquely assigned renamed
+root among the supplied files. External references and missing selections
+return an empty list.
+
+The selected layout is available as `schematic.sheet.worksheet`, with the
+embedded URI as its `fileName`. A missing or unreadable embedded layout
+produces a `KICAD_DRAWING_SHEET_UNAVAILABLE` warning and the default drawing
+sheet. A loose file of the same name cannot stand in for an embedded file.
+For a known project, `schematic.sheet.projectFileName`, `projectName` and
+`projectParameters` remain available even when no layout was selected or
+the selected one is unavailable.
+
 `ProjectDesignBundleBuilder.build({ projectModel, documentModels })` composes
 loaded KiCad project, schematic, and PCB models into one normalized
 `KicadProjectDesignBundle` with sheets, components, nets, BOM, PnP rows,
@@ -778,3 +806,18 @@ and traversal, preserving session ids and active selection. Callers do not need
 to unwrap documents or add legacy properties to the canonical envelope.
 Canonical documents without a retained native model should use the shared
 `QueryService` from `kicad-toolkit/query` instead of this native query API.
+
+### Relocated drawing sheets
+
+Exact relative paths take priority. For a project moved from another
+machine, include the external worksheet with its project files. Absolute
+drive, network, home and KiCad template directory references can then use
+an unambiguous matching file supplied in the project. A loose file selected
+alongside the project may also supply the filename of a relative path
+whose folders were lost in the file picker. Nested projects and separate
+archives do not supply fallback templates for one another. The toolkit
+does not read the host filesystem or environment and does not fetch URLs.
+
+Embedded worksheets use KiCad's compressed data and MMH3 or SHA-256
+checksum. The uncompressed size limit is 8 MiB per embedded drawing sheet.
+Browser hosts using import maps must resolve `fzstd` to its ESM entry.

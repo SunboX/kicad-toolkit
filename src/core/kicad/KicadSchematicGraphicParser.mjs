@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadEmbeddedWorksheet } from './KicadEmbeddedWorksheet.mjs'
 import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
@@ -452,8 +453,11 @@ function parseEmbeddedFonts(node) {
  */
 function parseEmbeddedFiles(node) {
     return children(node, 'file').map((fileNode) => ({
-        name: String(fileNode[1] || ''),
-        data: String(child(fileNode, 'data')?.[1] || '')
+        name: String(
+            child(fileNode, 'name')?.[1] ??
+                (Array.isArray(fileNode[1]) ? '' : (fileNode[1] ?? ''))
+        ),
+        data: KicadEmbeddedWorksheet.payload(child(fileNode, 'data'))
     }))
 }
 

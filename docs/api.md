@@ -203,6 +203,28 @@ the selection. `projectBytes` accepts UTF-8 text, a `Uint8Array` or an
 Absent and unsafe references return an empty string. The helper performs no
 file or network access.
 
+To use another drawing sheet for one render, pass a parsed worksheet to
+either native renderer. The same template can be reused on several pages.
+Each page supplies its own paper size, title fields and text variables.
+
+```js
+import {
+    KicadPlainSvgRenderer,
+    KicadWorksheetParser,
+    SchematicSvgRenderer
+} from 'kicad-toolkit/extensions'
+
+const worksheet = KicadWorksheetParser.parse(layoutText)
+const plain = KicadPlainSvgRenderer.renderSchematic(nativeModel, { worksheet })
+const annotated = SchematicSvgRenderer.render(nativeModel, { worksheet })
+```
+
+With `drawingSheet: 'source'` (the default), an explicit `worksheet` replaces
+the built-in or project layout, even when either layout is blank. Omit
+`worksheet` to use the document's own layout again. `drawingSheet: 'empty'`
+hides the drawing sheet even when a worksheet was supplied. Both renderers
+leave the source model and template unchanged.
+
 ### Progress within a document
 
 With `documentProgress: true`, `loadAsync()` also tells how far it is inside of

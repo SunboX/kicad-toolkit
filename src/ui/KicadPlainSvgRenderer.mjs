@@ -23,15 +23,16 @@ export class KicadPlainSvgRenderer {
     /**
      * Renders one sheet.
      * @param {object | null} documentModel Document model.
-     * @param {{ drawingSheet?: 'source' | 'empty', projectParameters?: Record<string, unknown> }} [options] Text variables and optional blank drawing sheet.
+     * @param {import('./SchematicSvgRenderer.mjs').SchematicRenderOptions} [options] Project variables and drawing sheet selection.
      * @returns {string} SVG markup.
      */
     static renderSchematic(documentModel, options = {}) {
+        const { projectParameters, ...layout } = options
         return renderSchematicDrawing(
             documentModel,
-            options.projectParameters,
+            projectParameters,
             false,
-            options.drawingSheet
+            layout
         )
     }
 }
