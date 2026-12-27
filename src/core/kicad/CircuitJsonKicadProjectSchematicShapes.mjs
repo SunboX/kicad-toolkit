@@ -6,6 +6,7 @@ import { CircuitJsonKicadProjectSchematicExtent as Extent } from './CircuitJsonK
 import { CircuitJsonKicadProjectSchematicStyle as Style } from './CircuitJsonKicadProjectSchematicStyle.mjs'
 import { CircuitJsonKicadProjectSchematicTextStyle as TextStyle } from './CircuitJsonKicadProjectSchematicTextStyle.mjs'
 import { CircuitJsonKicadProjectUtils as Utils } from './CircuitJsonKicadProjectUtils.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 
 const SHAPE_TYPES = new Set([
     'schematic_path',
@@ -223,8 +224,8 @@ export class CircuitJsonKicadProjectSchematicShapes {
     }
 
     /**
-     * Builds one rectangle node. KiCad knows upright rectangles only, so any
-     * other one becomes a closed line.
+     * Builds one rectangle node. KiCad knows upright rectangles only, and round
+     * corners since version 10, so any other one becomes a closed line.
      * @param {object} element Rectangle row.
      * @param {object} place Place of the shape.
      * @returns {Array | null}
@@ -238,24 +239,24 @@ export class CircuitJsonKicadProjectSchematicShapes {
         const angle = ((place.isYDown ? 1 : -1) * rotation * Math.PI) / 180
         const cosine = Utils.round(Math.cos(angle))
         const sine = Utils.round(Math.sin(angle))
-        const corners = [
-            [-halfWidth, -halfHeight],
-            [halfWidth, -halfHeight],
-            [halfWidth, halfHeight],
-            [-halfWidth, halfHeight]
-        ].map(([x, y]) => ({
+        const outline = KicadRectangle.points([
+            'rectangle',
+            ['start', -halfWidth, -halfHeight],
+            ['end', halfWidth, halfHeight],
+            ['radius', Utils.number(element.corner_radius, 0)]
+        ]).map(({ x, y }) => ({
             x: center.x + x * cosine - y * sine,
             y: center.y + x * sine + y * cosine
         }))
-        if (rotation % 90) {
+        if (rotation % 90 || outline.length > 4) {
             return CircuitJsonKicadProjectSchematicShapes.#polyline(
                 element,
-                [...corners, corners[0]],
+                [...outline, outline[0]],
                 place
             )
         }
 
-        const [first, , second] = corners.map((corner) => place.point(corner))
+        const [first, , second] = outline.map((corner) => place.point(corner))
         return [
             'rectangle',
             ['start', Math.min(first.x, second.x), Math.min(first.y, second.y)],

@@ -3,6 +3,7 @@
 
 import { Geometry } from './Geometry.mjs'
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSchematicSymbolTransform as Transform } from './KicadSchematicSymbolTransform.mjs'
@@ -238,8 +239,10 @@ function parseSymbolRectangle(node, index, ownerIndex, transform) {
                   start: localPoint(child(node, 'start')),
                   end: localPoint(child(node, 'end'))
               }
+    const radius = node[0] === 'rectangle' ? KicadRectangle.radius(node) : 0
     return {
         ...Transform.frame(corners, transform),
+        ...(radius ? { radius } : {}),
         color: defaultInkColor,
         fill: fillType(node),
         ...KicadSchematicStyleParser.strokeFields(node),

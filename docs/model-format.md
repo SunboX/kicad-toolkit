@@ -42,6 +42,9 @@ KiCad schematic drawing families project directly to shared CircuitJSON:
 
 - rectangles and circles retain center, size/radius, stroke, fill, dash, and
   component ownership;
+- since 1.3.73 a rectangle with round corners states them as `corner_radius`, the
+  name that CircuitJSON has for rectangles of a board. The exporter writes a
+  closed line instead, because KiCad reads such a radius only since version 10;
 - unequal ellipses use 48 deterministic path points, while cubic Beziers use
   24 segments, on sheets, in placed symbols, and in symbol library previews;
 - rectangles, circles, and paths state `is_filled` as `true` or `false`, also
@@ -180,7 +183,7 @@ of such a document is on the bottom, the pads of a bottom part follow their part
   `source_net_id` and a trace through its `source_trace`. The exporter writes
   them back as drawings of the board, not as tracks or zones.
 - The straight pieces of arcs and circles on copper stay within 0.01 mm of the
-  curve.
+  curve, and those of rectangles with round corners within 0.005 mm on all layers.
 - A dashed or dotted shape on copper has one `pcb_trace` for every dash and dot, as
   KiCad draws it. Such a shape is never filled.
 - Dimensions, targets, and barcodes on copper are copper too. Their lines are

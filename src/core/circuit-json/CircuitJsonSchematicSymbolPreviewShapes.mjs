@@ -242,7 +242,7 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
     /**
      * Returns the box of a rectangle.
      * @param {Record<string, any>} rectangle Parsed rectangle.
-     * @returns {{ center: { x: number, y: number }, width: number, height: number, rotation: number }}
+     * @returns {{ center: { x: number, y: number }, width: number, height: number, corner_radius?: number, rotation: number }}
      */
     static #box(rectangle) {
         const start = Layout.point(rectangle.start)
@@ -254,6 +254,9 @@ export class CircuitJsonSchematicSymbolPreviewShapes {
             ),
             width: Math.abs(end.x - start.x),
             height: Math.abs(end.y - start.y),
+            ...(rectangle.radius > 0
+                ? { corner_radius: rectangle.radius }
+                : {}),
             rotation: 0
         }
     }

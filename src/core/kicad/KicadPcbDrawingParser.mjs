@@ -5,6 +5,7 @@ import { Geometry } from './Geometry.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
 import { KicadPcbAnnotationParser } from './KicadPcbAnnotationParser.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { KicadPcbTextBoxLayout } from './KicadPcbTextBoxLayout.mjs'
 import { KicadPcbTextBoxMetadata } from './KicadPcbTextBoxMetadata.mjs'
@@ -285,7 +286,18 @@ function parseGraphicShape(node, index, context, layer, place) {
         node[0] === 'gr_bbox' ||
         node[0] === 'fp_rect'
     ) {
-        return [{ ...base, type: 'polygon', points: rectPoints(node, context) }]
+        const sides = strokeStyle
+            ? KicadRectangle.sides(node, context.transform)
+            : []
+        return [
+            {
+                ...base,
+                type: 'polygon',
+                points: KicadRectangle.points(node, context.transform),
+                // A dashed line needs the round corners in one piece.
+                ...(sides.length ? { sides } : {})
+            }
+        ]
     }
     if (node[0] === 'gr_circle' || node[0] === 'fp_circle') {
         const center = point(node, 'center', context)
@@ -688,7 +700,9 @@ function textBoxPoints(node, context) {
         child(node, 'pts'),
         context.transform
     )
-    return polygon.length > 0 ? polygon : rectPoints(node, context)
+    return polygon.length > 0
+        ? polygon
+        : KicadRectangle.corners(node, context.transform)
 }
 
 /**
@@ -745,23 +759,6 @@ function arcPoints(node, context) {
 }
 
 /**
- * Parses transformed rectangle corners.
- * @param {Array} node Rectangle node.
- * @param {{ transform: object }} context Parser context.
- * @returns {{ x: number, y: number }[]}
- */
-function rectPoints(node, context) {
-    const start = localPoint(child(node, 'start'))
-    const end = localPoint(child(node, 'end'))
-    return [
-        { x: start.x, y: start.y },
-        { x: end.x, y: start.y },
-        { x: end.x, y: end.y },
-        { x: start.x, y: end.y }
-    ].map((pointValue) => transformLocalPoint(pointValue, context.transform))
-}
-
-/**
  * Builds rectangle bounds around an origin and size.
  * @param {number} x X origin.
  * @param {number} y Y origin.
@@ -774,18 +771,6 @@ function rectangleBounds(x, y, width, height) {
         { x, y },
         { x: x + width, y: y + height }
     ]
-}
-
-/**
- * Parses a local point node without transforms.
- * @param {Array | undefined} node Point node.
- * @returns {{ x: number, y: number }}
- */
-function localPoint(node) {
-    return {
-        x: numberValue(node?.[1], 0),
-        y: numberValue(node?.[2], 0)
-    }
 }
 
 /**

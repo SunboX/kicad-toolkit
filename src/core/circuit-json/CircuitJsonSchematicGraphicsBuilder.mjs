@@ -273,6 +273,9 @@ export class CircuitJsonSchematicGraphicsBuilder {
                 ),
                 width,
                 height,
+                ...(rectangle.radius > 0
+                    ? { corner_radius: rectangle.radius }
+                    : {}),
                 rotation: Primitives.number(rectangle.rotation, 0),
                 ...CircuitJsonSchematicGraphicsBuilder.#stroke(rectangle),
                 ...CircuitJsonSchematicGraphicsBuilder.#fill(rectangle),

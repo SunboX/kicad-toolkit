@@ -3,6 +3,7 @@
 
 import { Geometry } from './Geometry.mjs'
 import { KicadPcbPointListParser } from './KicadPcbPointListParser.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadPcbShapeStyle } from './KicadPcbShapeStyle.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
 
@@ -103,14 +104,13 @@ export class KicadPcbPadPrimitiveParser {
     }
 
     /**
-     * Parses the corners of a rectangle.
+     * Parses the outline of a rectangle.
      * @param {Array} node Rectangle node.
      * @returns {{ x: number, y: number }[]}
      */
     static #rectanglePoints(node) {
-        if (!child(node, 'start') || !child(node, 'end')) return []
-        const start = vec2(child(node, 'start'))
-        const end = vec2(child(node, 'end'))
-        return [start, { x: end.x, y: start.y }, end, { x: start.x, y: end.y }]
+        return child(node, 'start') && child(node, 'end')
+            ? KicadRectangle.points(node)
+            : []
     }
 }

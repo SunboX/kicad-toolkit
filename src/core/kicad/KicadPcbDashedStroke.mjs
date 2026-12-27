@@ -40,6 +40,7 @@ export class KicadPcbDashedStroke {
     /**
      * Splits a shape. KiCad draws a curve as short lines that each start the
      * pattern anew, so that a curve has dots but hardly ever a gap after a dash.
+     * The straight sides and round corners of a rectangle start it anew as well.
      * @param {object} drawing Parsed drawing.
      * @returns {object[]} Lines and arcs, or the drawing itself if it has no gaps.
      */
@@ -51,20 +52,21 @@ export class KicadPcbDashedStroke {
             (length) => length * (drawing.strokeWidth || HAIRLINE)
         )
         const gap = GAP * (drawing.strokeWidth || HAIRLINE)
-        if (type === 'line') {
-            return KicadPcbDashedStroke.#lines(
-                drawing,
-                [drawing.start, drawing.end],
-                pattern,
-                gap
-            )
+        const lines = (points) =>
+            KicadPcbDashedStroke.#lines(points, pattern, gap)
+        const split = (side) =>
+            side.type === 'line'
+                ? lines([side.start, side.end])
+                : KicadPcbDashedStroke.#arcs(side, pattern, gap)
+
+        if (['line', 'arc', 'circle'].includes(type)) {
+            return KicadPcbDashedStroke.#drawings(drawing, split(drawing))
         }
         if (type === 'polygon' || type === 'rect') {
-            return KicadPcbDashedStroke.#lines(
+            return KicadPcbDashedStroke.#drawings(
                 drawing,
-                KicadPcbDashedStroke.#corners(drawing),
-                pattern,
-                gap
+                drawing.sides?.flatMap(split) ||
+                    lines(KicadPcbDashedStroke.#corners(drawing))
             )
         }
         if (type === 'curve') {
@@ -77,11 +79,8 @@ export class KicadPcbDashedStroke {
                         pattern[0]
                 )
             return hasGaps
-                ? KicadPcbDashedStroke.#lines(drawing, points, pattern, gap)
+                ? KicadPcbDashedStroke.#drawings(drawing, lines(points))
                 : [drawing]
-        }
-        if (type === 'arc' || type === 'circle') {
-            return KicadPcbDashedStroke.#arcs(drawing, pattern, gap)
         }
         return [drawing]
     }
@@ -111,13 +110,12 @@ export class KicadPcbDashedStroke {
 
     /**
      * Splits straight lines. Each one starts the pattern anew.
-     * @param {object} drawing Parsed drawing.
      * @param {{ x: number, y: number }[]} points Ends of the lines.
      * @param {number[]} pattern Lengths of dashes and dots.
      * @param {number} gap Length of a gap.
-     * @returns {object[]}
+     * @returns {object[]} Shapes of the pieces.
      */
-    static #lines(drawing, points, pattern, gap) {
+    static #lines(points, pattern, gap) {
         const pieces = []
         for (let index = 1; index < points.length; index += 1) {
             const [from, to] = [points[index - 1], points[index]]
@@ -135,31 +133,26 @@ export class KicadPcbDashedStroke {
                 pieces.push({ type: 'line', start: at(start), end: at(end) })
             }
         }
-        return KicadPcbDashedStroke.#drawings(drawing, pieces)
+        return pieces
     }
 
     /**
      * Splits an arc, or a circle from the point that the file states on it.
      * KiCad goes along both clockwise.
-     * @param {object} drawing Parsed drawing.
+     * @param {object} shape Arc or circle.
      * @param {number[]} pattern Lengths of dashes and dots.
      * @param {number} gap Length of a gap.
-     * @returns {object[]}
+     * @returns {object[]} Shapes of the pieces.
      */
-    static #arcs(drawing, pattern, gap) {
-        const { type, start, mid, end } = drawing
+    static #arcs(shape, pattern, gap) {
+        const { type, start, mid, end } = shape
         const arc =
             type === 'circle'
-                ? { center: drawing.center, radius: drawing.radius }
+                ? { center: shape.center, radius: shape.radius }
                 : KicadArcGeometry.fromThreePoints(start, mid, end)
         // An arc without a bend is a line.
         if (!arc) {
-            return KicadPcbDashedStroke.#lines(
-                drawing,
-                [start, end],
-                pattern,
-                gap
-            )
+            return KicadPcbDashedStroke.#lines([start, end], pattern, gap)
         }
         const { center, radius } = arc
         const angleOf = (point) =>
@@ -167,7 +160,7 @@ export class KicadPcbDashedStroke {
         const turn = 2 * Math.PI
         const between = (from, to) => (((to - from) % turn) + turn) % turn
 
-        let from = drawing.startAngle || 0
+        let from = shape.startAngle || 0
         let sweep = turn
         if (type === 'arc') {
             const [a, m, b] = [start, mid, end].map(angleOf)
@@ -179,16 +172,13 @@ export class KicadPcbDashedStroke {
             x: center.x + radius * Math.cos(from + distance / radius),
             y: center.y + radius * Math.sin(from + distance / radius)
         })
-        return KicadPcbDashedStroke.#drawings(
-            drawing,
-            KicadPcbDashedStroke.#spans(sweep * radius, pattern, gap).map(
-                ([first, last]) => ({
-                    type: 'arc',
-                    start: at(first),
-                    mid: at((first + last) / 2),
-                    end: at(last)
-                })
-            )
+        return KicadPcbDashedStroke.#spans(sweep * radius, pattern, gap).map(
+            ([first, last]) => ({
+                type: 'arc',
+                start: at(first),
+                mid: at((first + last) / 2),
+                end: at(last)
+            })
         )
     }
 
@@ -217,7 +207,8 @@ export class KicadPcbDashedStroke {
      * @returns {object[]}
      */
     static #drawings(drawing, pieces) {
-        const { points, center, radius, strokeStyle, ...common } = drawing
+        const { points, sides, center, radius, strokeStyle, ...common } =
+            drawing
         return pieces.map((piece, index) => ({
             ...common,
             fill: false,

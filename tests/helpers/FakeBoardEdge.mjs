@@ -69,12 +69,14 @@ export class FakeBoardEdge {
      * @param {number} y1 First Y coordinate.
      * @param {number} x2 Second X coordinate.
      * @param {number} y2 Second Y coordinate.
+     * @param {number} [radius] Radius of the corners, or nothing for sharp ones.
      * @returns {string}
      */
-    static rect(x1, y1, x2, y2) {
+    static rect(x1, y1, x2, y2, radius = 0) {
         return FakeBoardEdge.#shape(
             'rect',
-            `(start ${x1} ${y1}) (end ${x2} ${y2})`
+            `(start ${x1} ${y1}) (end ${x2} ${y2})
+                ${radius ? `(radius ${radius})` : ''}`
         )
     }
 

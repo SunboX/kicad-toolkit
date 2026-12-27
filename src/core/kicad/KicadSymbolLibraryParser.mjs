@@ -4,6 +4,7 @@
 import { WorkProgress } from 'circuitjson-toolkit/parser'
 
 import { KicadHideFlag } from './KicadHideFlag.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadSymbolInheritance } from './KicadSymbolInheritance.mjs'
 import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
@@ -231,10 +232,12 @@ function parsePolyline(node) {
  * @returns {object}
  */
 function parseRectangle(node) {
+    const radius = KicadRectangle.radius(node)
     return {
         type: 'rectangle',
         start: SExpressionTree.vec2(SExpressionTree.child(node, 'start')),
         end: SExpressionTree.vec2(SExpressionTree.child(node, 'end')),
+        ...(radius ? { radius } : {}),
         stroke: parseStroke(node),
         fill: parseFill(node),
         raw: node

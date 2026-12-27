@@ -7,6 +7,7 @@ import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrim
 import { CircuitJsonPcbDrawnCopperBuilder } from './CircuitJsonPcbDrawnCopperBuilder.mjs'
 import { CircuitJsonKicadProjectPcbSlitOutline as SlitOutline } from '../kicad/CircuitJsonKicadProjectPcbSlitOutline.mjs'
 import { KicadArcGeometry } from '../kicad/KicadArcGeometry.mjs'
+import { KicadArcTolerance } from '../kicad/KicadArcTolerance.mjs'
 import { KicadSchematicBezier } from '../kicad/KicadSchematicBezier.mjs'
 
 const Elements = CircuitJsonModelAdapterElements
@@ -399,7 +400,7 @@ export class CircuitJsonPcbArtworkBuilder {
                 element.start,
                 element.mid,
                 element.end,
-                CircuitJsonPcbArtworkBuilder.#pieces(
+                KicadArcTolerance.sampling(
                     KicadArcGeometry.fromThreePoints(
                         element.start,
                         element.mid,
@@ -429,7 +430,7 @@ export class CircuitJsonPcbArtworkBuilder {
                     start,
                     opposite,
                     start,
-                    CircuitJsonPcbArtworkBuilder.#pieces(radius, tolerance)
+                    KicadArcTolerance.sampling(radius, tolerance)
                 )
             }
             const points = []
@@ -443,19 +444,6 @@ export class CircuitJsonPcbArtworkBuilder {
             return points
         }
         return []
-    }
-
-    /**
-     * Tells how long the straight pieces of an arc may be. They are never longer
-     * than usual, but shorter where they would leave a large arc too far.
-     * @param {number | undefined} radius Radius of the arc.
-     * @param {number} tolerance Distance that a piece may leave the arc.
-     * @returns {{ maxSegmentDegrees?: number }}
-     */
-    static #pieces(radius, tolerance) {
-        if (!(radius > tolerance)) return {}
-        const degrees = (Math.acos(1 - tolerance / radius) * 360) / Math.PI
-        return degrees < 10 ? { maxSegmentDegrees: degrees } : {}
     }
 
     /**

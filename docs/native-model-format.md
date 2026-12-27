@@ -328,6 +328,15 @@ Filled source artwork additionally retains `fill: true`, allowing common 2D
 and 3D renderers to reconstruct filled silkscreen polygons without inspecting
 KiCad-native records.
 
+A rectangle is a `polygon` drawing whose `points` are the four corners in the
+order of the file. Since 1.3.73 they include the round corners that KiCad 10
+states as `(radius …)`: clockwise from the upper left corner, as short lines
+that stay within 0.005 mm of the arc. The radius reaches at most to the middle
+of the shorter side. A dashed or dotted rectangle with round corners also has
+`sides`, the lines and arcs that its dashes follow. Two corners without a side
+between them are one half circle there. In a slanted part it has none, because
+KiCad stores a polygon there. Rectangles of custom pads are read the same way.
+
 Filled zone objects preserve the first contour on `points` for compatibility
 and expose all recovered contours on `contours` when the source filled polygon
 contains multiple point lists. Circuit JSON polygon projections keep the first
@@ -393,6 +402,10 @@ no type:
 The hatches came with KiCad 10. Their lines have the color of the stroke with an
 opacity of 0.4 and half its width. All other shapes with a hatch stay empty, and
 so do rectangles and circles of a symbol.
+
+`radius` of a rectangle is the radius of its round corners, at most half of the
+shorter side. Those of a sheet always state it. Since 1.3.73 rectangles of
+placed symbols and of symbol libraries state it too if their corners are round.
 
 Polylines, arcs, and Bezier curves are filled up to the straight line through
 their ends, and their stroke stays open there. The stroke of a polyline is closed

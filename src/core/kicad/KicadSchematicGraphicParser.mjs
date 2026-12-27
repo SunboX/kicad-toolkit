@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadEmbeddedWorksheet } from './KicadEmbeddedWorksheet.mjs'
+import { KicadRectangle } from './KicadRectangle.mjs'
 import { KicadSchematicFill } from './KicadSchematicFill.mjs'
 import { KicadSchematicStyleParser } from './KicadSchematicStyleParser.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
@@ -358,7 +359,7 @@ function parseRectangle(node, index) {
         y: Math.min(start.y, end.y),
         width: Math.abs(end.x - start.x),
         height: Math.abs(end.y - start.y),
-        radius: numberValue(child(node, 'radius')?.[1], 0),
+        radius: KicadRectangle.radius(node),
         color: defaultInkColor,
         fill: fillType(node),
         ...KicadSchematicStyleParser.strokeFields(node),
