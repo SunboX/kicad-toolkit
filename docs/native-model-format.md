@@ -236,6 +236,13 @@ It is missing for a single board. `boardOutline` keeps the size of the whole
 file, the segments of the largest board, and the cutouts of all boards. Shapes
 that cross the edge of a board are cut out of every board they reach.
 
+A part can bring along a board or cut holes. Since 1.3.78 that is told as in
+KiCad: one outline around all pads of the part is a board, several outlines or
+one with a pad beside it are holes. Entries of `kicadBoard.outlines` that belong
+to such holes name the part in `holeOf`. Holes are no boards, do not count for
+the size, and leave no trace where no board is. A file without any other edge
+gets a board around everything, unless there is only a single outline.
+
 Coordinates projected into the public `pcb` model use mils to match the
 Altium-style renderer contract. The nested `pcb.kicadBoard` model keeps raw
 KiCad parser coordinates in millimeters for lower-level integrations.

@@ -4,6 +4,7 @@
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadBoardEdge } from '../core/kicad/KicadBoardEdge.mjs'
 import { NumberExtent } from '../core/kicad/NumberExtent.mjs'
+import { PcbSvgBoardGaps } from './PcbSvgBoardGaps.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
 
 const minStrokeWidth = 0.08
@@ -20,21 +21,35 @@ export class PcbSvgBoardOutlineBuilder {
      * `evenodd` a contour within another one is a cutout, and one within a
      * cutout is board again, as in KiCad. An open contour gets no line across
      * its gap, but is filled as if it had one.
+     *
+     * Where contours cross, and for holes of parts beside the board, that rule
+     * alone would fill places without board. The path runs around these once
+     * more, which leaves them empty.
      * @param {object[]} outlines Board outline primitives.
+     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} [bounds] Board of a file that has only holes of parts.
      * @returns {{ d: string, strokeWidth: number, isCompound: boolean } | null} Null when the edge surrounds nothing.
      */
-    static build(outlines) {
+    static build(outlines, bounds) {
         const contours = KicadBoardEdge.distinct(
-            KicadBoardEdge.contours(outlines)
+            KicadBoardEdge.contours(
+                PcbSvgBoardOutlineBuilder.#withBoard(outlines, bounds)
+            )
         )
         if (!(contours[0]?.area >= PcbSvgBoardOutlineBuilder.#MIN_AREA)) {
             return null
         }
 
+        const gaps = PcbSvgBoardGaps.of(contours)
         return {
-            d: contours
-                .map((contour) => PcbSvgBoardOutlineBuilder.#path(contour))
-                .join(' '),
+            d: [
+                ...[...contours, ...gaps.contours].map((contour) =>
+                    PcbSvgBoardOutlineBuilder.#path(contour)
+                ),
+                ...gaps.loops.map(
+                    ([start, ...rest]) =>
+                        `M ${formatPoint(start)} ${rest.map((point) => `L ${formatPoint(point)}`).join(' ')}`
+                )
+            ].join(' '),
             strokeWidth: Math.max(
                 minStrokeWidth,
                 NumberExtent.max(
@@ -48,6 +63,29 @@ export class PcbSvgBoardOutlineBuilder {
             ),
             isCompound: contours.length > 1
         }
+    }
+
+    /**
+     * Adds a rectangle around everything when parts only cut holes and nothing
+     * is the edge of a board.
+     * @param {object[]} outlines Board outline primitives.
+     * @param {object} [bounds] Bounds of everything.
+     * @returns {object[]}
+     */
+    static #withBoard(outlines, bounds) {
+        const shapes = KicadBoardEdge.shapes(outlines)
+        if (!bounds || !shapes.length || shapes.some(({ holeOf }) => !holeOf)) {
+            return outlines
+        }
+
+        const { minX, minY, maxX, maxY } = bounds
+        const points = [
+            { x: minX, y: minY },
+            { x: maxX, y: minY },
+            { x: maxX, y: maxY },
+            { x: minX, y: maxY }
+        ]
+        return [{ type: 'polygon', points }, ...outlines]
     }
 
     /**

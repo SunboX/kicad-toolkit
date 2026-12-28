@@ -8,8 +8,8 @@ import { KicadSchematicBezier } from './KicadSchematicBezier.mjs'
 
 /**
  * @typedef {{ x: number, y: number }} Point
- * @typedef {{ type: string, strokeWidth?: number }} Shape Parsed shape on Edge.Cuts, with the points of its type.
- * @typedef {{ shapes: Shape[], isClosed: boolean, points: Point[], area: number }} Contour Shapes that meet at their ends, points along them, and the area within them.
+ * @typedef {{ type: string, strokeWidth?: number, holeOf?: string }} Shape Parsed shape on Edge.Cuts, with the points of its type and the part that it is a hole of.
+ * @typedef {{ shapes: Shape[], isClosed: boolean, points: Point[], area: number, holeOf?: string }} Contour Shapes that meet at their ends, points along them, the area within them, and the part that they are a hole of.
  */
 
 /**
@@ -27,6 +27,9 @@ export class KicadBoardEdge {
 
     /** Points closer than this in millimeters differ by rounding only. */
     static #ROUNDING_MM = 1e-9
+
+    /** Largest angle between two points along a round shape. */
+    static #STEP_DEGREES = 2
 
     /** An arc that ends this close to its furthest point reaches no further. */
     static #BESIDE_DEGREES = 0.1
@@ -58,7 +61,10 @@ export class KicadBoardEdge {
                 .map(({ x, y }) => `${x.toFixed(3)},${y.toFixed(3)}`)
                 .sort()
             const key = [shape.type, shape.radius, ...places].join(' ')
-            if (!shapes.has(key)) shapes.set(key, shape)
+            // A hole of a part does not take the edge of the board away.
+            if (!shapes.has(key) || (shapes.get(key).holeOf && !shape.holeOf)) {
+                shapes.set(key, shape)
+            }
         }
         return [...shapes.values()]
     }
@@ -109,25 +115,48 @@ export class KicadBoardEdge {
     }
 
     /**
+     * Tells which part the pieces of a contour are a hole of.
+     * @param {{ holeOf?: string }[]} pieces Pieces of the contour.
+     * @returns {string | undefined} Nothing when the board or another part has a share in it.
+     */
+    static partOf(pieces) {
+        const part = pieces[0]?.holeOf
+        return pieces.every(({ holeOf }) => holeOf === part) ? part : undefined
+    }
+
+    /**
      * Sorts contours by size and leaves out those that repeat a larger one, for
      * example when a part brings along the edge that the board draws as well.
      * @template {{ points: Point[], area: number }} T
      * @param {T[]} contours Contours.
-     * @returns {T[]} The largest contour comes first.
+     * @returns {T[]} The largest contour comes first, holes of parts come last.
      */
     static distinct(contours) {
         const kept = []
+        // The edge of the board stays when a hole of a part repeats it.
         for (const contour of [...contours].sort(
-            (first, second) => second.area - first.area
+            (first, second) =>
+                Number(Boolean(first.holeOf)) -
+                    Number(Boolean(second.holeOf)) || second.area - first.area
         )) {
             const { area } = contour
             // Loose lines surround nothing, whatever their number.
             const place = area ? KicadBoardEdge.#place(contour.points) : null
             if (!place || !KicadBoardEdge.#isRepeated({ area, place }, kept)) {
-                kept.push({ contour, area, place })
+                kept.push({ contour, area, place, holeOf: contour.holeOf })
             }
         }
         return kept.map(({ contour }) => contour)
+    }
+
+    /**
+     * Follows a contour in short steps, so that points can be compared with it.
+     * @param {Contour} contour Contour.
+     * @returns {{ points: Point[], isClosed: true, holeOf?: string }} Points with the first one repeated at the end.
+     */
+    static outlined({ shapes, holeOf }) {
+        const points = shapes.flatMap(KicadBoardEdge.#steps)
+        return { points: [...points, points[0]], isClosed: true, holeOf }
     }
 
     /**
@@ -148,13 +177,17 @@ export class KicadBoardEdge {
     /**
      * Tells whether one of several larger contours surrounds the same area.
      * @param {{ area: number, place: number[] }} contour Contour.
-     * @param {{ area: number, place: number[] }[]} larger Larger contours, sorted by size.
+     * @param {{ area: number, place: number[], holeOf?: string }[]} larger Larger contours, sorted by size, and holes of parts after them.
      * @returns {boolean}
      */
     static #isRepeated({ area, place }, larger) {
         for (let index = larger.length - 1; index >= 0; index -= 1) {
             const other = larger[index]
-            if (area < other.area * (1 - KicadBoardEdge.#SAME)) return false
+            if (area < other.area * (1 - KicadBoardEdge.#SAME)) {
+                // Holes of parts come last, whatever their size.
+                if (other.holeOf) continue
+                return false
+            }
 
             const [minX, minY, maxX, maxY] = other.place
             const room =
@@ -231,7 +264,9 @@ export class KicadBoardEdge {
     static #contour(shapes, isClosed) {
         const points = shapes.flatMap(KicadBoardEdge.#pointsAlong)
         const { type, radius } = shapes[0]
+        const holeOf = KicadBoardEdge.partOf(shapes)
         return {
+            ...(holeOf && { holeOf }),
             shapes,
             isClosed,
             points,
@@ -279,6 +314,32 @@ export class KicadBoardEdge {
             { x: center.x - radius, y: center.y },
             { x: center.x, y: center.y - radius }
         ]
+    }
+
+    /**
+     * Lists points along a shape, close to each other where it is round.
+     * @param {Shape} shape Shape.
+     * @returns {Point[]}
+     */
+    static #steps(shape) {
+        if (shape.type !== 'arc' && shape.type !== 'circle') {
+            return KicadBoardEdge.#pointsAlong(shape)
+        }
+        const { start, mid, end } =
+            shape.type === 'arc' ? shape : KicadBoardEdge.#roundTrip(shape)
+        return KicadArcGeometry.toPolyline(start, mid, end, {
+            maxSegmentDegrees: KicadBoardEdge.#STEP_DEGREES
+        })
+    }
+
+    /**
+     * Describes a circle as an arc back to its start.
+     * @param {Shape} circle Circle.
+     * @returns {{ start: Point, mid: Point, end: Point }}
+     */
+    static #roundTrip({ center: { x, y }, radius }) {
+        const start = { x: x - radius, y }
+        return { start, mid: { x: x + radius, y }, end: start }
     }
 
     /**

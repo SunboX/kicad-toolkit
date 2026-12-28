@@ -651,7 +651,9 @@ import {
   contours on `Edge.Cuts`, also of those from footprints. With more than one
   contour it states `fill-rule="evenodd"`: what lies within the board is cut out,
   and a contour within a cutout is board again. An edge with a gap is filled as
-  if it was closed, but has no line there. Only when the edge surrounds nothing,
+  if it was closed, but has no line there. Since 1.3.78 the path runs a second
+  time around places without board that the rule would fill, for example the gap
+  between two boards that share a slot. Only when the edge surrounds nothing,
   the element is a rectangle around the whole drawing.
   Rule areas that forbid something on copper are drawn as `.pcb-keepout`, also
   those of footprints, above the copper and below pads and texts. One area is one

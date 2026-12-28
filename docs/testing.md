@@ -47,6 +47,8 @@ The tests cover:
 - Drawn boards of made-up edges: slots, circles, rectangles, and curves that cut
   the board, also from parts, boards within cutouts and side by side, round
   boards, open and repeated edges, loose lines, and notes on the edge layer
+- Slots across the edges of boards, cutouts that cross each other, and parts that
+  cut holes into a board, beside it, or into a file without an edge
 - Outlines for 3D views and exports from open and repeated edges, loose lines,
   and curves, and the size of boards with long arcs
 - Zones with 200,000 corners from the file to the drawing, clicks, and distances

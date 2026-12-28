@@ -85,9 +85,18 @@ export class KicadBoardOutlineBuilder {
      * @returns {{ outline: { points: { x: number, y: number }[] }, cutouts: { points: { x: number, y: number }[] }[] }[]}
      */
     static #boards(board) {
-        return KicadBoardPieces.of(
-            KicadBoardOutlineBuilder.#outlineContours(board?.outlines || [])
+        const contours = KicadBoardOutlineBuilder.#outlineContours(
+            board?.outlines || []
         )
+        // Holes of parts are no edge. Without one the board reaches around all.
+        if (contours.length && contours.every(({ holeOf }) => holeOf)) {
+            contours.unshift(
+                KicadBoardOutlineBuilder.#closedContour(
+                    KicadBoardOutlineBuilder.#boundsPoints(board.bounds)
+                )
+            )
+        }
+        return KicadBoardPieces.of(contours)
     }
 
     /**
@@ -136,7 +145,7 @@ export class KicadBoardOutlineBuilder {
     /**
      * Builds ordered outline contours from Edge.Cuts primitives.
      * @param {object[]} outlines Outline primitives.
-     * @returns {{ points: { x: number, y: number }[], isClosed: boolean, area: number }[]}
+     * @returns {{ points: { x: number, y: number }[], isClosed: boolean, area: number, holeOf?: string }[]}
      */
     static #outlineContours(outlines) {
         const directContours = []
@@ -146,13 +155,17 @@ export class KicadBoardOutlineBuilder {
             const directContour =
                 KicadBoardOutlineBuilder.#directContour(outline)
             if (directContour) {
-                directContours.push({ ...directContour, isClosed: true })
+                directContours.push({
+                    ...directContour,
+                    isClosed: true,
+                    holeOf: outline.holeOf
+                })
                 continue
             }
 
             const segment = KicadBoardOutlineBuilder.#outlineSegment(outline)
             if (segment) {
-                lineSegments.push(segment)
+                lineSegments.push({ ...segment, holeOf: outline.holeOf })
             }
         }
 
@@ -186,7 +199,10 @@ export class KicadBoardOutlineBuilder {
                 if (isClosed) points[points.length - 1] = points[0]
                 return {
                     ...KicadBoardOutlineBuilder.#closedContour(points),
-                    isClosed
+                    isClosed,
+                    holeOf: KicadBoardEdge.partOf(
+                        links.map(({ piece }) => piece)
+                    )
                 }
             }
         )

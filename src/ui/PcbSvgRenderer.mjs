@@ -252,7 +252,7 @@ function renderBoard(board, bounds, layerStyles, semanticContext) {
     const edgeStyle = layerStyles.edgeCuts
     if (!boardStyle.visible && !edgeStyle.visible) return ''
 
-    const edgeOutline = PcbSvgBoardOutlineBuilder.build(board.outlines)
+    const edgeOutline = PcbSvgBoardOutlineBuilder.build(board.outlines, bounds)
     const semanticAttributes = optionalAttribute(
         PcbSvgSemanticMetadata.boardAttributes(semanticContext)
     )

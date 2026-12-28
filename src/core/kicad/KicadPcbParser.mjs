@@ -3,6 +3,7 @@
 import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { Geometry } from './Geometry.mjs'
 import { KicadBoardEdge } from './KicadBoardEdge.mjs'
+import { KicadPartEdge } from './KicadPartEdge.mjs'
 import { KicadFootprintTransform } from './KicadFootprintTransform.mjs'
 import { KicadItemId } from './KicadItemId.mjs'
 import { KicadLayerResolver } from './KicadLayerResolver.mjs'
@@ -106,11 +107,9 @@ export class KicadPcbParser {
             )
         ]
         const graphicDrawings = [...boardDrawings, ...footprintDrawings]
-        const outlines = graphicDrawings.filter(
-            (drawing) => drawing.layer === 'Edge.Cuts'
-        )
+        const outlines = KicadPartEdge.collect(boardDrawings, footprints)
         const drawings = graphicDrawings.filter(
-            (drawing) => drawing.layer !== 'Edge.Cuts'
+            (drawing) => !KicadPartEdge.isEdge(drawing)
         )
         const texts = [...boardTexts, ...footprintTexts]
         const bounds = computeBoardBounds(
@@ -816,7 +815,9 @@ function parseAt(node) {
 function computeBoardBounds(outlines, pads, drawings, texts) {
     const { pointsForDrawing } = KicadPcbDrawingParser
     // As in KiCad, only shapes cut the board, not a dimension beside them.
-    const outlinePoints = KicadBoardEdge.reach(outlines)
+    const outlinePoints = KicadBoardEdge.reach(
+        outlines.filter(({ holeOf }) => !holeOf)
+    )
     const allPoints = [
         ...outlines.flatMap(pointsForDrawing),
         ...pads.flatMap(KicadPcbPadParser.pointsForPad),
