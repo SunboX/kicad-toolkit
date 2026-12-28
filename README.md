@@ -6,6 +6,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # KiCad Toolkit
 
+[![AI-assisted PRs welcome](https://img.shields.io/badge/AI--assisted_PRs-welcome-brightgreen)](https://github.com/SunboX/kicad-toolkit/blob/main/AI_POLICY.md)
+
 KiCad Toolkit is the native KiCad adapter in the common ECAD toolkit family. It
 parses KiCad sources into immutable CircuitJSON document envelopes and exposes
 the same parser, project, renderer, interaction, query, manufacturing,
