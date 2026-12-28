@@ -368,10 +368,10 @@ export class CircuitJsonModelAdapter {
         const portPlacements = []
         const boardId = Primitives.id(idScope, ['pcb_board'])
 
-        CircuitJsonModelAdapter.#appendPcbBoard(
+        CircuitJsonModelAdapter.#appendPcbBoards(
             circuitJson,
             boardId,
-            pcb.boardOutline,
+            pcb,
             model,
             idScope
         )
@@ -542,15 +542,57 @@ export class CircuitJsonModelAdapter {
     }
 
     /**
-     * Appends one PCB board element.
+     * Appends one PCB board element for each board of the file, followed by
+     * its cutouts.
      * @param {object[]} circuitJson
-     * @param {string} boardId
-     * @param {Record<string, unknown>} boardOutline
+     * @param {string} boardId Id of the first board.
+     * @param {Record<string, unknown>} pcb Board model.
      * @param {Record<string, unknown>} model
      * @param {string} idScope
      * @returns {void}
      */
-    static #appendPcbBoard(circuitJson, boardId, boardOutline, model, idScope) {
+    static #appendPcbBoards(circuitJson, boardId, pcb, model, idScope) {
+        const pieces = Primitives.array(pcb.boardPieces)
+        const boards = pieces.length ? pieces : [pcb.boardOutline]
+        let cutoutIndex = 0
+
+        boards.forEach((board, boardIndex) => {
+            const id = boardIndex
+                ? Primitives.id(idScope, ['pcb_board', boardIndex])
+                : boardId
+            circuitJson.push(
+                CircuitJsonModelAdapter.#pcbBoard(id, board, model)
+            )
+
+            for (const cutout of Primitives.array(board?.cutouts)) {
+                const cutoutId = Primitives.id(idScope, [
+                    'pcb_cutout',
+                    cutoutIndex++
+                ])
+                const points = Primitives.array(cutout.points).map((point) =>
+                    Primitives.milPoint(point.x, point.y)
+                )
+                if (points.length < 4) continue
+
+                circuitJson.push({
+                    type: 'pcb_cutout',
+                    pcb_cutout_id: cutoutId,
+                    pcb_board_id: id,
+                    shape: 'polygon',
+                    points
+                })
+            }
+        })
+    }
+
+    /**
+     * Builds one PCB board element.
+     * @param {string} boardId Id of the board.
+     * @param {Record<string, unknown>} boardOutline Outline of the board.
+     * @param {Record<string, unknown>} model Renderer model.
+     * @returns {object}
+     */
+    static #pcbBoard(boardId, boardOutline, model) {
         const widthMil =
             Primitives.number(boardOutline?.widthMil, null) ??
             Primitives.number(model.summary?.boardWidthMil, 0)
@@ -559,9 +601,8 @@ export class CircuitJsonModelAdapter {
             Primitives.number(model.summary?.boardHeightMil, 0)
         const minX = Primitives.number(boardOutline?.minX, 0)
         const minY = Primitives.number(boardOutline?.minY, 0)
-        const outline = Primitives.outlinePoints(boardOutline)
 
-        circuitJson.push({
+        return {
             type: 'pcb_board',
             pcb_board_id: boardId,
             center: Primitives.milPoint(
@@ -573,28 +614,8 @@ export class CircuitJsonModelAdapter {
             thickness: Primitives.boardThickness(model),
             num_layers: CircuitJsonModelAdapter.#copperLayerCount(model),
             material: 'fr4',
-            outline,
+            outline: Primitives.outlinePoints(boardOutline),
             shape: 'rect'
-        })
-
-        for (const [cutoutIndex, cutout] of Primitives.array(
-            boardOutline?.cutouts
-        ).entries()) {
-            const points = Primitives.array(cutout.points).map((point) =>
-                Primitives.milPoint(point.x, point.y)
-            )
-            if (points.length < 4) continue
-
-            circuitJson.push({
-                type: 'pcb_cutout',
-                pcb_cutout_id: Primitives.id(idScope, [
-                    'pcb_cutout',
-                    cutoutIndex
-                ]),
-                pcb_board_id: boardId,
-                shape: 'polygon',
-                points
-            })
         }
     }
 

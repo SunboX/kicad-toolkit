@@ -4,6 +4,7 @@
 import { KicadArcGeometry } from './KicadArcGeometry.mjs'
 import { KicadBoardEdge } from './KicadBoardEdge.mjs'
 import { KicadBoardEdgeJoiner } from './KicadBoardEdgeJoiner.mjs'
+import { KicadBoardPieces } from './KicadBoardPieces.mjs'
 import { KicadSchematicBezier } from './KicadSchematicBezier.mjs'
 
 /**
@@ -11,18 +12,18 @@ import { KicadSchematicBezier } from './KicadSchematicBezier.mjs'
  */
 export class KicadBoardOutlineBuilder {
     /**
-     * Builds a normalized board outline.
+     * Builds a normalized board outline. The size is that of everything in the
+     * file, the segments are those of the largest board.
      * @param {object} board KiCad board.
      * @param {(value: number) => number} toMil Unit converter.
      * @returns {object}
      */
     static build(board, toMil) {
-        const contours = KicadBoardOutlineBuilder.#outlineContours(
-            board.outlines || []
-        )
-        const points = contours[0]?.points?.length
-            ? contours[0].points
-            : KicadBoardOutlineBuilder.#boundsPoints(board.bounds)
+        const pieces = KicadBoardOutlineBuilder.#boards(board)
+        const points =
+            pieces[0]?.outline.points ||
+            KicadBoardOutlineBuilder.#boundsPoints(board.bounds)
+        const cutouts = new Set(pieces.flatMap(({ cutouts }) => cutouts))
         const bounds = board.bounds || {
             minX: 0,
             minY: 0,
@@ -39,12 +40,72 @@ export class KicadBoardOutlineBuilder {
                 points,
                 toMil
             ),
-            cutouts: contours.slice(1).map((contour) => ({
+            cutouts: [...cutouts].map((contour) => ({
                 points: contour.points.map((point) =>
                     KicadBoardOutlineBuilder.#toMilPoint(point, toMil)
                 )
             }))
         }
+    }
+
+    /**
+     * Builds the outline of each board in a file that holds several ones.
+     * @param {object} board KiCad board.
+     * @param {(value: number) => number} toMil Unit converter.
+     * @returns {object[]} Outlines with their own size and cutouts, the largest board first. Empty for a single board.
+     */
+    static pieces(board, toMil) {
+        const pieces = KicadBoardOutlineBuilder.#boards(board)
+        if (pieces.length < 2) return []
+
+        return pieces.map(({ outline, cutouts }) => {
+            const { minX, minY, width, height } =
+                KicadBoardOutlineBuilder.#pointBounds(outline.points)
+            return {
+                widthMil: toMil(width),
+                heightMil: toMil(height),
+                minX: toMil(minX),
+                minY: toMil(minY),
+                segments: KicadBoardOutlineBuilder.segmentsFromPoints(
+                    outline.points,
+                    toMil
+                ),
+                cutouts: cutouts.map(({ points }) => ({
+                    points: points.map((point) =>
+                        KicadBoardOutlineBuilder.#toMilPoint(point, toMil)
+                    )
+                }))
+            }
+        })
+    }
+
+    /**
+     * Groups the contours of the edge by board.
+     * @param {object} board KiCad board.
+     * @returns {{ outline: { points: { x: number, y: number }[] }, cutouts: { points: { x: number, y: number }[] }[] }[]}
+     */
+    static #boards(board) {
+        return KicadBoardPieces.of(
+            KicadBoardOutlineBuilder.#outlineContours(board?.outlines || [])
+        )
+    }
+
+    /**
+     * Measures the box around points.
+     * @param {{ x: number, y: number }[]} points Points.
+     * @returns {{ minX: number, minY: number, width: number, height: number }}
+     */
+    static #pointBounds(points) {
+        const [minX, minY, maxX, maxY] = points.reduce(
+            (box, { x, y }) => [
+                Math.min(box[0], x),
+                Math.min(box[1], y),
+                Math.max(box[2], x),
+                Math.max(box[3], y)
+            ],
+            [Infinity, Infinity, -Infinity, -Infinity]
+        )
+        return { minX, minY, width: maxX - minX, height: maxY - minY }
     }
 
     /**
@@ -75,7 +136,7 @@ export class KicadBoardOutlineBuilder {
     /**
      * Builds ordered outline contours from Edge.Cuts primitives.
      * @param {object[]} outlines Outline primitives.
-     * @returns {{ points: { x: number, y: number }[], area: number }[]}
+     * @returns {{ points: { x: number, y: number }[], isClosed: boolean, area: number }[]}
      */
     static #outlineContours(outlines) {
         const directContours = []
@@ -85,7 +146,7 @@ export class KicadBoardOutlineBuilder {
             const directContour =
                 KicadBoardOutlineBuilder.#directContour(outline)
             if (directContour) {
-                directContours.push(directContour)
+                directContours.push({ ...directContour, isClosed: true })
                 continue
             }
 
@@ -111,7 +172,7 @@ export class KicadBoardOutlineBuilder {
     /**
      * Builds closed contours from unordered line segments.
      * @param {{ start: object, end: object }[]} segments Line segments.
-     * @returns {{ points: { x: number, y: number }[] }[]}
+     * @returns {{ points: { x: number, y: number }[], isClosed: boolean }[]}
      */
     static #lineContours(segments) {
         return KicadBoardEdgeJoiner.join(segments).map(
@@ -123,7 +184,10 @@ export class KicadBoardOutlineBuilder {
                     return index ? run.slice(1) : run
                 })
                 if (isClosed) points[points.length - 1] = points[0]
-                return KicadBoardOutlineBuilder.#closedContour(points)
+                return {
+                    ...KicadBoardOutlineBuilder.#closedContour(points),
+                    isClosed
+                }
             }
         )
     }

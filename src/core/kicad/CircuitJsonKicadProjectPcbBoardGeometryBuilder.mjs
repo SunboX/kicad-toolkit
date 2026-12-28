@@ -26,25 +26,42 @@ export class CircuitJsonKicadProjectPcbBoardGeometryBuilder {
     }
 
     /**
-     * Builds board outline graphics.
+     * Builds the outline graphics of all boards.
      * @param {object} context Export context.
      * @returns {Array[]}
      */
     static outlineGraphics(context) {
+        const boards = (context.elements || []).filter(
+            (element) => element?.type === 'pcb_board'
+        )
+        return (boards.length ? boards : [context.board]).flatMap(
+            (board, index) =>
+                CircuitJsonKicadProjectPcbBoardGeometryBuilder.#outlineGraphic(
+                    board,
+                    index ? `board:${index}:outline` : 'board:outline'
+                )
+        )
+    }
+
+    /**
+     * Builds the outline graphics of one board.
+     * @param {object | null} board Board element.
+     * @param {string} seed UUID seed.
+     * @returns {Array[]}
+     */
+    static #outlineGraphic(board, seed) {
         const outline =
             CircuitJsonKicadProjectPcbBoardGeometryBuilder.#normalizedPoints(
-                CircuitJsonKicadProjectPcbBoardGeometryBuilder.#points(
-                    context.board
-                )
+                CircuitJsonKicadProjectPcbBoardGeometryBuilder.#points(board)
             )
         if (outline.length >= 2) {
             return CircuitJsonKicadProjectPcbBoardGeometryBuilder.#closedLines(
                 outline,
-                'board:outline'
+                seed
             )
         }
 
-        const bounds = Utils.boardBounds(context.board)
+        const bounds = Utils.boardBounds(board)
         if (!bounds) return []
         return [
             [
@@ -54,7 +71,7 @@ export class CircuitJsonKicadProjectPcbBoardGeometryBuilder {
                 EDGE_CUTS_STROKE,
                 ['fill', 'none'],
                 ['layer', 'Edge.Cuts'],
-                ['uuid', Utils.uuid('board:outline')]
+                ['uuid', Utils.uuid(seed)]
             ]
         ]
     }

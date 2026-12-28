@@ -374,6 +374,10 @@ Board and model-local transforms remain independent:
 - `model_asset.project_relative_path`, `model_asset.url`, and the matching
   `model_*_url` field contain the exact canonical project asset path.
 
+Every board of a KiCad file has a `pcb_board` row of its own since 1.3.76, with
+its own center, size, and outline. A `pcb_cutout` names its board in
+`pcb_board_id`, and a cutout that crosses several boards has one row for each.
+
 The canonical `pcb_board.thickness` comes from KiCad's `(general (thickness
 ...))` value and defaults to 1.6 mm only when KiCad omits a positive thickness.
 `${KIPRJMOD}` is resolved relative to the nearest owning `.kicad_pro`

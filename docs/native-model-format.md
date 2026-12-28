@@ -229,6 +229,13 @@ As in KiCad, only such shapes cut the board: texts, dimensions, and zones on
 The size of the board reaches as far as its edge, with arcs and curves followed
 along their way since 1.3.70.
 
+A file can hold several boards beside each other, and a cutout can hold another
+board. Since 1.3.76, `pcb.boardPieces` lists them, the largest one first, each
+with its own `minX`, `minY`, `widthMil`, `heightMil`, `segments`, and `cutouts`.
+It is missing for a single board. `boardOutline` keeps the size of the whole
+file, the segments of the largest board, and the cutouts of all boards. Shapes
+that cross the edge of a board are cut out of every board they reach.
+
 Coordinates projected into the public `pcb` model use mils to match the
 Altium-style renderer contract. The nested `pcb.kicadBoard` model keeps raw
 KiCad parser coordinates in millimeters for lower-level integrations.

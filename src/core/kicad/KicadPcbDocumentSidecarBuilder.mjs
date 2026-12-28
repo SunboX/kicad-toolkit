@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 André Fiedler
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { KicadBoardOutlineBuilder } from './KicadBoardOutlineBuilder.mjs'
 import { KicadPcbDimensionReadModelBuilder } from './KicadPcbDimensionReadModelBuilder.mjs'
 import { KicadPcb3dModelReadinessReportBuilder } from './KicadPcb3dModelReadinessReportBuilder.mjs'
 import { KicadPcbFidelityDiagnosticsBuilder } from './KicadPcbFidelityDiagnosticsBuilder.mjs'
@@ -13,6 +14,8 @@ import { KicadPcbReviewMetadataBuilder } from './KicadPcbReviewMetadataBuilder.m
 import { KicadPcbRigidFlexTopologyBuilder } from './KicadPcbRigidFlexTopologyBuilder.mjs'
 import { KicadPcbRouteAnalysisBuilder } from './KicadPcbRouteAnalysisBuilder.mjs'
 
+const MILS_PER_MILLIMETER = 1000 / 25.4
+
 /**
  * Attaches deterministic PCB read-model sidecars to parsed KiCad boards.
  */
@@ -20,11 +23,16 @@ export class KicadPcbDocumentSidecarBuilder {
     /**
      * Attaches route, review, and placed-footprint sidecars.
      * @param {object} pcb Normalized PCB model.
-     * @param {{ fileName?: string, includeReports?: boolean }} [options] Sidecar options. Without reports, only the layer stack and the dimensions are attached.
+     * @param {{ fileName?: string, includeReports?: boolean }} [options] Sidecar options. Without reports, only the layer stack, the dimensions, and the boards of a file with several ones are attached.
      * @returns {object}
      */
     static attach(pcb, options = {}) {
         pcb.layerStack = KicadPcbLayerStackReadModelBuilder.build(pcb)
+        const boardPieces = KicadBoardOutlineBuilder.pieces(
+            pcb.kicadBoard,
+            (value) => Number(value || 0) * MILS_PER_MILLIMETER
+        )
+        if (boardPieces.length) pcb.boardPieces = boardPieces
         if (options.includeReports === false) {
             pcb.dimensions = KicadPcbDimensionReadModelBuilder.build(pcb)
             return pcb
