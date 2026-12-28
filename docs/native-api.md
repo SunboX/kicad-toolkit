@@ -654,7 +654,7 @@ import {
   if it was closed, but has no line there. Since 1.3.78 the path runs a second
   time around places without board that the rule would fill, for example the gap
   between two boards that share a slot. Only when the edge surrounds nothing,
-  the element is a rectangle around the whole drawing.
+  the element is a rectangle with 4 mm of room around everything in the file.
   Rule areas that forbid something on copper are drawn as `.pcb-keepout`, also
   those of footprints, above the copper and below pads and texts. One area is one
   element, whatever number of layers it covers: `data-keepout-layers` lists them,

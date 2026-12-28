@@ -4,6 +4,7 @@
 import { Geometry } from '../core/kicad/Geometry.mjs'
 import { KicadPcbDashedStroke } from '../core/kicad/KicadPcbDashedStroke.mjs'
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
+import { KicadStandInBoard } from '../core/kicad/KicadStandInBoard.mjs'
 import { PcbSvgAuxiliaryRenderer } from './PcbSvgAuxiliaryRenderer.mjs'
 import { PcbSvgBoardOutlineBuilder } from './PcbSvgBoardOutlineBuilder.mjs'
 import { PcbSvgJoinedLines } from './PcbSvgJoinedLines.mjs'
@@ -196,7 +197,7 @@ export function renderPcbDrawing(board, options, hasMetadata) {
             ? PcbSvgSemanticMetadata.metadataElement(semanticContext)
             : '',
         `<g class="pcb-scene"${sceneTransformAttribute(renderBoardModel.bounds, side)}>`,
-        renderBoard(renderBoardModel, viewBounds, layerStyles, semanticContext),
+        renderBoard(renderBoardModel, layerStyles, semanticContext),
         renderAll(visibleCopperDrawings),
         // Above the copper, which would cover them, and below everything
         // that must stay readable.
@@ -243,16 +244,18 @@ function sceneTransformAttribute(bounds, side) {
 /**
  * Renders board fill and outlines.
  * @param {object} board
- * @param {object} bounds
  * @param {Record<string, object>} layerStyles
  * @returns {string}
  */
-function renderBoard(board, bounds, layerStyles, semanticContext) {
+function renderBoard(board, layerStyles, semanticContext) {
     const boardStyle = layerStyles.board
     const edgeStyle = layerStyles.edgeCuts
     if (!boardStyle.visible && !edgeStyle.visible) return ''
 
-    const edgeOutline = PcbSvgBoardOutlineBuilder.build(board.outlines, bounds)
+    const edgeOutline = PcbSvgBoardOutlineBuilder.build(
+        board.outlines,
+        board.bounds
+    )
     const semanticAttributes = optionalAttribute(
         PcbSvgSemanticMetadata.boardAttributes(semanticContext)
     )
@@ -263,6 +266,7 @@ function renderBoard(board, bounds, layerStyles, semanticContext) {
     const stroke = edgeStyle.visible ? edgeStyle.borderColor : 'none'
 
     if (!edgeOutline) {
+        const bounds = KicadStandInBoard.bounds(board.bounds)
         return `<rect class="pcb-board"${semanticAttributes} x="${formatNumber(bounds.minX)}" y="${formatNumber(bounds.minY)}" width="${formatNumber(bounds.width)}" height="${formatNumber(bounds.height)}" fill="${fill}"${fillOpacity} stroke="${stroke}" stroke-width="${formatNumber(resolveStrokeWidth(edgeStyle, 0.12))}" ${roundedStrokeAttributes}/>`
     }
 

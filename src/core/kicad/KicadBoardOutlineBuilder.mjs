@@ -6,30 +6,30 @@ import { KicadBoardEdge } from './KicadBoardEdge.mjs'
 import { KicadBoardEdgeJoiner } from './KicadBoardEdgeJoiner.mjs'
 import { KicadBoardPieces } from './KicadBoardPieces.mjs'
 import { KicadSchematicBezier } from './KicadSchematicBezier.mjs'
+import { KicadStandInBoard } from './KicadStandInBoard.mjs'
 
 /**
  * Builds renderer-compatible board outline data from parsed KiCad outlines.
  */
 export class KicadBoardOutlineBuilder {
     /**
-     * Builds a normalized board outline. The size is that of everything in the
-     * file, the segments are those of the largest board.
+     * Builds a normalized board outline. The size is that of all boards in the
+     * file, the segments are those of the largest one.
      * @param {object} board KiCad board.
      * @param {(value: number) => number} toMil Unit converter.
      * @returns {object}
      */
     static build(board, toMil) {
         const pieces = KicadBoardOutlineBuilder.#boards(board)
+        const isStandIn =
+            !pieces.length || pieces.some(({ outline }) => outline.isStandIn)
         const points =
-            pieces[0]?.outline.points ||
-            KicadBoardOutlineBuilder.#boundsPoints(board.bounds)
+            pieces[0]?.outline.points || KicadStandInBoard.corners(board.bounds)
         const cutouts = new Set(pieces.flatMap(({ cutouts }) => cutouts))
-        const bounds = board.bounds || {
-            minX: 0,
-            minY: 0,
-            width: 1,
-            height: 1
-        }
+        const bounds =
+            isStandIn || !board.bounds
+                ? KicadStandInBoard.bounds(board.bounds)
+                : board.bounds
 
         return {
             widthMil: toMil(bounds.width),
@@ -87,14 +87,15 @@ export class KicadBoardOutlineBuilder {
     static #boards(board) {
         const contours = KicadBoardOutlineBuilder.#outlineContours(
             board?.outlines || []
-        )
+        ).filter(({ area }) => area >= KicadStandInBoard.MIN_AREA)
         // Holes of parts are no edge. Without one the board reaches around all.
         if (contours.length && contours.every(({ holeOf }) => holeOf)) {
-            contours.unshift(
-                KicadBoardOutlineBuilder.#closedContour(
-                    KicadBoardOutlineBuilder.#boundsPoints(board.bounds)
-                )
-            )
+            contours.unshift({
+                ...KicadBoardOutlineBuilder.#closedContour(
+                    KicadStandInBoard.corners(board.bounds)
+                ),
+                isStandIn: true
+            })
         }
         return KicadBoardPieces.of(contours)
     }
@@ -376,23 +377,5 @@ export class KicadBoardOutlineBuilder {
             x: toMil(point?.x || 0),
             y: toMil(point?.y || 0)
         }
-    }
-
-    /**
-     * Returns rectangle points from bounds.
-     * @param {object} bounds Bounds.
-     * @returns {{ x: number, y: number }[]}
-     */
-    static #boundsPoints(bounds) {
-        const minX = Number(bounds?.minX || 0)
-        const minY = Number(bounds?.minY || 0)
-        const maxX = Number(bounds?.maxX || minX + 1)
-        const maxY = Number(bounds?.maxY || minY + 1)
-        return [
-            { x: minX, y: minY },
-            { x: maxX, y: minY },
-            { x: maxX, y: maxY },
-            { x: minX, y: maxY }
-        ]
     }
 }

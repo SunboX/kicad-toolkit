@@ -3,6 +3,7 @@
 
 import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadBoardEdge } from '../core/kicad/KicadBoardEdge.mjs'
+import { KicadStandInBoard } from '../core/kicad/KicadStandInBoard.mjs'
 import { NumberExtent } from '../core/kicad/NumberExtent.mjs'
 import { PcbSvgBoardGaps } from './PcbSvgBoardGaps.mjs'
 import { SvgTextFormat } from './SvgTextFormat.mjs'
@@ -13,9 +14,6 @@ const minStrokeWidth = 0.08
  * Builds the SVG path of a board from KiCad Edge.Cuts primitives.
  */
 export class PcbSvgBoardOutlineBuilder {
-    /** Smallest area in square millimeters that a board can have. */
-    static #MIN_AREA = 1e-6
-
     /**
      * Builds one path from all contours of the board edge. With the fill rule
      * `evenodd` a contour within another one is a cutout, and one within a
@@ -26,7 +24,7 @@ export class PcbSvgBoardOutlineBuilder {
      * alone would fill places without board. The path runs around these once
      * more, which leaves them empty.
      * @param {object[]} outlines Board outline primitives.
-     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} [bounds] Board of a file that has only holes of parts.
+     * @param {{ minX: number, minY: number, maxX: number, maxY: number }} [bounds] Bounds of everything in the file.
      * @returns {{ d: string, strokeWidth: number, isCompound: boolean } | null} Null when the edge surrounds nothing.
      */
     static build(outlines, bounds) {
@@ -35,7 +33,7 @@ export class PcbSvgBoardOutlineBuilder {
                 PcbSvgBoardOutlineBuilder.#withBoard(outlines, bounds)
             )
         )
-        if (!(contours[0]?.area >= PcbSvgBoardOutlineBuilder.#MIN_AREA)) {
+        if (!(contours[0]?.area >= KicadStandInBoard.MIN_AREA)) {
             return null
         }
 
@@ -78,13 +76,7 @@ export class PcbSvgBoardOutlineBuilder {
             return outlines
         }
 
-        const { minX, minY, maxX, maxY } = bounds
-        const points = [
-            { x: minX, y: minY },
-            { x: maxX, y: minY },
-            { x: maxX, y: maxY },
-            { x: minX, y: maxY }
-        ]
+        const points = KicadStandInBoard.corners(bounds)
         return [{ type: 'polygon', points }, ...outlines]
     }
 

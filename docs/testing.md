@@ -49,6 +49,8 @@ The tests cover:
   boards, open and repeated edges, loose lines, and notes on the edge layer
 - Slots across the edges of boards, cutouts that cross each other, and parts that
   cut holes into a board, beside it, or into a file without an edge
+- The board that stands in for a missing edge: same size in the drawing, the
+  model, the `pcb_board` row, and 3D
 - Outlines for 3D views and exports from open and repeated edges, loose lines,
   and curves, and the size of boards with long arcs
 - Zones with 200,000 corners from the file to the drawing, clicks, and distances

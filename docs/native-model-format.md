@@ -243,6 +243,12 @@ to such holes name the part in `holeOf`. Holes are no boards, do not count for
 the size, and leave no trace where no board is. A file without any other edge
 gets a board around everything, unless there is only a single outline.
 
+When the edge of a file surrounds nothing, KiCad has no board. A rectangle around
+everything stands in for it, with 4 mm of room. Since 1.3.79 it has the same size
+in `boardOutline`, in the `pcb_board` row, in 3D, and in the drawing. Before,
+only the drawing had the room. `kicadBoard.bounds` still has none. Shapes without
+any area are no boards.
+
 Coordinates projected into the public `pcb` model use mils to match the
 Altium-style renderer contract. The nested `pcb.kicadBoard` model keeps raw
 KiCad parser coordinates in millimeters for lower-level integrations.
