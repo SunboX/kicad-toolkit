@@ -663,6 +663,10 @@ import {
   events, and are missing in `PcbInteractionIndex`. They do not widen the view
   box, so a part of them beyond its margin is cut off.
   Hosts that do not want them hide the class.
+- `PcbInteractionIndex` holds straight and bent tracks as items of the type
+  `track`, bent ones since 1.3.77. Their `geometry` is a `compound` of short
+  segments along the arc. Arcs that are only drawn on a copper layer are no
+  tracks and have no item.
 - `PcbSvgRenderer.renderLayerSvgs(documentModel)` returns deterministic
   per-layer KiCad SVG exports keyed by declared display layer, with the keepouts
   of the layer.

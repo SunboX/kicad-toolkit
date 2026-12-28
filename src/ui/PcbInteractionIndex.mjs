@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Geometry } from '../core/kicad/Geometry.mjs'
+import { KicadArcGeometry } from '../core/kicad/KicadArcGeometry.mjs'
 import { KicadPcbPadCopper } from '../core/kicad/KicadPcbPadCopper.mjs'
 import { KicadPcbPadParser } from '../core/kicad/KicadPcbPadParser.mjs'
 import { KicadPcbTextTurn } from '../core/kicad/KicadPcbTextTurn.mjs'
@@ -15,6 +16,12 @@ const TYPE_PRIORITY = {
     text: 30,
     zone: 10
 }
+
+/** How far the straight pieces of a bent track may leave its middle line in millimeters. */
+const ARC_TOLERANCE_MM = 0.005
+
+/** Keeps the bounds from deciding where distances are rounded, in millimeters. */
+const BOUNDS_MARGIN_MM = 0.01
 
 const PLURAL_TYPE_KEYS = {
     component: 'components',
@@ -80,7 +87,12 @@ export class PcbInteractionIndex {
      * @returns {object[]}
      */
     static hitTestItems(items, point, options = {}) {
+        const tolerance = Number(options?.tolerance) || 0
+
         return (Array.isArray(items) ? items : [])
+            .filter((item) =>
+                PcbInteractionIndex.#isNearBounds(item.bounds, point, tolerance)
+            )
             .filter((item) =>
                 PcbInteractionIndex.#isVisibleCandidate(item, options)
             )
@@ -88,7 +100,7 @@ export class PcbInteractionIndex {
                 PcbInteractionIndex.#containsPoint(
                     item.geometry,
                     point,
-                    Number(options?.tolerance) || 0
+                    tolerance
                 )
             )
             .sort(PcbInteractionIndex.#compareCandidates)
@@ -149,13 +161,18 @@ export class PcbInteractionIndex {
     }
 
     /**
-     * Extracts selectable track segments.
+     * Extracts selectable tracks, straight ones and arcs. Arcs that are only
+     * drawn on a copper layer are no tracks.
      * @param {object} board Board model.
      * @returns {object[]}
      */
     static #extractTracks(board) {
         return PcbInteractionIndex.#drawings(board)
-            .filter((drawing) => drawing.type === 'segment')
+            .filter(
+                ({ type, sourceType }) =>
+                    type === 'segment' ||
+                    (type === 'arc' && sourceType === 'arc')
+            )
             .map((track, index) => ({
                 id: PcbInteractionIndex.#itemId('track', track, index),
                 type: 'track',
@@ -163,11 +180,7 @@ export class PcbInteractionIndex {
                 layerKeys: PcbInteractionIndex.#layerKeys(track),
                 netName: PcbInteractionIndex.#netName(track),
                 side: PcbInteractionIndex.#side(track),
-                geometry: Geometry.segmentGeometry(
-                    track.start || { x: track.x1, y: track.y1 },
-                    track.end || { x: track.x2, y: track.y2 },
-                    Math.max(0.01, Number(track.strokeWidth) / 2 || 0.01)
-                ),
+                geometry: PcbInteractionIndex.#trackGeometry(track),
                 source: track
             }))
     }
@@ -297,6 +310,42 @@ export class PcbInteractionIndex {
     }
 
     /**
+     * Builds geometry for a track. An arc consists of short straight pieces
+     * along its way.
+     * @param {object} track Straight or bent track.
+     * @returns {object}
+     */
+    static #trackGeometry(track) {
+        const radius = Math.max(0.01, Number(track.strokeWidth) / 2 || 0.01)
+        if (track.type !== 'arc') {
+            return Geometry.segmentGeometry(
+                track.start || { x: track.x1, y: track.y1 },
+                track.end || { x: track.x2, y: track.y2 },
+                radius
+            )
+        }
+
+        const { start, mid, end } = track
+        const bend = KicadArcGeometry.fromThreePoints(start, mid, end)?.radius
+        const share = Math.min(1, ARC_TOLERANCE_MM / (bend || Infinity))
+        const points = KicadArcGeometry.toPolyline(start, mid, end, {
+            maxSegmentDegrees: Math.min(
+                45,
+                (Math.acos(1 - share) * 360) / Math.PI
+            )
+        })
+
+        return {
+            kind: 'compound',
+            parts: points
+                .slice(1)
+                .map((point, index) =>
+                    Geometry.segmentGeometry(points[index], point, radius)
+                )
+        }
+    }
+
+    /**
      * Builds geometry for a zone.
      * @param {object} zone Zone.
      * @returns {object | null}
@@ -405,6 +454,28 @@ export class PcbInteractionIndex {
         return (
             !item.layerKeys?.length ||
             item.layerKeys.some((layerKey) => !hiddenLayers.has(layerKey))
+        )
+    }
+
+    /**
+     * Returns whether a point is in or beside the bounds of an item. This
+     * spares nearly all items the exact comparison with their geometry.
+     * @param {object | null | undefined} bounds Bounds, if the item has any.
+     * @param {{ x?: unknown, y?: unknown }} point Point.
+     * @param {number} tolerance Hit-test tolerance.
+     * @returns {boolean}
+     */
+    static #isNearBounds(bounds, point, tolerance) {
+        if (!bounds) return true
+
+        const x = Number(point?.x) || 0
+        const y = Number(point?.y) || 0
+        const margin = tolerance + BOUNDS_MARGIN_MM
+        return !(
+            x < bounds.minX - margin ||
+            x > bounds.maxX + margin ||
+            y < bounds.minY - margin ||
+            y > bounds.maxY + margin
         )
     }
 
