@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { WorkProgress } from 'circuitjson-toolkit/parser'
+import { KicadFootprintBody } from '../kicad/KicadFootprintBody.mjs'
 
 import { CircuitJsonModelSchema } from './CircuitJsonModelSchema.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -506,15 +507,20 @@ export class CircuitJsonModelAdapter {
         options,
         { component, componentIndex, name, sourceComponentId, pcbComponentId }
     ) {
-        circuitJson.push(
-            CircuitJsonModelAdapter.#sourceComponent(
-                sourceComponentId,
-                component,
-                componentIndex
-            )
+        const source = CircuitJsonModelAdapter.#sourceComponent(
+            sourceComponentId,
+            component,
+            componentIndex
         )
+        if (KicadFootprintBody.omitted(component)) source.do_not_populate = true
+        const body = KicadFootprintBody.measure(
+            component,
+            model.pcb?.kicadBoard?.footprints?.[componentIndex]
+        )
+        circuitJson.push(source)
         circuitJson.push({
             type: 'pcb_component',
+            ...(body ? { fabrication_body: body } : {}),
             pcb_component_id: pcbComponentId,
             source_component_id: sourceComponentId,
             center: Primitives.milPoint(component.x, component.y),

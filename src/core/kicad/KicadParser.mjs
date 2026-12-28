@@ -109,15 +109,11 @@ export class KicadParser {
         const { includeReports } =
             CircuitJsonModelProjectionContext.forBoard(board)
         const nets = board.nets || []
-        const components = (board.footprints || []).map((footprint) => {
+        const components = (board.footprints || []).map((footprint, index) => {
             const model = primaryFootprintModel(footprint)
 
             return {
-                componentIndex: Number(
-                    String(footprint.id || '')
-                        .split(':')
-                        .at(-1) || 0
-                ),
+                componentIndex: index,
                 designator: footprint.reference,
                 footprintId: footprint.id,
                 uuid: footprint.uuid,

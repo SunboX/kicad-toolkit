@@ -786,7 +786,15 @@ import {
   placement, copper, text, zone, and external-model scene-description data.
   It includes `externalPlacements` for resolved footprint 3D models, copper
   layer text in `detail.copperTexts`, and side-specific silkscreen detail with
-  drill cutouts.
+  drill cutouts. The board uses its declared thickness unless a positive
+  `boardThicknessMil` overrides it. Each component keeps its pad index even
+  when a preceding mechanical hole has no body. Positions and pads use the
+  same Y-up frame. A local model stays at its placement anchor. Otherwise
+  the footprint's fabrication drawing on its mounted side supplies the package
+  center and dimensions. The canonical PCB row carries these measurements in
+  the optional `fabrication_body` field in millimeters. Unpopulated footprints
+  (the `dnp` attribute or a value of `DNF` or `DNP`) retain their pads and
+  neither load a model nor draw a replacement body.
 - `PcbScene3dModelRegistry` resolves companion 3D model candidates for KiCad
   component placements.
 - `PcbScene3dPackages.resolve(component, padSpan)` resolves procedural package

@@ -11,7 +11,7 @@ import { PcbScene3dCopperTextBuilder } from './PcbScene3dCopperTextBuilder.mjs'
 import { PcbScene3dDrillCutoutBuilder } from './PcbScene3dDrillCutoutBuilder.mjs'
 import { PcbScene3dExternalPlacementBuilder } from './PcbScene3dExternalPlacementBuilder.mjs'
 import { PcbScene3dModelRegistry } from './PcbScene3dModelRegistry.mjs'
-import { PcbScene3dPackages } from './PcbScene3dPackages.mjs'
+import { KicadScene3dComponent } from './KicadScene3dComponent.mjs'
 import { PcbScene3dSilkscreenCutoutBuilder } from './PcbScene3dSilkscreenCutoutBuilder.mjs'
 import { KicadScene3dBoardOutlineAdapter } from './KicadScene3dBoardOutlineAdapter.mjs'
 import { KicadScene3dCopperLayerAdapter } from './KicadScene3dCopperLayerAdapter.mjs'
@@ -54,7 +54,11 @@ export class PcbScene3dBuilder {
         )
         const pcb = sceneDocumentModel?.pcb || {}
         const boardOutline = pcb.boardOutline || {}
-        const thicknessMil = Number(options.boardThicknessMil || 63) || 63
+        const thicknessMil =
+            [
+                Number(options.boardThicknessMil),
+                Number(pcb.kicadBoard?.general?.thickness) * milsPerMillimeter
+            ].find((v) => Number.isFinite(v) && v > 0) ?? 63
         const registry =
             options.modelRegistry &&
             typeof options.modelRegistry.resolveComponentModel === 'function'
@@ -103,7 +107,10 @@ export class PcbScene3dBuilder {
         )
         const padsByFootprintId =
             PcbScene3dBuilder.#groupPadsByFootprintId(pads)
-        const components = (pcb.components || [])
+        const components = KicadScene3dComponent.withKeys(
+            documentModel,
+            pcb.components || []
+        )
             .filter(
                 (component) =>
                     !PcbScene3dBuilder.#isHoleOnlyFootprint(
@@ -111,43 +118,14 @@ export class PcbScene3dBuilder {
                         padsByFootprintId
                     )
             )
-            .map((component) => {
-                const mountSide =
-                    String(component.layer || 'TOP').toUpperCase() === 'BOTTOM'
-                        ? 'bottom'
-                        : 'top'
-                const body = PcbScene3dPackages.resolve(component, {
-                    width: Number(component.width || 0),
-                    depth: Number(component.depth || 0)
-                })
-                const z =
-                    mountSide === 'bottom'
-                        ? -(thicknessMil / 2 + body.sizeMil.height / 2)
-                        : thicknessMil / 2 + body.sizeMil.height / 2
-
-                return {
-                    designator: String(component.designator || ''),
-                    mountSide,
-                    rotationDeg: Number(component.rotation || 0),
-                    positionMil: {
-                        x: Number(component.x || 0) - board.centerX,
-                        y: board.centerY - Number(component.y || 0),
-                        z
-                    },
-                    boardPositionMil: {
-                        x: Number(component.x || 0),
-                        y: Number(component.y || 0),
-                        z: 0
-                    },
-                    pattern: String(component.pattern || ''),
-                    source: String(component.source || ''),
-                    modelName: String(component.modelName || ''),
-                    modelPath: String(component.modelPath || ''),
-                    modelTransform: component.modelTransform || null,
-                    body,
-                    externalModel: registry.resolveComponentModel(component)
-                }
-            })
+            .map((component) =>
+                KicadScene3dComponent.build(
+                    component,
+                    pcb.kicadBoard?.footprints?.[component.componentIndex],
+                    board,
+                    registry
+                )
+            )
         const silkscreen = buildKicadSilkscreenDetail(
             pcb.kicadBoard,
             board,

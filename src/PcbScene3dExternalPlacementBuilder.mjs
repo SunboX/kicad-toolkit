@@ -34,6 +34,10 @@ export class PcbScene3dExternalPlacementBuilder {
      */
     static #buildPlacement(component, board) {
         return {
+            componentIndex: component.componentIndex,
+            ...(component.componentKey
+                ? { componentKey: component.componentKey }
+                : {}),
             designator: String(component?.designator || ''),
             mountSide: String(component?.mountSide || 'top'),
             rotationDeg: Number(component?.rotationDeg || 0),
