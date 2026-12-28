@@ -348,6 +348,20 @@ test('rows state how many units a symbol has', () => {
     )
 })
 
+test('rows name the library symbol of every placed symbol', () => {
+    const rows = sheetRows([
+        { symbol: 'ONE', value: 'first' },
+        { symbol: 'TWO', value: 'second' }
+    ])
+
+    assert.deepEqual(
+        rows
+            .filter(({ type }) => type === 'schematic_component')
+            .map(({ metadata }) => metadata.kicad_symbol.libraryReference),
+        ['Made:ONE', 'Made:TWO']
+    )
+})
+
 test('rows that do not tell the number of units stay one part', () => {
     const rows = sheetRows([
         { symbol: 'DUO', unit: 1, value: 'a' },

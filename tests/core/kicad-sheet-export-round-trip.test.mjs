@@ -268,7 +268,10 @@ function withoutIds(value) {
         Object.entries(value)
             .filter(([key]) => !/(?:^|_)ids?$/u.test(key))
             // The export names its library symbols after the parts.
-            .filter(([key]) => key !== 'library_reference')
+            .filter(
+                ([key]) =>
+                    !['library_reference', 'libraryReference'].includes(key)
+            )
             .sort(([first], [second]) => (first < second ? -1 : 1))
             .map(([key, entry]) => [key, withoutIds(entry)])
     )

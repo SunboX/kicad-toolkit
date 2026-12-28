@@ -37,6 +37,9 @@ export class CircuitJsonSchematicSymbolMetadata {
             ...(symbol.inBom === false ? { inBom: false } : {}),
             ...(symbol.onBoard === false ? { onBoard: false } : {}),
             ...(symbol.doNotPopulate === true ? { dnp: true } : {}),
+            ...(symbol.libraryReference
+                ? { libraryReference: symbol.libraryReference }
+                : {}),
             ...(symbol.unit > 0 ? { unit: symbol.unit } : {}),
             ...(symbol.unitCount > 0 ? { unitCount: symbol.unitCount } : {})
         }

@@ -299,7 +299,9 @@ and their width as `y`, in the order of KiCad files.
 stated where they differ from what KiCad presumes. The visible fields are drawn
 as `schematic_text` rows. Every unit of a part states its own fields and settings,
 and the exporter writes them back to that unit only. A unit without any stated
-field gets those of its part. `unit` holds the number of the unit that a placed
+field gets those of its part. `libraryReference` names the library symbol of a placed
+symbol. The `library_reference` of the `source_component` is that of the first symbol
+with the reference, and others can show another one. `unit` holds the number of the unit that a placed
 symbol shows, counted from one, if its library symbol has several units, and
 `unitCount` tells how many it has. The exporter keeps the numbers. A symbol with
 one unit is a part of its own, also if others have the same reference, and so

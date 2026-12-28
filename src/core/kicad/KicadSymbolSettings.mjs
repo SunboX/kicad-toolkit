@@ -37,9 +37,11 @@ export class KicadSymbolSettings {
      * of its pins are shown. The places of the fields count from the symbol.
      * Of a symbol with several units the sheet shows only one, so its number
      * belongs to the settings. The library symbol tells how many there are.
+     * Symbols with one reference can come from different library symbols, so each
+     * names its own.
      * @param {Array} node Symbol node of the sheet.
      * @param {Array | undefined} librarySymbol Embedded library symbol.
-     * @returns {{ propertyRows: object[], pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null, excludeFromSim: boolean, inBom: boolean, onBoard: boolean, doNotPopulate: boolean, unit?: number, unitCount?: number }}
+     * @returns {{ propertyRows: object[], pinNamesHidden: boolean, pinNumbersHidden: boolean, pinNameOffset: number | null, excludeFromSim: boolean, inBom: boolean, onBoard: boolean, doNotPopulate: boolean, libraryReference: string, unit?: number, unitCount?: number }}
      */
     static ofPlacedSymbol(node, librarySymbol) {
         const unitCount = KicadSymbolUnits.count(librarySymbol)
@@ -50,6 +52,9 @@ export class KicadSymbolSettings {
             ...KicadSymbolSettings.#pinTexts(librarySymbol),
             ...KicadSymbolSettings.#participation(node),
             doNotPopulate: KicadSymbolSettings.#setting(node, 'dnp', false),
+            libraryReference: String(
+                SExpressionTree.child(node, 'lib_id')?.[1] ?? ''
+            ),
             ...(librarySymbol ? { unitCount } : {}),
             ...(unitCount > 1
                 ? {
