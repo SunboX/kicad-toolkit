@@ -37,7 +37,8 @@ export class CircuitJsonSchematicSymbolMetadata {
             ...(symbol.inBom === false ? { inBom: false } : {}),
             ...(symbol.onBoard === false ? { onBoard: false } : {}),
             ...(symbol.doNotPopulate === true ? { dnp: true } : {}),
-            ...(symbol.unit > 0 ? { unit: symbol.unit } : {})
+            ...(symbol.unit > 0 ? { unit: symbol.unit } : {}),
+            ...(symbol.unitCount > 0 ? { unitCount: symbol.unitCount } : {})
         }
         return Object.keys(metadata).length
             ? { metadata: { kicad_symbol: metadata } }

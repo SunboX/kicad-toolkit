@@ -160,28 +160,52 @@ export class CircuitJsonKicadProjectSchematicParts {
         if (!/\d[^?]*$/u.test(row.referenceDesignator)) {
             return units.map((unit) => [unit])
         }
-        const groups = units.some(({ component }) =>
-            CircuitJsonKicadProjectSchematicParts.#statedNumber(component)
-        )
-            ? CircuitJsonKicadProjectSchematicParts.#byNumbering(units)
-            : [units]
+        const groups = CircuitJsonKicadProjectSchematicParts.#byUnitCount(units)
         return groups.flatMap(
             CircuitJsonKicadProjectSchematicParts.#withoutRepeated
         )
     }
 
     /**
+     * Separates symbols that cannot be units of one part, although they have
+     * the same reference. All units of a part state the same number of units,
+     * and a symbol with only one has no further ones. Components that do not
+     * tell may be units of the first part with several.
+     * @param {object[]} units Units with the same reference.
+     * @returns {object[][]} The parts with several units first.
+     */
+    static #byUnitCount(units) {
+        const countOf = ({ component }) =>
+            CircuitJsonKicadProjectSchematicParts.#statedCount(component)
+        const having = (...counts) =>
+            units.filter((unit) => counts.includes(countOf(unit)))
+        const [first, ...others] = new Set(
+            units.map(countOf).filter((count) => count > 1)
+        )
+        return [
+            ...CircuitJsonKicadProjectSchematicParts.#byNumbering(
+                having(0, first)
+            ),
+            ...others.map((count) => having(count)),
+            ...having(1).map((unit) => [unit])
+        ].filter((group) => group.length > 0)
+    }
+
+    /**
      * Separates the units that state a number from other symbols with the same
-     * reference. Where some units state theirs, a symbol whose settings have
-     * none has no further units. A component without settings does not tell.
+     * reference. If some units state theirs, a symbol whose settings have none
+     * has no further units. A component without settings does not tell.
      * @param {object[]} units Units with the same reference.
      * @returns {object[][]}
      */
     static #byNumbering(units) {
-        const isSingle = ({ component }) =>
-            !CircuitJsonKicadProjectSchematicParts.#statedNumber(component) &&
+        const isStated = ({ component }) =>
+            CircuitJsonKicadProjectSchematicParts.#statedNumber(component) > 0
+        if (!units.some(isStated)) return [units]
+        const isSingle = (unit) =>
+            !isStated(unit) &&
             Object.keys(
-                Metadata.symbolMetadata({ schematicComponent: component })
+                Metadata.symbolMetadata({ schematicComponent: unit.component })
             ).length > 0
         return [
             units.filter((unit) => !isSingle(unit)),
@@ -240,13 +264,18 @@ export class CircuitJsonKicadProjectSchematicParts {
                     ? !(symbol && shapes.length)
                     : !shapes.length && !texts.length)
         )
-        const numbers = isStandIn
-            ? null
-            : CircuitJsonKicadProjectSchematicParts.#statedNumbers(units) ||
-              CircuitJsonKicadProjectSchematicParts.#unitNumbers(
-                  units,
-                  reference
-              )
+        const isSingle =
+            CircuitJsonKicadProjectSchematicParts.#statedCount(
+                units[0].component
+            ) === 1
+        const numbers =
+            isStandIn || isSingle
+                ? null
+                : CircuitJsonKicadProjectSchematicParts.#statedNumbers(units) ||
+                  CircuitJsonKicadProjectSchematicParts.#unitNumbers(
+                      units,
+                      reference
+                  )
         const drawings = isStandIn
             ? [
                   {
@@ -613,8 +642,33 @@ export class CircuitJsonKicadProjectSchematicParts {
      * @returns {number} Zero if it states none.
      */
     static #statedNumber(component) {
+        return CircuitJsonKicadProjectSchematicParts.#statedInteger(
+            component,
+            'unit'
+        )
+    }
+
+    /**
+     * Reads how many units the symbol of a component has.
+     * @param {object | null} component Schematic component row.
+     * @returns {number} Zero if it does not tell.
+     */
+    static #statedCount(component) {
+        return CircuitJsonKicadProjectSchematicParts.#statedInteger(
+            component,
+            'unitCount'
+        )
+    }
+
+    /**
+     * Reads a count from the settings of the symbol that a component shows.
+     * @param {object | null} component Schematic component row.
+     * @param {'unit' | 'unitCount'} name Name of the setting.
+     * @returns {number} Zero without a positive integer.
+     */
+    static #statedInteger(component, name) {
         const number = Utils.number(
-            Metadata.symbolMetadata({ schematicComponent: component }).unit,
+            Metadata.symbolMetadata({ schematicComponent: component })[name],
             0
         )
         return Number.isInteger(number) && number > 0 ? number : 0
