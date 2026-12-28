@@ -791,7 +791,8 @@ import {
   when a preceding mechanical hole has no body. Positions and pads use the
   same Y-up frame. A local model stays at its placement anchor. Otherwise
   the footprint's fabrication drawing on its mounted side supplies the package
-  center and dimensions. The canonical PCB row carries these measurements in
+  center and dimensions. Circles, arcs, and curves of the drawing count as
+  far as their line reaches. The canonical PCB row carries these measurements in
   the optional `fabrication_body` field in millimeters. Unpopulated footprints
   (the `dnp` attribute or a value of `DNF` or `DNP`) retain their pads and
   neither load a model nor draw a replacement body.

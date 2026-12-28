@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { PcbScene3dPackages } from '../../PcbScene3dPackages.mjs'
+import { KicadArcGeometry } from './KicadArcGeometry.mjs'
+import { KicadSchematicBezier } from './KicadSchematicBezier.mjs'
 
 const MM_PER_MIL = 0.0254
 
@@ -40,20 +42,19 @@ export class KicadFootprintBody {
         let top = -Infinity
         for (const drawing of footprint.drawings || []) {
             if (drawing.layer !== layer) continue
-            const points =
-                drawing.type === 'line' || drawing.type === 'rect'
-                    ? [drawing.start, drawing.end]
-                    : drawing.points || []
-            for (const point of points) {
+            // The line of a circle reaches one radius beyond its center to
+            // each side, however the footprint is turned.
+            const reach = drawing.type === 'circle' ? drawing.radius : 0
+            for (const point of KicadFootprintBody.#pointsAlong(drawing)) {
                 if (!point) continue
                 const dx = point.x - footprint.x
                 const dy = footprint.y - point.y
                 const x = dx * cos + dy * sin
                 const y = dy * cos - dx * sin
-                left = Math.min(left, x)
-                right = Math.max(right, x)
-                bottom = Math.min(bottom, y)
-                top = Math.max(top, y)
+                left = Math.min(left, x - reach)
+                right = Math.max(right, x + reach)
+                bottom = Math.min(bottom, y - reach)
+                top = Math.max(top, y + reach)
             }
         }
 
@@ -88,6 +89,24 @@ export class KicadFootprintBody {
                 ? { passive_chip: true }
                 : {})
         }
+    }
+
+    /**
+     * Lists points that show how far a drawing reaches. Arcs and curves bulge
+     * beyond their ends, so they are followed in small steps.
+     * @param {object} drawing Drawing of a footprint.
+     * @returns {{ x: number, y: number }[]} Only the center for a circle.
+     */
+    static #pointsAlong({ type, start, mid, end, center, points }) {
+        if (type === 'line') return [start, end]
+        if (type === 'circle') return [center]
+        if (type === 'arc') {
+            return KicadArcGeometry.toPolyline(start, mid, end, {
+                maxSegmentDegrees: 1
+            })
+        }
+        if (type === 'curve') return KicadSchematicBezier.points(points)
+        return points || []
     }
 
     /**
