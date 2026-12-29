@@ -288,6 +288,34 @@ test('deep layers state their KiCad layer, other ones do not need to', () => {
     }
 })
 
+test('vias without a trace keep their own net or stay unassigned', () => {
+    const rows = open(
+        board(
+            4,
+            `(via (at 5 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))
+            (via blind (at 10 10) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu")
+                (net 1))
+            (via (at 15 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 0))`
+        )
+    )
+    const nets = new Map(
+        rows
+            .filter((row) => row.type === 'source_net')
+            .map((net) => [net.source_net_id, net.name])
+    )
+    const vias = rows.filter((row) => row.type === 'pcb_via')
+
+    assert.equal(
+        rows.some((row) => row.type === 'pcb_trace'),
+        false
+    )
+    assert.deepEqual(
+        vias.map((via) => nets.get(via.source_net_id)),
+        ['N2', 'N1', undefined]
+    )
+    assert.equal(Object.hasOwn(vias[2], 'source_net_id'), false)
+})
+
 test('buried vias between deep layers stay and come back', () => {
     const source = board(
         14,

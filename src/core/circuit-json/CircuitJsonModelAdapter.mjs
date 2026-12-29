@@ -678,13 +678,13 @@ export class CircuitJsonModelAdapter {
      * @returns {void}
      */
     static #appendPcbVia(circuitJson, idScope, via, viaIndex, sourceNetIds) {
-        Elements.sourceNetIdForPrimitive(
+        const sourceNetId = Elements.sourceNetIdForPrimitive(
             circuitJson,
             idScope,
             via,
             sourceNetIds
         )
-        circuitJson.push({
+        const row = {
             type: 'pcb_via',
             pcb_via_id: Primitives.id(idScope, ['pcb_via', viaIndex]),
             x: Primitives.milNumber(via.x, 0),
@@ -692,7 +692,9 @@ export class CircuitJsonModelAdapter {
             outer_diameter: Primitives.milNumber(via.diameter, 0),
             hole_diameter: Primitives.milNumber(via.holeDiameter, 0),
             layers: Primitives.copperLayers(via)
-        })
+        }
+        if (sourceNetId) row.source_net_id = sourceNetId
+        circuitJson.push(row)
     }
 
     /**
