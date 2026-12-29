@@ -326,6 +326,14 @@ of such a sheet lists all of them as `uses`, each with the name of its `project`
 the `path` of the sheet, the `reference`, and the `unit`. Sheets that are shown once,
 and files older than KiCad 7, state no `uses`.
 
+In the native model, `schematic.sheet.id` is the identifier of the sheet, and
+`schematic.sheet.uses` lists every place where a project shows the sheet, each with the
+name of its `project` and the `path`. A path names the `id` of the root sheet and then
+the `ownerIndex` of the sheet symbols down to the sheet. So an application can tell
+whether these still lead there. KiCad leaves a sheet file in the folder when its
+symbol is deleted, with the paths and references that it had. Files older than KiCad
+7 list no places, and those without an identifier have an empty `id`.
+
 `center` is the origin of a placed symbol. A preview states the middle of its
 drawing as `center` and the origin of the symbol as `origin`.
 

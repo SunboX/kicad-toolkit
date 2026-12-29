@@ -63,10 +63,13 @@ export class KicadSchematicParser {
         ]
         const junctions = children(root, 'junction').map(parseJunction)
         const explicitCrosses = children(root, 'no_connect').map(parseNoConnect)
-        const sheets = children(root, 'sheet').map((node, index) =>
+        const sheetNodes = children(root, 'sheet')
+        const sheets = sheetNodes.map((node, index) =>
             parseHierarchicalSheet(node, index)
         )
         const symbolNodes = children(root, 'symbol')
+        sheet.id = textValue(child(root, 'uuid'))
+        sheet.uses = KicadSymbolUses.ofSheet([...symbolNodes, ...sheetNodes])
         const symbols = WorkProgress.part(
             SYMBOL_SHARE,
             () =>
