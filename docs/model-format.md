@@ -334,6 +334,11 @@ whether these still lead there. KiCad leaves a sheet file in the folder when its
 symbol is deleted, with the paths and references that it had. Files older than KiCad
 7 list no places, and those without an identifier have an empty `id`.
 
+The components of a board state in the native model as `symbolPath` which symbol they
+were placed for: the `ownerIndex` of the sheet symbols from the root sheet on, then that
+of the symbol. For a part with several units, KiCad names one of them. The path does not
+name the root sheet itself. Footprints that were placed without a symbol state none.
+
 `center` is the origin of a placed symbol. A preview states the middle of its
 drawing as `center` and the origin of the symbol as `origin`.
 

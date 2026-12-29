@@ -128,6 +128,9 @@ export class KicadParser {
                 footprintName: footprint.footprintName || footprint.libraryName,
                 properties: footprint.properties || {},
                 attributes: footprint.attributes || [],
+                ...(footprint.symbolPath
+                    ? { symbolPath: footprint.symbolPath }
+                    : {}),
                 excludeFromPositionFiles:
                     footprint.excludeFromPositionFiles === true,
                 excludeFromBom: footprint.excludeFromBom === true,

@@ -423,6 +423,7 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
         ...KicadFootprintTransform.read(node),
         side
     }
+    const symbolPath = KicadItemId.pathOf(node)
     const models = KicadPcbModelParser.parse(node)
     const pads = children(node, 'pad').map((padNode, padIndex) => {
         return KicadPcbPadParser.parsePad(padNode, {
@@ -503,6 +504,7 @@ function parseFootprint(node, index, netResolver, boardTextContext) {
         properties,
         attributes,
         ...attributeFlags,
+        ...(symbolPath ? { symbolPath } : {}),
         layer,
         side,
         x: transform.x,
