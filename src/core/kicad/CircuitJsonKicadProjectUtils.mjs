@@ -179,7 +179,8 @@ export class CircuitJsonKicadProjectUtils {
     }
 
     /**
-     * Creates a KiCad-safe item name.
+     * Creates a KiCad-safe item name. KiCad refuses whole libraries in which one
+     * name holds a quotation mark or an angle bracket.
      * @param {unknown} value Source value.
      * @returns {string}
      */
@@ -189,7 +190,7 @@ export class CircuitJsonKicadProjectUtils {
             'Generated_Project'
         )
             .trim()
-            .replace(/[\\/:\u0000-\u001f]/gu, '_')
+            .replace(/[\\/:"<>\u0000-\u001f]/gu, '_')
             .replace(/\s+/gu, '_')
         return name || 'Generated_Project'
     }

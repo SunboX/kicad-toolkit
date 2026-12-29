@@ -310,6 +310,15 @@ where some symbols with a reference state a number, one whose `kicad_symbol` has
 is no unit of their part. If no symbol states a number, the exporter reads the letters
 behind the reference, or else counts the units in the order of the document.
 
+The exporter names a library symbol after the `symbolName` that
+`metadata.kicad_symbol` states. On the `source_component` it counts for all symbols
+of the part, on a `schematic_component` only for that placed symbol. Without it, the
+symbol is named after its `schematic_symbol` or the reference. Symbols with the same
+name share one entry if they look alike, and others get a number behind the name.
+Where several symbols with a reference show the same unit, those with the same name
+belong together. Units that complete each other stay one part with the name of the
+first one in the document. Characters that KiCad refuses in names become `_`.
+
 `center` is the origin of a placed symbol. A preview states the middle of its
 drawing as `center` and the origin of the symbol as `origin`.
 

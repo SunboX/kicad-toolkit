@@ -374,3 +374,158 @@ test('rows that do not tell the number of units stay one part', () => {
 
     assert.deepEqual(references(rows), { a: 'U9A', b: 'U9B' })
 })
+
+/**
+ * Lists the library symbols of a sheet, and which of them its symbols show.
+ * @param {object[]} rows Rows.
+ * @returns {{ library: string[], embedded: string[], placed: Record<string, string[]> }} Names in the library file and in the sheet, and library id and name by value.
+ */
+function symbolNames(rows) {
+    const sheet = root(file(rows, '.kicad_sch'))
+    const names = (node) =>
+        Tree.children(node, 'symbol').map(([, name]) => name)
+    return {
+        library: names(root(file(rows, '.kicad_sym'))),
+        embedded: names(Tree.child(sheet, 'lib_symbols')),
+        placed: Object.fromEntries(
+            Tree.children(sheet, 'symbol').map((node) => [
+                Tree.children(node, 'property').find(
+                    ([, name]) => name === 'Value'
+                )[2],
+                ['lib_id', 'lib_name'].map(
+                    (name) => Tree.child(node, name)?.[1]
+                )
+            ])
+        )
+    }
+}
+
+/**
+ * Lets every placed symbol of a sheet state a name.
+ * @param {object[]} rows Rows, which are changed.
+ * @param {(value: string) => string | undefined} nameOf Returns the name for a value.
+ * @returns {object[]} The same rows.
+ */
+function withNames(rows, nameOf) {
+    for (const { type, metadata } of rows) {
+        if (type !== 'schematic_component') continue
+        const { kicad_symbol: symbol } = metadata
+        symbol.symbolName = nameOf(symbol.properties.Value.value)
+    }
+    return rows
+}
+
+test('every placed symbol with a shared reference can name its own', () => {
+    const rows = withNames(
+        sheetRows([
+            { symbol: 'ONE', value: 'first' },
+            { symbol: 'TWO', value: 'second' },
+            { symbol: 'ONE', value: 'third' }
+        ]),
+        (value) => (value === 'second' ? 'TWO' : 'ONE')
+    )
+
+    assert.deepEqual(symbolNames(rows), {
+        library: ['ONE', 'TWO'],
+        embedded: ['ONE', 'TWO'],
+        placed: {
+            first: ['made:ONE', 'ONE'],
+            second: ['made:TWO', 'TWO'],
+            third: ['made:ONE', 'ONE']
+        }
+    })
+})
+
+test('different drawings with one stated name stay apart', () => {
+    const rows = withNames(
+        sheetRows([
+            { symbol: 'ONE', value: 'first' },
+            { symbol: 'TWO', value: 'second' },
+            { symbol: 'SIX', value: 'third' }
+        ]),
+        (value) => (value === 'third' ? 'SAME_1' : 'SAME')
+    )
+    const { library, embedded, placed } = symbolNames(rows)
+
+    assert.deepEqual(library, ['SAME', 'SAME_1', 'SAME_1_1'])
+    assert.deepEqual(embedded, library)
+    assert.deepEqual(
+        Object.values(placed).map(([, name]) => name),
+        library
+    )
+})
+
+test('stated names lose the characters that KiCad does not allow', () => {
+    const rows = withNames(
+        sheetRows([{ symbol: 'ONE', value: 'first' }]),
+        () => 'A/B:C D{slash}E<"F">'
+    )
+
+    assert.deepEqual(symbolNames(rows), {
+        library: ['A_B_C_D{slash}E__F__'],
+        embedded: ['A_B_C_D{slash}E__F__'],
+        placed: {
+            first: ['made:A_B_C_D{slash}E__F__', 'A_B_C_D{slash}E__F__']
+        }
+    })
+})
+
+test('names tell which units belong together when a unit is repeated', () => {
+    const rows = withNames(
+        sheetRows([
+            { symbol: 'DUO', unit: 1, value: 'left a' },
+            { symbol: 'DUO', unit: 2, value: 'right b' },
+            { symbol: 'DUO', unit: 1, value: 'right a' },
+            { symbol: 'DUO', unit: 2, value: 'left b' }
+        ]),
+        (value) => value.split(' ')[0]
+    )
+    const { embedded, placed } = symbolNames(rows)
+
+    assert.deepEqual(embedded, ['left', 'right'])
+    for (const [value, [, name]] of Object.entries(placed)) {
+        assert.equal(name, value.split(' ')[0])
+    }
+    assert.deepEqual(references(rows), {
+        'left a': 'U9A',
+        'left b': 'U9B',
+        'right a': 'U9A',
+        'right b': 'U9B'
+    })
+})
+
+test('units with different names that complete each other stay one part', () => {
+    const rows = withNames(
+        sheetRows([
+            { symbol: 'DUO', unit: 1, value: 'a' },
+            { symbol: 'DUO', unit: 2, value: 'b' }
+        ]),
+        (value) => 'PART_' + value
+    )
+
+    assert.deepEqual(symbolNames(rows).embedded, ['PART_a'])
+    assert.deepEqual(references(rows), { a: 'U9A', b: 'U9B' })
+})
+
+test('a name of the part counts for all of its symbols', () => {
+    const rows = withNames(
+        sheetRows([
+            { symbol: 'ONE', value: 'first' },
+            { symbol: 'TWO', value: 'second' }
+        ]),
+        (value) => value
+    )
+    const source = rows.find(({ type }) => type === 'source_component')
+    source.metadata = { kicad_symbol: { symbolName: 'WHOLE' } }
+
+    assert.deepEqual(symbolNames(rows).library, ['WHOLE', 'WHOLE_1'])
+})
+
+test('symbols that state no name are named after their reference', () => {
+    const rows = sheetRows([
+        { symbol: 'ONE', value: 'first' },
+        { symbol: 'TWO', value: 'second' }
+    ])
+
+    assert.deepEqual(symbolNames(rows).library, ['U9', 'U9_1'])
+})

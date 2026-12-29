@@ -50,17 +50,34 @@ export class CircuitJsonKicadProjectSchematicParts {
             ).map((group) =>
                 CircuitJsonKicadProjectSchematicParts.#part(
                     document,
-                    // Parts that share a row have the fields of their own
-                    // component.
-                    {
-                        ...row,
-                        schematicComponent:
-                            group[0].component || row.schematicComponent
-                    },
+                    CircuitJsonKicadProjectSchematicParts.#ownRow(
+                        row,
+                        group[0].component
+                    ),
                     group
                 )
             )
         })
+    }
+
+    /**
+     * Returns the row of one of the parts that share a component row. It has
+     * the fields and the symbol name of its own component.
+     * @param {object} row Component row.
+     * @param {object | null} component First schematic component of the part.
+     * @returns {object}
+     */
+    static #ownRow(row, component) {
+        const own = {
+            ...row,
+            schematicComponent: component || row.schematicComponent
+        }
+        return {
+            ...own,
+            symbolName: Utils.safeName(
+                Metadata.statedSymbolName(own) || row.symbolName
+            )
+        }
     }
 
     /**
@@ -161,9 +178,36 @@ export class CircuitJsonKicadProjectSchematicParts {
             return units.map((unit) => [unit])
         }
         const groups = CircuitJsonKicadProjectSchematicParts.#byUnitCount(units)
-        return groups.flatMap(
-            CircuitJsonKicadProjectSchematicParts.#withoutRepeated
+        return groups.flatMap((group) => {
+            const parts =
+                CircuitJsonKicadProjectSchematicParts.#withoutRepeated(group)
+            // Units that repeat each other are several parts, and the names tell
+            // which ones belong together. All others complete one part.
+            if (parts.length === 1) return parts
+            return CircuitJsonKicadProjectSchematicParts.#byName(group).flatMap(
+                CircuitJsonKicadProjectSchematicParts.#withoutRepeated
+            )
+        })
+    }
+
+    /**
+     * Separates symbols that state different names. Components without a name go
+     * with the first.
+     * @param {object[]} units Units with the same reference.
+     * @returns {object[][]}
+     */
+    static #byName(units) {
+        const nameOf = ({ component }) =>
+            Metadata.statedSymbolName({ schematicComponent: component })
+        const [first = '', ...others] = new Set(
+            units.map(nameOf).filter(Boolean)
         )
+        return [
+            units.filter((unit) => ['', first].includes(nameOf(unit))),
+            ...others.map((name) =>
+                units.filter((unit) => nameOf(unit) === name)
+            )
+        ]
     }
 
     /**

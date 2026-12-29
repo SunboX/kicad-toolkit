@@ -22,19 +22,14 @@ const BOARD_PEN = 0.15
  */
 export class CircuitJsonKicadProjectMetadata {
     /**
-     * Resolves a component symbol name from metadata.
-     * @param {object} sourceComponent Source component row.
-     * @param {string} fallback Fallback symbol name.
-     * @returns {string}
+     * Returns the symbol name that the metadata of a component row states. The
+     * part names all of its symbols, or else each placed symbol names its own.
+     * @param {object} row Component row.
+     * @returns {string} The name, or an empty text.
      */
-    static symbolName(sourceComponent, fallback) {
-        return Utils.safeName(
-            CircuitJsonKicadProjectMetadata.#itemName(
-                CircuitJsonKicadProjectMetadata.#metadataFrom(
-                    sourceComponent,
-                    'symbol'
-                )
-            ) || fallback
+    static statedSymbolName(row) {
+        return CircuitJsonKicadProjectMetadata.#itemName(
+            CircuitJsonKicadProjectMetadata.symbolMetadata(row)
         )
     }
 

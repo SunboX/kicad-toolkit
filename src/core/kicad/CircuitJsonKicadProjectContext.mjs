@@ -452,7 +452,13 @@ export class CircuitJsonKicadProjectContext {
                 sourceComponent,
                 name
             ),
-            symbolName: Metadata.symbolName(sourceComponent, symbolName),
+            symbolName: Utils.safeName(
+                Metadata.statedSymbolName({
+                    sourceComponent,
+                    schematicComponent,
+                    schematicSymbol
+                }) || symbolName
+            ),
             footprintName: Metadata.footprintName(
                 sourceComponent,
                 pcbComponent,
