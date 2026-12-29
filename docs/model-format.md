@@ -320,6 +320,12 @@ Where several symbols with a reference show the same unit, those with the same n
 belong together. Units that complete each other stay one part with the name of the
 first one in the document. Characters that KiCad refuses in names become `_`.
 
+A project can show one sheet several times. The sheet holds each symbol once, and
+its designator is the reference of the first use. In the native model, a component
+of such a sheet lists all of them as `uses`, each with the name of its `project`,
+the `path` of the sheet, the `reference`, and the `unit`. Sheets that are shown once,
+and files older than KiCad 7, state no `uses`.
+
 `center` is the origin of a placed symbol. A preview states the middle of its
 drawing as `center` and the origin of the symbol as `origin`.
 

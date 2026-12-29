@@ -14,6 +14,7 @@ import { KicadSchematicNetBuilder } from './KicadSchematicNetBuilder.mjs'
 import { KicadSchematicSymbolParser } from './KicadSchematicSymbolParser.mjs'
 import { KicadSchematicSymbolTextBuilder } from './KicadSchematicSymbolTextBuilder.mjs'
 import { KicadSymbolSettings } from './KicadSymbolSettings.mjs'
+import { KicadSymbolUses } from './KicadSymbolUses.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { SchematicSidecarBuilder } from './SchematicSidecarBuilder.mjs'
@@ -545,6 +546,7 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         1
     )
     const mirror = textValue(child(node, 'mirror'))
+    const uses = KicadSymbolUses.of(node)
     const diagnostics = []
     if (!librarySymbol) {
         diagnostics.push({
@@ -610,7 +612,9 @@ function parseSchematicSymbol(node, index, librarySymbols) {
         convert,
         mirror,
         symbolKind: powerSymbol ? 'power' : '',
-        excludeFromBom: hasChild(node, 'exclude_from_bom')
+        excludeFromBom: hasChild(node, 'exclude_from_bom'),
+        // The designator is the reference of the first use.
+        ...(uses.length > 1 ? { uses } : {})
     }
 
     return {
