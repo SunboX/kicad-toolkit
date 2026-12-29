@@ -40,6 +40,13 @@ const powersOfTen = Object.freeze(
 )
 
 /**
+ * Lists that hold named settings only. KiCad reads such a setting without its
+ * opening parenthesis too, and its builds from December 2024 to February 2025
+ * (9.0.0-rc2 and 9.0.0-rc3) wrote `filter_ratio 0.9)` that way.
+ */
+const settingLists = Object.freeze(new Set(['teardrops']))
+
+/**
  * Parser for KiCad-style S-expression files.
  */
 export class SExpressionParser {
@@ -170,6 +177,16 @@ export class SExpressionParser {
                     'Atom found outside list: ' + value
                 )
             }
+            if (
+                code !== quoteCode &&
+                top > start &&
+                settingLists.has(items[start]) &&
+                SExpressionParser.#isValueNext(text, nextIndex)
+            ) {
+                // The closing parenthesis behind the value ends the setting.
+                starts.push(start)
+                start = top
+            }
             items[top] =
                 code === quoteCode || isText
                     ? value
@@ -184,6 +201,21 @@ export class SExpressionParser {
         }
 
         return { root: roots[0], tokenCount }
+    }
+
+    /**
+     * Tells whether a value follows a name, and not a list or the end of one.
+     * @param {string} text Content of the file.
+     * @param {number} index Place behind the name.
+     * @returns {boolean}
+     */
+    static #isValueNext(text, index) {
+        let cursor = index
+        while (SExpressionParser.#isWhitespace(text.charCodeAt(cursor))) {
+            cursor += 1
+        }
+        const code = text.charCodeAt(cursor)
+        return cursor < text.length && code !== openCode && code !== closeCode
     }
 
     /**
