@@ -411,6 +411,16 @@ Every board of a KiCad file has a `pcb_board` row of its own since 1.3.76, with
 its own center, size, and outline. A `pcb_cutout` names its board in
 `pcb_board_id`, and a cutout that crosses several boards has one row for each.
 
+The stackup sets `pcb_board.solder_mask_color` and the canonical 3D scene's
+`board.solderMaskColor` as `#RRGGBB`. The two sides share one color. A recognized
+`F.Mask` color takes precedence over `B.Mask`. When neither layer specifies a
+recognized color, the board row omits the field and the viewer keeps its default.
+Named colors follow the [KiCad 3D mask palette](https://docs.kicad.org/doxygen/board__adapter_8cpp_source.html#l00180)
+with charcoal for translucent black on an opaque surface. Custom RGB and
+RGBA colors keep their RGB channels. The native extension preserves the
+original per-layer values in `pcb.kicadBoard.setup.stackup.layers`. Its legacy
+scene format stays unchanged.
+
 The canonical `pcb_board.thickness` comes from KiCad's `(general (thickness
 ...))` value and defaults to 1.6 mm only when KiCad omits a positive thickness.
 `${KIPRJMOD}` is resolved relative to the nearest owning `.kicad_pro`

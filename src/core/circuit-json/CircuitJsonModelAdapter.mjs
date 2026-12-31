@@ -4,6 +4,7 @@
 
 import { WorkProgress } from 'circuitjson-toolkit/parser'
 import { KicadFootprintBody } from '../kicad/KicadFootprintBody.mjs'
+import { KicadSolderMaskColor } from '../kicad/KicadSolderMaskColor.mjs'
 
 import { CircuitJsonModelSchema } from './CircuitJsonModelSchema.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
@@ -560,6 +561,7 @@ export class CircuitJsonModelAdapter {
     static #appendPcbBoards(circuitJson, boardId, pcb, model, idScope) {
         const pieces = Primitives.array(pcb.boardPieces)
         const boards = pieces.length ? pieces : [pcb.boardOutline]
+        const mask = KicadSolderMaskColor.fromBoard(pcb.kicadBoard)
         let cutoutIndex = 0
 
         boards.forEach((board, boardIndex) => {
@@ -567,7 +569,7 @@ export class CircuitJsonModelAdapter {
                 ? Primitives.id(idScope, ['pcb_board', boardIndex])
                 : boardId
             circuitJson.push(
-                CircuitJsonModelAdapter.#pcbBoard(id, board, model)
+                CircuitJsonModelAdapter.#pcbBoard(id, board, model, mask)
             )
 
             for (const cutout of Primitives.array(board?.cutouts)) {
@@ -596,9 +598,10 @@ export class CircuitJsonModelAdapter {
      * @param {string} boardId Id of the board.
      * @param {Record<string, unknown>} boardOutline Outline of the board.
      * @param {Record<string, unknown>} model Renderer model.
+     * @param {string|undefined} mask Shared solder mask color.
      * @returns {object}
      */
-    static #pcbBoard(boardId, boardOutline, model) {
+    static #pcbBoard(boardId, boardOutline, model, mask) {
         const widthMil =
             Primitives.number(boardOutline?.widthMil, null) ??
             Primitives.number(model.summary?.boardWidthMil, 0)
@@ -620,6 +623,7 @@ export class CircuitJsonModelAdapter {
             thickness: Primitives.boardThickness(model),
             num_layers: CircuitJsonModelAdapter.#copperLayerCount(model),
             material: 'fr4',
+            ...(mask && { solder_mask_color: mask }),
             outline: Primitives.outlinePoints(boardOutline),
             shape: 'rect'
         }
