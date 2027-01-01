@@ -214,6 +214,10 @@ of such a document is on the bottom, the pads of a bottom part follow their part
 - `source_font_face` names the font of a KiCad text, such as `Arial`. A text without it
   takes the stroke font of KiCad. The two stand at different heights: the feet of outline
   letters lie on the base line, those of the stroke font 1/21 of the size below it.
+- `letter_outlines` holds the letters of a text in an outline font on `F.Mask` or `B.Mask`,
+  where their exact area opens the solder mask. KiCad stores these letters beside the text,
+  so the font need not be there. Each entry is one shape: an outer ring and its holes, with
+  points in millimeters on the board, also for the texts of footprints.
 - `is_bold`, `is_italic`, and `line_spacing` state the rest of the font of a KiCad text or
   field. They stand only on rows whose font differs from the usual one, and the exporter
   writes them back together with `source_font_face`. Rows of type `schematic_text` have the

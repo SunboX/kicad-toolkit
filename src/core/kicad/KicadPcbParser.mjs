@@ -18,6 +18,7 @@ import { KicadPcbTextVariables } from './KicadPcbTextVariables.mjs'
 import { KicadPcbUprightText } from './KicadPcbUprightText.mjs'
 import { KicadPcbZoneParser } from './KicadPcbZoneParser.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
+import { KicadTextOutlines } from './KicadTextOutlines.mjs'
 import { SExpressionParser } from './SExpressionParser.mjs'
 import { KicadPcbLayerNames } from './KicadPcbLayerNames.mjs'
 import { SExpressionTree } from './SExpressionTree.mjs'
@@ -694,6 +695,7 @@ function parseTextNode(node, context) {
         hAlign: justify.hAlign,
         vAlign: justify.vAlign,
         ...KicadTextFont.onBoard(font, context.transform),
+        ...KicadTextOutlines.onBoard(node, layer, value),
         visible: context.visible !== false,
         excludeFromPositionFiles: context.excludeFromPositionFiles === true
     }

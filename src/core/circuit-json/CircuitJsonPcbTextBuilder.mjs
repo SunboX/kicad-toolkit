@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { KicadTextFont } from '../kicad/KicadTextFont.mjs'
+import { KicadTextOutlines } from '../kicad/KicadTextOutlines.mjs'
 import { CircuitJsonModelAdapterPrimitives } from './CircuitJsonModelAdapterPrimitives.mjs'
 
 const Primitives = CircuitJsonModelAdapterPrimitives
@@ -97,7 +98,11 @@ export class CircuitJsonPcbTextBuilder {
         )
 
         if (strokeWidth !== undefined) element.stroke_width = strokeWidth
-        Object.assign(element, KicadTextFont.row(text))
+        Object.assign(
+            element,
+            KicadTextFont.row(text),
+            KicadTextOutlines.row(text)
+        )
         if (sourceTextKind) element.source_text_kind = sourceTextKind
         if (sourceLayer) element.source_layer = sourceLayer
         if (sourceType) element.source_type = sourceType

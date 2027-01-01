@@ -1,6 +1,6 @@
 {
     "name": "kicad-toolkit",
-    "version": "1.3.91",
+    "version": "1.3.92",
     "description": "KiCad parsing into CircuitJSON with shared ECAD toolkit services",
     "keywords": [
         "kicad",

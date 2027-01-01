@@ -15,6 +15,7 @@ import { KicadPcbParser } from './KicadPcbParser.mjs'
 import { KicadSchematicParser } from './KicadSchematicParser.mjs'
 import { KicadSymbolLibraryParser } from './KicadSymbolLibraryParser.mjs'
 import { KicadTextFont } from './KicadTextFont.mjs'
+import { KicadTextOutlines } from './KicadTextOutlines.mjs'
 import { NormalizedModelSchema } from './NormalizedModelSchema.mjs'
 import { CircuitJsonModelAdapter } from '../circuit-json/CircuitJsonModelAdapter.mjs'
 import { CircuitJsonModelProjectionContext } from '../circuit-json/CircuitJsonModelProjectionContext.mjs'
@@ -945,7 +946,8 @@ function normalizeBoardText(text) {
         propertyName: text.propertyName,
         ...(text.isKnockout ? { isKnockout: true } : {}),
         ...(text.isUnlocked ? { isUnlocked: true } : {}),
-        ...KicadTextFont.styleOf(text)
+        ...KicadTextFont.styleOf(text),
+        ...KicadTextOutlines.inMils(text)
     }
 }
 
